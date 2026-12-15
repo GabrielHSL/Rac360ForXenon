@@ -4,16 +4,14 @@ Atualizado em: **2026-12-15**
 
 ## Handoff (retomar daqui)
 
-- **Última sessão:** 2026-12-15 · Sessão 20 (primeira execução no console).
+- **Última sessão:** 2026-12-15 · Sessão 21 (M7 validado no console).
 - **Estado:** M3, M4 e M6 concluídos; M5 com o TOC mapeado (P08); M7 em andamento:
   `platform/` com o contrato `rac::platform` (tempo, threads, memória, arquivos,
-  log, vídeo, input, áudio) implementado para PC (testes passando) e 360 (título
-  `platform_title.xex`). Falta o M7.5: documentar o runtime e testar no console.
-- **Próximo passo:** M7.5: documentar o runtime do xsdk e testar
-  `platform_title.xex` no console/Xenia (P11). Plano em
+  log, vídeo, input, áudio) implementado para PC (testes passando) e 360, e
+  validado no console RGH/JTAG (`platform_title.xex`: 60 frames, tom, status 0).
+- **Próximo passo:** M8: endianness e conversores (ADR-006). Plano do M7 em
   `docs/40-status/PLANO-M7-2026-12-15.md`.
-- **Bloqueio:** nenhum. A ISO USA foi removida; disco com ~12 GB livres. P11: o título
-  rodou no console mas travou no primeiro frame (corrigido, falta retestar).
+- **Bloqueio:** nenhum. A ISO USA foi removida; disco com ~12 GB livres.
 - **Ambiente:** Linux Mint 22.2 "Zara" (Ubuntu 24.04), máquina `remux-server`.
   MCPs `memory`, `filesystem` e `sequential-thinking` configurados. Toolchain
   xsdk em `~/xsdk-gcc` (GCC 15.3.0, powerpc-xsdk-elf); clone do xsdk em
@@ -40,8 +38,9 @@ pipeline implementado ainda.
 | M4 · Matching ISO ↔ decomp ↔ assets | Concluído (`data/discs.toml` + `tools/match_disc.py`) |
 | M5 · Extração de assets e overlays | Em andamento (TOC mapeado; extração crua adiada em P08) |
 | M6 · Build de validação da decomp | Concluído (imagem idêntica ao retail) |
-| M7 · Contrato de plataforma e runtime 360 | Em andamento (M7.1–M7.4: base, vídeo, input, áudio; falta o teste no console) |
-| M8–M20 | Não iniciados |
+| M7 · Contrato de plataforma e runtime 360 | Concluído (contrato + PC/360 + teste no console) |
+| M8 · Endianness e conversores | Próximo |
+| M9–M20 | Não iniciados |
 
 ## Decisões aprovadas
 

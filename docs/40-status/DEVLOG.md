@@ -489,3 +489,26 @@ Rodar `platform_title.xex` no console RGH/JTAG e ler o log.
 ### Pendências
 - P11: copiar o novo `platform/build-360/platform_title.xex` ao console e rodar
   de novo; o log desta execução está em `out/work/console-logs/platform_title.log`.
+
+## 2026-12-15 · Sessão 21 — M7 validado no console
+
+### Resultado
+- 2ª execução de `platform_title.xex` no console RGH/JTAG, sem crash:
+  - hardware thread `0` (correção do join confirmada);
+  - `display 1280x720`, **60 frames mostrados** (tela piscou em cores);
+  - **2048 frames de tom** enfileirados (bip audível);
+  - `platform: done` e `exit: status 0`.
+- P11 fechada.
+
+### Descoberta
+- O carimbo de build era fixado no *configure* do CMake: duas execuções de
+  binários diferentes saíram com o mesmo `203e43d-dirty-2026-12-15 19:32`.
+- Corrigido: `cmake/build_stamp.cmake` gera um `build_stamp.cpp` a cada build
+  (alvo `rac_build_stamp`), com commit, `-dirty` e hora UTC. Ex.:
+  `c637023-dirty 2026-12-15 19:50:02 UTC`.
+
+### Próximo passo exato
+M8: modelo big-endian do ADR-006 e os conversores por formato.
+
+### Pendências
+- P09 (elf2xex no projeto) e P12 (pasta de jogo com default.xex) seguem abertas.
