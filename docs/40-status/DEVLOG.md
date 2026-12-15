@@ -288,7 +288,7 @@ Reconstruir o executável retail a partir da decomp, como validação da base de
 - Pacotes da toolchain já presentes no Mint 22.2; falta só `libisl-dev` (opcional, o GCC compila sem ISL).
 - M6 concluído e publicado em `a98f919`.
 
-## 2026-12-15 · Sessão 15 — P01: toolchain xsdk (em andamento)
+## 2026-12-15 · Sessão 15 — P01: toolchain xsdk construída e validada
 
 ### Objetivo
 Executar `docs/40-status/PLANO-RUN-2026-12-15.md` em modo autônomo: toolchain xsdk,
@@ -323,8 +323,24 @@ validação do compilador, `libxsdk.a` + título de teste e empacotamento XEX.
   12/12, que não passa no check do SDK pinado. A árvore de build antiga foi
   **movida** para `~/xsdk-gcc-work/build.pre-20261215` (nada apagado).
 
+### Resultado
+- Toolchain reconstruída com sucesso (07:32, log em
+  `/tmp/opencode/xsdk-toolchain-rebuild.log`): binutils 2.47, GCC 15.3 stage 1,
+  newlib 4.6, GCC 15.3 C/C++; os dois checks finais do `build.sh` passam.
+- `powerpc-xsdk-elf-gcc (GCC) 15.3.0` em `~/xsdk-gcc`.
+- `make -j4` em `out/work/xsdk`: **exit 0**. `libxsdk.a` e todos os títulos de
+  teste/probes foram gerados; `build/check/doloop_check.o` agora termina o laço
+  em `bdnz` (era o que faltava).
+- `build/xsdk_test.elf`: `ELF 32-bit MSB executable, PowerPC`, big-endian, estático.
+- `build/xsdk_test.xex`: header começa com o magic `XEX2` (`5845 5832`), gerado
+  pelo `tools/elf2xex.py` do xsdk.
+- Espaço: ~3,9 GB livres (99% do disco). A árvore antiga de build (~5,5 GB, P10)
+  pode ser apagada pelo usuário para recuperar espaço.
+
+### Próximo passo exato
+M7 (contrato de plataforma e runtime 360), conforme `STATUS.md` e `ROADMAP.md`.
+
 ### Pendências
-- P01 em andamento: rebuild da toolchain em execução (log em
-  `/tmp/opencode/xsdk-toolchain-rebuild.log`).
 - P09 aberta: definir se o `elf2xex.py` é vendorizado em `tools/` ou referenciado
   do xsdk.
+- P10 aberta: árvore de build antiga em `~/xsdk-gcc-work/build.pre-20261215`.

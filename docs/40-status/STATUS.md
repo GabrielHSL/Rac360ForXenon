@@ -4,16 +4,18 @@ Atualizado em: **2026-12-15**
 
 ## Handoff (retomar daqui)
 
-- **Última sessão:** 2026-12-15 · Sessão 15 (P01: toolchain xsdk; em andamento).
+- **Última sessão:** 2026-12-15 · Sessão 15 (P01 concluído: toolchain xsdk).
 - **Estado:** M3, M4 e M6 concluídos; M5 com o TOC mapeado (extração crua adiada,
   P08). A imagem linkada a partir da decomp bate byte a byte com o executável
-  retail (`check_image.py`: 0 diferenças). Toolchain xsdk em reconstrução.
-- **Próximo passo:** terminar a build do xsdk (`make -j4` em `out/work/xsdk`) e
-  empacotar um XEX de teste. Plano em `docs/40-status/PLANO-RUN-2026-12-15.md`.
-- **Bloqueio:** nenhum. A ISO USA foi removida; disco com ~9,5 GB livres.
+  retail (`check_image.py`: 0 diferenças). Toolchain xsdk construída e validada:
+  `libxsdk.a` + `xsdk_test.xex` (XEX2).
+- **Próximo passo:** M7: contrato de plataforma e runtime 360. Plano da run em
+  `docs/40-status/PLANO-RUN-2026-12-15.md`.
+- **Bloqueio:** nenhum. A ISO USA foi removida; disco com ~3,9 GB livres (a árvore
+  antiga de build da toolchain, P10, pode ser apagada para recuperar ~5,5 GB).
 - **Ambiente:** Linux Mint 22.2 "Zara" (Ubuntu 24.04), máquina `remux-server`.
   MCPs `memory`, `filesystem` e `sequential-thinking` configurados. Toolchain
-  xsdk em `~/xsdk-gcc` (GCC 15.3.0; rebuild em andamento, P01).
+  xsdk em `~/xsdk-gcc` (GCC 15.3.0, powerpc-xsdk-elf).
 - **Referências:** clones em `/tmp/opencode/refs` (efêmeros). Restaurar com
   `tools/fetch-references.sh`.
 - **Como retomar:** ler este bloco, `docs/40-status/PENDENCIAS.md` e a última
@@ -57,6 +59,7 @@ pipeline implementado ainda.
 
 ## Próximos passos
 
-1. Preparar o ambiente no Mint 22.2 (apt + toolchain xsdk).
-2. M3: ingestão de ISO e manifesto de identidade.
-3. M4: matching ISO ↔ decomp ↔ assets.
+1. M7: contrato de plataforma (vídeo, áudio, input, filesystem, memória) e
+   runtime 360 sobre o xsdk.
+2. M5: extração crua do TOC quando o port precisar dos assets (P08).
+3. P05: spike de renderização para escolher o caminho B ou C (ADR-007).
