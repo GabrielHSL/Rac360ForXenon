@@ -259,7 +259,8 @@ Reconstruir o executável retail a partir da decomp, como validação da base de
 ### Ambiente
 - Linux Mint 22.2, Docker e Wine presentes; usuário no grupo docker.
 - Toolchain xsdk (saída 360) ainda não instalada (P01).
+- A imagem publicada no GHCR não traz `patch`; o setup do front-end C exigiu `apt-get install patch` numa execução avulsa do contêiner. O Dockerfile do repo já instala `patch`, então um rebuild local da imagem resolve de vez.
 
 ### Pendências
-- Concluir `setup_asm.sh`, rodar `setup_compilers.sh`, `gcc323.py --setup` e `build_sn.sh`.
+- `setup_asm`, `setup_compilers` e front-end C concluídos; `build_sn.sh` em execução.
 - P08: extração crua do TOC adiada.

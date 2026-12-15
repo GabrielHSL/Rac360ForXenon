@@ -6,13 +6,12 @@ Atualizado em: **2026-12-15**
 
 - **Última sessão:** 2026-12-15 · Sessão 12 (M6: setup da decomp, em andamento).
 - **Estado:** M3 e M4 concluídos; M5 com o TOC mapeado (extração crua adiada,
-  P08); M6 iniciado. Cópia de trabalho em `out/work/rac1-decomp`, baserom montado,
-  toolchains PS2 clonadas e imagem `rac1-build` baixada. `setup_asm.sh` rodando em
-  background.
-- **Próximo passo:** ao terminar o `setup_asm.sh`, rodar `setup_compilers.sh`,
-  `gcc323.py --setup` e `build_sn.sh`; comparar o ELF gerado com o retail
-  (`SCES_509.16`, sha256 `17f8a846…`).
-- **Bloqueio:** nenhum (aguardando o job em background).
+  P08); M6 em andamento. Setup concluído (`setup_asm`, `setup_compilers`,
+  front-end C) e `build_sn.sh` rodando em background na área
+  `out/work/rac1-decomp`.
+- **Próximo passo:** ao terminar o build, comparar o ELF gerado com o retail
+  (`SCES_509.16`, sha256 `17f8a846…`) e registrar o resultado.
+- **Bloqueio:** nenhum (aguardando o build em background).
 - **Bloqueio:** nenhum. A ISO USA foi removida; disco com ~5,2 GB livres.
 - **Ambiente:** Linux Mint 22.2 "Zara" (Ubuntu 24.04), máquina `remux-server`.
   MCPs `memory`, `filesystem` e `sequential-thinking` configurados. Toolchain
