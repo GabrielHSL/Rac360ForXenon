@@ -20,6 +20,7 @@ void test_thread();
 void test_log();
 void test_video();
 void test_input();
+void test_audio();
 
 int main() {
     test_time();
@@ -29,6 +30,7 @@ int main() {
     test_log();
     test_video();
     test_input();
+    test_audio();
 
     std::printf("%d checks, %d failed\n", rac::test::g_checks, rac::test::g_failures);
     return rac::test::g_failures == 0 ? 0 : 1;

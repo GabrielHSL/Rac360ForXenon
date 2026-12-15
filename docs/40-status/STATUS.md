@@ -4,12 +4,13 @@ Atualizado em: **2026-12-15**
 
 ## Handoff (retomar daqui)
 
-- **Última sessão:** 2026-12-15 · Sessão 17 (M7.2/M7.4: vídeo e input).
+- **Última sessão:** 2026-12-15 · Sessão 18 (M7.3: áudio).
 - **Estado:** M3, M4 e M6 concluídos; M5 com o TOC mapeado (P08); M7 em andamento:
   `platform/` com o contrato `rac::platform` (tempo, threads, memória, arquivos,
-  log, vídeo, input) implementado para PC (testes passando) e 360 (título
-  `platform_title.xex`). Falta o áudio (M7.3).
-- **Próximo passo:** M7.3: contrato de áudio (`xsdk/audio.h`). Plano em
+  log, vídeo, input, áudio) implementado para PC (testes passando) e 360 (título
+  `platform_title.xex`). Falta o M7.5: documentar o runtime e testar no console.
+- **Próximo passo:** M7.5: documentar o runtime do xsdk e testar
+  `platform_title.xex` no console/Xenia (P11). Plano em
   `docs/40-status/PLANO-M7-2026-12-15.md`.
 - **Bloqueio:** nenhum. A ISO USA foi removida; disco com ~12 GB livres.
 - **Ambiente:** Linux Mint 22.2 "Zara" (Ubuntu 24.04), máquina `remux-server`.
@@ -38,7 +39,7 @@ pipeline implementado ainda.
 | M4 · Matching ISO ↔ decomp ↔ assets | Concluído (`data/discs.toml` + `tools/match_disc.py`) |
 | M5 · Extração de assets e overlays | Em andamento (TOC mapeado; extração crua adiada em P08) |
 | M6 · Build de validação da decomp | Concluído (imagem idêntica ao retail) |
-| M7 · Contrato de plataforma e runtime 360 | Em andamento (M7.1/M7.2/M7.4: base, vídeo, input; falta áudio) |
+| M7 · Contrato de plataforma e runtime 360 | Em andamento (M7.1–M7.4: base, vídeo, input, áudio; falta o teste no console) |
 | M8–M20 | Não iniciados |
 
 ## Decisões aprovadas

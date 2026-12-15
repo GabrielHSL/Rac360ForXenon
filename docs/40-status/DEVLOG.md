@@ -414,3 +414,30 @@ M7.3: áudio (`xsdk/audio.h`) e depois testar o título no console/Xenia (P11).
 
 ### Pendências
 - P11 segue aberta: o XEX ainda não rodou em console nem emulador.
+
+## 2026-12-15 · Sessão 18 — M7.3: áudio
+
+### Objetivo
+Fechar o contrato de áudio do M7 com implementação PC (teste) e 360.
+
+### O que foi feito
+- `audio.h`: `AudioOutput` (48 kHz, estéreo, s16 intercalado) com `open`,
+  `queue` (devolve quantos frames caberam) e `queued_frames`.
+- 360: `xsdk_audio_open`/`xsdk_audio_next_frame`/`xsdk_audio_queue_frame`/
+  `xsdk_audio_close`; o estéreo vai no par frontal dos 6 canais float, os outros
+  quatro em silêncio; `queued_frames` = frames enviados − `played` das estatísticas.
+- PC: fila em memória, nada tocado (para os testes).
+- Teste `test_audio` e título de fumaça com um tom de meio segundo.
+
+### Resultado
+- PC: build ok, `ctest` 1/1 passando.
+- 360: build ok; `platform_title.xex` regenerado (header `XEX2`).
+- Aviso `-Werror=deprecated-enum-enum-conversion` nos índices de canal do xsdk
+  (enums anônimos diferentes): resolvido nomeando-os como `int`.
+
+### Próximo passo exato
+M7.5: documentar o runtime do xsdk (start-up, threads, log, filesystem) e testar
+o título no console RGH/JTAG ou no Xenia (P11).
+
+### Pendências
+- P11: o XEX ainda não rodou em console nem emulador.

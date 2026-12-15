@@ -10,7 +10,9 @@
 #include <cstddef>
 #include <cstdint>
 #include <string>
+#include <vector>
 
+#include "rac/platform/audio.h"
 #include "rac/platform/file.h"
 #include "rac/platform/input.h"
 #include "rac/platform/log.h"
@@ -89,6 +91,23 @@ int main() {
             static_cast<unsigned long long>(display->frames_presented()));
     } else {
         logf(LogLevel::Warning, "platform: no display: %s", display_error.c_str());
+    }
+
+    std::string audio_error;
+    auto audio = AudioOutput::open(0, audio_error);
+    if (audio != nullptr) {
+        constexpr int kToneFrames = kAudioRate / 2;  // half a second
+        std::vector<std::int16_t> tone(static_cast<std::size_t>(kToneFrames) * kAudioChannels);
+        for (int frame = 0; frame < kToneFrames; frame++) {
+            const std::int16_t value = static_cast<std::int16_t>((frame / 100) % 2 == 0 ? 6000 : -6000);
+            tone[static_cast<std::size_t>(frame) * kAudioChannels] = value;
+            tone[static_cast<std::size_t>(frame) * kAudioChannels + 1] = value;
+        }
+        const int queued = audio->queue(tone.data(), kToneFrames);
+        logf(LogLevel::Info, "platform: queued %d tone frames, %d waiting", queued, audio->queued_frames());
+        sleep_ns(500000000);  // let it play
+    } else {
+        logf(LogLevel::Warning, "platform: no audio: %s", audio_error.c_str());
     }
 
     log(LogLevel::Info, "platform: done");
