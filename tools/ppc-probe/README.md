@@ -27,12 +27,27 @@ tools/ppc-probe/probe.sh            # port/ e ~/xsdk-gcc
 tools/ppc-probe/probe.sh <port> <prefixo>
 ```
 
+## Título de teste
+
+`build_title.sh` monta `out/work/ppc-probe/title/probe_title.xex`: o runtime
+patchado, `guest_windows.c`, o `probe_main.cpp` e o `libxsdk.a` já construído
+(`out/work/xsdk`). O título roda no console e escreve `PASS`/`FAIL` no log:
+mapa em janelas, aliases da RAM compartilhando memória, endereço fora das janelas
+recusado, views do `Memory`, `contains`, snapshot tirado e restaurado, e `clear`.
+
+```sh
+tools/ppc-probe/build_title.sh
+```
+
+Copie o `.xex` ao console (pasta própria) e devolva o `probe_title.log`.
+
 ## Resultado (2026-12-15)
 
 Com os shims e os três patches: **0 erros** em `memory.cpp`, `guest.cpp` e
 `guest_windows.c`. O `memory.cpp` patchado também compila no host 64-bit sem
 `OPENRAC_32BIT` (0 erros), ou seja, o patch não muda a semântica de 64 bits.
 
-Isso prova compilação, não comportamento. Falta: rodar no console, medir o
-custo do `G()` checado e validar os snapshots no caminho de 32 bits
+O título de teste linka e é empacotado em XEX2 (`probe_title.xex`). Isso prova
+compilação e link, não comportamento: falta rodá-lo no console, medir o custo do
+`G()` checado e validar os snapshots no caminho de 32 bits
 (`docs/10-arquitetura/BACKEND-360-DO-PORT.md`, P19).

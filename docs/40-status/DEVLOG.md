@@ -761,3 +761,16 @@ Implementar o caminho 32-bit do `Memory::map_all` usando janelas e medir o custo
 
 ### Próximo passo
 Rodar o runtime 32-bit no console exige um título de teste que o integre (e os shims de host reais); medir o `G()` checado no PPC.
+
+## 2026-12-15 · Sessão 38 — Título de teste do runtime 32-bit
+
+### O que foi feito
+- `tools/ppc-probe/title/probe_main.cpp`: exercita no console as janelas (RAM e aliases na mesma memória, scratchpad, região do port, endereço de fora recusado), `Memory::bytes`/`contains`, snapshot tirado/restaurado e `clear`.
+- `tools/ppc-probe/build_title.sh`: aplica o patch set numa cópia, compila o título com o `libxsdk.a` já construído e empacota em `probe_title.xex` (XEX2, 1,8 MB).
+- Stubs documentados para o que o probe não linka (stack pointer e estado de alocação do guest, ambiente, relatório de crash).
+
+### Resultado
+- `probe_title.xex` construído (ELF big-endian PowerPC + XEX2). Ainda **não rodou no console**.
+
+### Próximo passo
+Rodar `probe_title.xex` no console e devolver o log; depois medir o custo do `G()` checado no PPC.
