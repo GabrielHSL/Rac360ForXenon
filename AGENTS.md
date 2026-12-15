@@ -23,9 +23,10 @@ docs/
   10-arquitetura/    pipeline, plataforma, riscos
   20-referencias/    SOURCES.md (índice das fontes externas)
   30-roadmap/        ROADMAP.md (marcos M0..Mn)
-  40-status/         STATUS.md e DEVLOG.md
+  40-status/         STATUS.md, DEVLOG.md, PENDENCIAS.md, TEMPLATE-SESSAO.md
   50-decisoes/       ADRs (decisões arquiteturais)
-references/          cópias somente-leitura das fontes (não versionadas / gitignored)
+references/          cópias somente-leitura das fontes (gitignored, exceto o README)
+tools/               scripts do projeto (ex.: fetch-references.sh)
 ```
 
 ## Regras
@@ -38,7 +39,9 @@ references/          cópias somente-leitura das fontes (não versionadas / giti
    abrangência (Xbox 360 / PS2 / Recompilação / Jogo).
 4. Toda decisão arquitetural relevante vira um ADR em `docs/50-decisoes/`.
 5. Marcos de roadmap têm ID `MNN` e critério de saída explícito.
-6. Ao final de cada sessão de trabalho, atualizar `STATUS.md` e `DEVLOG.md`.
+6. Ao final de cada sessão, seguir `docs/40-status/TEMPLATE-SESSAO.md`: atualizar
+   `STATUS.md` (incluindo o bloco Handoff), `DEVLOG.md`, `PENDENCIAS.md` e, se
+   houver decisão nova, um ADR.
 7. O alvo é console **RGH/JTAG**. Não há suporte a console retail assinado.
 8. Licenças de terceiros são respeitadas; código copiado mantém aviso e créditos.
 

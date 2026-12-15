@@ -8,7 +8,8 @@ disc/
 *.part
 
 # Read-only external sources (AGENTS.md, rule 2)
-references/
+references/*
+!references/README.md
 toolchains/
 
 # Build outputs

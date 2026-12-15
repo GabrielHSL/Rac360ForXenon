@@ -146,3 +146,23 @@ da comunidade e montar a documentação base.
 - O roadmap passa a valer: próximo marco é M3 (ingestão de ISO).
 - O ambiente pode ser preparado no Mint 22.2 (toolchain xsdk + dependências do port).
 - A implementação exige sair do Plan mode.
+
+## 2026-12-15 · Sessão 7 — Mecanismo de preservação de estado
+
+### Objetivo
+Tornar o handoff entre sessões e agentes confiável.
+
+### O que foi feito
+- `STATUS.md` com bloco **Handoff** (estado, próximo passo, bloqueio, ambiente).
+- `PENDENCIAS.md` com itens identificados (P01–P06).
+- `TEMPLATE-SESSAO.md` com checklist e modelos de devlog/handoff.
+- `tools/fetch-references.sh` para restaurar as referências nos commits fixados.
+- `references/README.md` local e `.gitignore` ajustado para versionar só o README.
+- `AGENTS.md` atualizado (estrutura e regra 6).
+
+### Descobertas
+- `references/` fica fora do git; sem script, os clones de `/tmp` se perdem e o
+  handoff dependeria de re-clone manual.
+
+### Pendências
+- P01–P06 em `PENDENCIAS.md`.

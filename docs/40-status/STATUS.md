@@ -2,29 +2,42 @@
 
 Atualizado em: **2026-12-15**
 
+## Handoff (retomar daqui)
+
+- **Última sessão:** 2026-12-15 · Sessão 7 (mecanismo de preservação de estado).
+- **Estado:** Fase 0 concluída. Documentação, referências e decisões versionadas em
+  `github.com/GabrielHSL/Rac360ForXenon`.
+- **Próximo passo:** M3: ingestão de ISO e manifesto de identidade.
+- **Bloqueio:** a ISO PAL v2.00 ainda está em download
+  (`ISO/...v2.00).7z.part`); a ISO USA está presente em `ISO/` e deve ser descartada.
+- **Ambiente:** Linux Mint 22.2 "Zara" (Ubuntu 24.04), máquina `remux-server`.
+  Dependências apt e toolchain xsdk ainda **não** instaladas.
+- **Referências:** clones em `/tmp/opencode/refs` (efêmeros). Restaurar com
+  `tools/fetch-references.sh`.
+- **Como retomar:** ler este bloco, `docs/40-status/PENDENCIAS.md` e a última
+  entrada do `DEVLOG.md`.
+
 ## Resumo
 
-**Fase 0 concluída.** Base de referências completa (S01–S25), arquitetura aprovada
-(ADR-004 a ADR-008), escopo travado em **Ratchet & Clank 1** e host confirmado:
-**Linux Mint 22.2 "Zara"** (Ubuntu 24.04 LTS) na máquina `remux-server`.
-
-Próximo marco: **M3 (ingestão de ISO)**. A implementação exige sair do Plan mode.
+Fase 0 concluída: base de referências (S01–S25), ADR-001 a ADR-008 aprovados,
+escopo travado em **Ratchet & Clank 1** e host definido. Nenhum código de
+pipeline implementado ainda.
 
 ## Marcos
 
 | Marco | Status |
 |---|---|
 | M0 · Estrutura documental, referências e ambiente | Concluído |
-| M1 · Fontes do jogo consolidadas | Concluído (5 repositórios + 3 decomps) |
-| M2 · Arquitetura aprovada | Concluído (ADR-004 a ADR-008 aceitos em 2026-12-15) |
-| M3 · Ingestão de ISO | Próximo |
+| M1 · Fontes do jogo consolidadas | Concluído |
+| M2 · Arquitetura aprovada | Concluído |
+| M3 · Ingestão de ISO | Próximo (aguarda a ISO PAL) |
 | M4–M20 | Não iniciados |
 
 ## Decisões aprovadas
 
 - **ADR-001:** alvo `.xex` em console RGH/JTAG.
 - **ADR-002:** referências somente-leitura + `SOURCES.md`.
-- **ADR-003:** trilha de preparação (proposta híbrida; detalhada no ADR-004).
+- **ADR-003:** trilha de preparação (substituído pelo ADR-004).
 - **ADR-004:** OpenRAC como upstream do jogo + trilha híbrida.
 - **ADR-005:** saída por xsdk + `elf2xex.py` (XEX2 não assinado).
 - **ADR-006:** modelo big-endian explícito.
@@ -33,11 +46,11 @@ Próximo marco: **M3 (ingestão de ISO)**. A implementação exige sair do Plan 
 
 ## Escopo
 
-- **Agora:** Ratchet & Clank 1 (PS2, PAL v2.00 primária e demais versões suportadas pela decomp).
+- **Agora:** Ratchet & Clank 1 (PS2).
 - **Depois:** R&C2 e R&C3 com o mesmo pipeline.
 
 ## Próximos passos
 
-1. Preparar o ambiente no Mint 22.2 (apt base + toolchain xsdk).
+1. Preparar o ambiente no Mint 22.2 (apt + toolchain xsdk).
 2. M3: ingestão de ISO e manifesto de identidade.
 3. M4: matching ISO ↔ decomp ↔ assets.
