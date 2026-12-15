@@ -540,3 +540,29 @@ o código do jogo precisar.
 
 ### Pendências
 - P13: o critério de saída do M8 depende do port (M10+).
+
+## 2026-12-15 · Sessão 23 — M9.1: camada ps2float
+
+### Objetivo
+Iniciar o M9 (float do PS2): aritmética com o arredondamento do EE, já que o Xenon
+arredonda add/mul para zero e não trata denormais em hardware (ADR-006, ponto 6).
+
+### O que foi feito
+- `ps2float.h` (header-only, `rac::ps2float`): `round_f32` explícito por bits
+  (nearest, ties to even, overflow → infinito, subnormais com modo
+  `Keep`/`FlushToZero`), `add`, `sub`, `mul`, `div`, `sqrt`, conversão de bits e
+  predicados (`is_nan`, `is_inf`, `is_denormal`).
+- add/sub/mul são exatos: o resultado em double (≤ 48 bits) é arredondado uma vez.
+  div/sqrt ficam documentados como possível duplo arredondamento (P14).
+- Tabela de vetores conhecidos (calculada independentemente) usada no teste do PC
+  e no título do console; no PC, comparação extra com a aritmética nativa IEEE.
+- `test_ps2float`.
+
+### Resultado
+- PC: `ctest` 1/1 passando (vetores, arredondamento, subnormais, overflow, NaN/inf).
+- 360: título compila e linka; o log do console mostra
+  `ps2float tie 3F800000 (want 3F800000), overflow 7F800000 (want 7F800000)`.
+
+### Pendências
+- P14: modo padrão de denormais, NaN e arredondamento de div/sqrt do EE.
+- P13 segue: conversores por formato dependem do port.

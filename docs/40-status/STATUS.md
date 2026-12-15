@@ -4,14 +4,14 @@ Atualizado em: **2026-12-15**
 
 ## Handoff (retomar daqui)
 
-- **Última sessão:** 2026-12-15 · Sessão 22 (M8.1: memória do guest).
+- **Última sessão:** 2026-12-15 · Sessão 23 (M9.1: camada ps2float).
 - **Estado:** M3, M4 e M6 concluídos; M5 com o TOC mapeado (P08); M7 em andamento:
   `platform/` com o contrato `rac::platform` (tempo, threads, memória, arquivos,
   log, vídeo, input, áudio) implementado para PC (testes passando) e 360, e
   validado no console RGH/JTAG (`platform_title.xex`: 60 frames, tom, status 0).
-- **Próximo passo:** M8: endianness e conversores (ADR-006). M8.1 (memória do
-  guest) feito; M8.2 (conversores por formato) depende dos assets e do port.
-  Plano em `docs/40-status/PLANO-M8-2026-12-15.md`.
+- **Próximo passo:** M9.1 feito (`ps2float`); M8.2/M9.x seguem dependendo do
+  port e dos assets (P13/P14). Plano do M8 em
+  `docs/40-status/PLANO-M8-2026-12-15.md`.
 - **Bloqueio:** nenhum. A ISO USA foi removida; disco com ~12 GB livres.
 - **Ambiente:** Linux Mint 22.2 "Zara" (Ubuntu 24.04), máquina `remux-server`.
   MCPs `memory`, `filesystem` e `sequential-thinking` configurados. Toolchain
@@ -40,8 +40,9 @@ pipeline implementado ainda.
 | M5 · Extração de assets e overlays | Em andamento (TOC mapeado; extração crua adiada em P08) |
 | M6 · Build de validação da decomp | Concluído (imagem idêntica ao retail) |
 | M7 · Contrato de plataforma e runtime 360 | Concluído (contrato + PC/360 + teste no console) |
-| M8 · Endianness e conversores | Em andamento (M8.1: memória do guest) |
-| M9–M20 | Não iniciados |
+| M8 · Endianness e conversores | Em andamento (M8.1: memória do guest; M8.2 depende do port) |
+| M9 · Float do PS2 | Em andamento (camada `ps2float` com testes x86; uso no port pendente) |
+| M10–M20 | Não iniciados |
 
 ## Decisões aprovadas
 

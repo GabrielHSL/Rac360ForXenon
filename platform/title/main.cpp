@@ -17,6 +17,7 @@
 #include "rac/platform/guest_memory.h"
 #include "rac/platform/input.h"
 #include "rac/platform/log.h"
+#include "rac/platform/ps2float.h"
 #include "rac/platform/memory.h"
 #include "rac/platform/thread.h"
 #include "rac/platform/time.h"
@@ -24,6 +25,7 @@
 
 using namespace rac::platform;
 namespace guest = rac::guest;
+namespace ps2float = rac::ps2float;
 
 // Generated on every build (cmake/build_stamp.cmake): the commit and time.
 extern const char rac_build_stamp[];
@@ -124,6 +126,14 @@ int main() {
         guest::store_f32(&one, 1.0f);
         logf(LogLevel::Info, "platform: guest word %08X (want 12345678), 1.0f as %08X (want 3F800000)",
             guest::load_u32(bytes), guest::load_u32(&one));
+    }
+
+    // The PS2 float layer on this host: the same vectors as the PC tests.
+    {
+        const float tie = ps2float::add(ps2float::from_bits(0x3F800000u), ps2float::from_bits(0x33800000u));
+        const float overflow = ps2float::mul(ps2float::from_bits(0x7F61B1E6u), ps2float::from_bits(0x41200000u));
+        logf(LogLevel::Info, "platform: ps2float tie %08X (want 3F800000), overflow %08X (want 7F800000)",
+            ps2float::to_bits(tie), ps2float::to_bits(overflow));
     }
 
     log(LogLevel::Info, "platform: done");

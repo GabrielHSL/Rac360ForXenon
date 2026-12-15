@@ -77,7 +77,8 @@ else()
         tests/test_video.cpp
         tests/test_input.cpp
         tests/test_audio.cpp
-        tests/test_guest_memory.cpp)
+        tests/test_guest_memory.cpp
+        tests/test_ps2float.cpp)
     target_link_libraries(platform_tests PRIVATE rac_platform)
     target_compile_options(platform_tests PRIVATE -Wall -Wextra -Werror)
     add_test(NAME platform_tests COMMAND platform_tests)
