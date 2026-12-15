@@ -4,12 +4,12 @@ Atualizado em: **2026-12-15**
 
 ## Handoff (retomar daqui)
 
-- **Última sessão:** 2026-12-15 · Sessão 13 (M6 concluído).
+- **Última sessão:** 2026-12-15 · Sessão 14 (preparação da run longa; reinício recomendado).
 - **Estado:** M3, M4 e M6 concluídos; M5 com o TOC mapeado (extração crua adiada,
   P08). A imagem linkada a partir da decomp bate byte a byte com o executável
   retail (`check_image.py`: 0 diferenças).
-- **Próximo passo:** M7 (contrato de plataforma e runtime 360) e preparar a
-  toolchain xsdk (P01).
+- **Próximo passo:** P01: construir a toolchain xsdk. Plano detalhado em
+  `docs/40-status/PLANO-RUN-2026-12-15.md`.
 - **Bloqueio:** nenhum.
 - **Bloqueio:** nenhum. A ISO USA foi removida; disco com ~5,2 GB livres.
 - **Ambiente:** Linux Mint 22.2 "Zara" (Ubuntu 24.04), máquina `remux-server`.

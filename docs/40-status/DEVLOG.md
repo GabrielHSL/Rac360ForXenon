@@ -280,3 +280,10 @@ Reconstruir o executável retail a partir da decomp, como validação da base de
 ### Pendências
 - M7 (contrato de plataforma e runtime 360) e P01 (toolchain xsdk).
 - P08: extração crua do TOC adiada.
+
+## 2026-12-15 · Sessão 14 — Preparação da run longa
+
+- Recomendado reiniciar a sessão antes da run de ~7 h sem supervisão: contexto grande, e o handoff nos documentos permite retomar.
+- Criado `docs/40-status/PLANO-RUN-2026-12-15.md` com passos, checkpoints e critérios de parada da P01 (toolchain xsdk + título de teste + XEX).
+- Pacotes da toolchain já presentes no Mint 22.2; falta só `libisl-dev` (opcional, o GCC compila sem ISL).
+- M6 concluído e publicado em `a98f919`.
