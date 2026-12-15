@@ -1,5 +1,5 @@
---- port/runtime/include/openrac/guest.h	2026-12-15 00:37:01.666943888 -0300
-+++ out/work/ppc-probe/shim/openrac/guest.h	2026-12-15 18:06:09.852477375 -0300
+--- s0/runtime/include/openrac/guest.h	2026-12-15 18:25:28.991821061 -0300
++++ s1/runtime/include/openrac/guest.h	2026-12-15 18:25:28.997324635 -0300
 @@ -32,8 +32,14 @@
  typedef uint32_t gaddr;
  

@@ -743,3 +743,21 @@ Implementar o caminho 32-bit do `Memory::map_all` usando janelas e medir o custo
 - A tradução por máscara da seção 5A é a mesma ideia do `GuestWindow`, mas só é correta para os espelhos de RAM, depois de separar registradores, GS, scratchpad e a região do port; o nosso protótipo já faz essa checagem e recusa endereço não mapeado.
 - Seções 4, 6 e 7 (mapa de regiões pequenas, conversão GS → texturas com cache por TBP, coerência de cache CPU ↔ GPU) são referência útil para o M10.
 - O documento assume XDK/D3D9 e não trata do espaço de endereço de 32 bits.
+
+## 2026-12-15 · Sessão 37 — Patch set 32-bit do runtime
+
+### O que foi feito
+- `tools/ppc-probe/patches/`: série versionada aplicada a uma cópia (o `port/` fica intacto):
+  - `0001-guest-int128.patch`: fallback de `__int128` para o PPC 32-bit;
+  - `0002-guest-windows.patch`: `G()`/`GADDR()` traduzem pelas janelas sob `OPENRAC_32BIT`;
+  - `0003-memory-32bit.patch`: `Memory::map_all` em janelas (RAM e aliases na mesma memória do host) e acessos via `guest_at()`.
+- `tools/ppc-probe/guest_windows.c`: a tabela de janelas em C (par do `GuestWindow` em C++).
+- `probe.sh` aplica a série e compila `memory.cpp`, `guest.cpp` e `guest_windows.c`.
+
+### Resultado
+- PPC com `OPENRAC_32BIT`: **0 erros** nos três arquivos.
+- Host 64-bit sem a definição: **0 erros** também (o patch não muda a semântica de 64 bits).
+- Dois problemas reais pegos no caminho: a falta das declarações de `openrac_guest_map` e a sobrecarga const de `guest_at`.
+
+### Próximo passo
+Rodar o runtime 32-bit no console exige um título de teste que o integre (e os shims de host reais); medir o `G()` checado no PPC.

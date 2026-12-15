@@ -1,0 +1,302 @@
+--- m0/runtime/memory.cpp	2026-12-15 18:26:12.680991196 -0300
++++ m1/runtime/memory.cpp	2026-12-15 18:26:47.488106926 -0300
+@@ -2,7 +2,7 @@
+ // Copyright (c) 2026 the OpenRAC contributors
+ //
+ // Game memory, the Memory class that openrac/memory.h declares. The whole 32-bit address space is
+-// reserved so that any game address is base + address, with no check and no branch; only the
++// reserved so that any game address is guest_at(base, address), with no check and no branch; only the
+ // regions in guest.h's map are backed by pages. Main RAM is one shared object mapped three times
+ // (cached, uncached, uncached-accelerated), so a write through one alias is read through the
+ // others, as on the console. Where the system cannot alias pages, only the cached view is mapped.
+@@ -96,6 +96,22 @@
+     return (size + page - 1) / page * page;
+ }
+ 
++// The host bytes of a game address. On a 32-bit host the regions are windows
++// (runtime/guest_windows.c) and `base` is null; elsewhere the address is an
++// offset into the one reservation.
++std::uint8_t* guest_at(std::uint8_t* base, gaddr address) {
++#if defined(OPENRAC_32BIT)
++    (void)base;
++    return static_cast<std::uint8_t*>(openrac_guest_translate(address));
++#else
++    return base + address;
++#endif
++}
++
++const std::uint8_t* guest_at(const std::uint8_t* base, gaddr address) {
++    return guest_at(const_cast<std::uint8_t*>(base), address);
++}
++
+ }  // namespace
+ 
+ #if defined(_WIN32)
+@@ -151,7 +167,7 @@
+     // Splits the placeholder so that each region is a placeholder of its own; called right here, on
+     // this thread.
+     auto carve = [&](gaddr address, std::uint32_t size) {
+-        return VirtualFree(base + address, size, MEM_RELEASE | MEM_PRESERVE_PLACEHOLDER) != 0;
++        return VirtualFree(guest_at(base, address), size, MEM_RELEASE | MEM_PRESERVE_PLACEHOLDER) != 0;
+     };
+     HANDLE ram =
+         CreateFileMappingW(INVALID_HANDLE_VALUE, nullptr, PAGE_READWRITE, 0, ram_size, nullptr);
+@@ -168,7 +184,7 @@
+             || map_view3(
+                    ram,
+                    GetCurrentProcess(),
+-                   base + view,
++                   guest_at(base, view),
+                    0,
+                    ram_size,
+                    MEM_REPLACE_PLACEHOLDER,
+@@ -188,7 +204,7 @@
+         if (!carve(r.address, size)
+             || virtual_alloc2(
+                    GetCurrentProcess(),
+-                   base + r.address,
++                   guest_at(base, r.address),
+                    size,
+                    MEM_RESERVE | MEM_COMMIT | MEM_REPLACE_PLACEHOLDER,
+                    PAGE_READWRITE,
+@@ -313,7 +329,7 @@
+ bool map_ram(std::uint8_t* base, std::uint32_t ram_size) {
+     // iOS's sandbox has no POSIX shared-memory namespace. Remap the same anonymous pages
+     // into the console's cached and uncached views without creating a file or copying its RAM.
+-    if (!map_fixed(base + GUEST_RAM, ram_size, -1)) {
++    if (!map_fixed(guest_at(base, GUEST_RAM), ram_size, -1)) {
+         log::fatal("could not map game RAM");
+     }
+ 
+@@ -324,7 +340,7 @@
+             continue;
+         }
+ 
+-        vm_address_t destination = reinterpret_cast<vm_address_t>(base + view);
++        vm_address_t destination = reinterpret_cast<vm_address_t>(guest_at(base, view));
+         vm_prot_t current = VM_PROT_NONE;
+         vm_prot_t maximum = VM_PROT_NONE;
+ 
+@@ -335,7 +351,7 @@
+             0,
+             VM_FLAGS_FIXED | VM_FLAGS_OVERWRITE,
+             mach_task_self(),
+-            reinterpret_cast<vm_address_t>(base + GUEST_RAM),
++            reinterpret_cast<vm_address_t>(guest_at(base, GUEST_RAM)),
+             false,
+             &current,
+             &maximum,
+@@ -366,7 +382,7 @@
+         // Each view maps the same object.
+         for (const gaddr view : kRamViews) {
+             // One view that fails drops the aliases; the cached view is mapped again below.
+-            if (!map_fixed(base + view, ram_size, fd)) {
++            if (!map_fixed(guest_at(base, view), ram_size, fd)) {
+                 aliases = false;
+                 break;
+             }
+@@ -381,7 +397,7 @@
+     // No aliases: main RAM is private pages at its cached view only.
+     if (!aliases) {
+         // Without main RAM the game cannot run.
+-        if (!map_fixed(base + GUEST_RAM, ram_size, -1)) {
++        if (!map_fixed(guest_at(base, GUEST_RAM), ram_size, -1)) {
+             log::fatal("could not map game RAM");
+         }
+ 
+@@ -400,7 +416,7 @@
+     // Each plain region is private pages.
+     for (const Region& r : kPlainRegions) {
+         // Without any one of them the game cannot run.
+-        if (!map_fixed(base + r.address, round_up(r.size, page), -1)) {
++        if (!map_fixed(guest_at(base, r.address), round_up(r.size, page), -1)) {
+             log::fatalf("could not map game memory at {:#x}", r.address);
+         }
+     }
+@@ -411,9 +427,31 @@
+ // POSIX: reserves the 4 GB without backing and maps main RAM, its aliases where it can, and the
+ // plain regions into it. Ends the program when the memory cannot be had.
+ void Memory::map_all() {
++#if defined(OPENRAC_32BIT)
++    // The Xenon's 32-bit address space has no room for a 4 GB reservation: each region is a
++    // window onto host memory (runtime/guest_windows.c), and main RAM's views share it.
++    m_base = nullptr;
++    m_aliases = true;
++    auto map = [](gaddr address, std::uint32_t size, std::uint8_t* host) {
++        if (host == nullptr || !openrac_guest_map(address, size, host)) {
++            log::fatalf("could not map game memory at {:#x}", address);
++        }
++    };
++    auto backing = [](std::uint32_t size) -> std::uint8_t* {
++        return static_cast<std::uint8_t*>(std::calloc(1, round_up(size, page_size())));
++    };
++    std::uint8_t* const ram = backing(m_ram_size);
++    map(GUEST_RAM, m_ram_size, ram);
++    map(GUEST_RAM_UNCACHED, m_ram_size, ram);
++    map(GUEST_RAM_UNCACHED_ACCEL, m_ram_size, ram);
++    for (const Region& r : kPlainRegions) {
++        map(r.address, r.size, backing(r.size));
++    }
++#else
+     m_base = reserve();
+     m_aliases = map_ram(m_base, m_ram_size);
+     map_plain_regions(m_base);
++#endif
+ }
+ 
+ #endif
+@@ -492,17 +530,17 @@
+         log::fatalf("game memory {:#010x}+{:#x} is not mapped", address, size);
+     }
+ 
+-    return {m_base + address, size};
++    return {guest_at(m_base, address), size};
+ }
+ 
+ void Memory::clear() {
+-    std::memset(m_base + GUEST_RAM, 0, m_ram_size);
++    std::memset(guest_at(m_base, GUEST_RAM), 0, m_ram_size);
+ 
+     // Then the plain regions.
+     for (const Region& r : kPlainRegions) {
+         // A region kept out of snapshots (the port's worlds) keeps its contents too.
+         if (r.saved) {
+-            std::memset(m_base + r.address, 0, r.size);
++            std::memset(guest_at(m_base, r.address), 0, r.size);
+         }
+     }
+ 
+@@ -529,14 +567,14 @@
+ 
+     std::size_t at = 0;
+ 
+-    std::memcpy(out.data() + at, m_base + GUEST_RAM, m_ram_size);
++    std::memcpy(out.data() + at, guest_at(m_base, GUEST_RAM), m_ram_size);
+     at += m_ram_size;
+ 
+     // The saved regions follow main RAM in kPlainRegions' order.
+     for (const Region& r : kPlainRegions) {
+         // A region kept out of snapshots is skipped.
+         if (r.saved) {
+-            std::memcpy(out.data() + at, m_base + r.address, r.size);
++            std::memcpy(out.data() + at, guest_at(m_base, r.address), r.size);
+             at += r.size;
+         }
+     }
+@@ -596,18 +634,18 @@
+ 
+     // Each tail is copied out before the snapshot overwrites it.
+     if (!tails.strings.empty()) {
+-        std::memcpy(tails.strings.data(), base + saved.strings_end, tails.strings.size());
++        std::memcpy(tails.strings.data(), guest_at(base, saved.strings_end), tails.strings.size());
+     }
+ 
+     // The statics' tail, the same way.
+     if (!tails.statics.empty()) {
+-        std::memcpy(tails.statics.data(), base + saved.statics_end, tails.statics.size());
++        std::memcpy(tails.statics.data(), guest_at(base, saved.statics_end), tails.statics.size());
+     }
+ 
+     // The static sites' tail, the same way.
+     if (!tails.static_sites.empty()) {
+         std::memcpy(
+-            tails.static_sites.data(), base + current.static_sites_begin, tails.static_sites.size()
++            tails.static_sites.data(), guest_at(base, current.static_sites_begin), tails.static_sites.size()
+         );
+     }
+ 
+@@ -623,18 +661,18 @@
+ ) {
+     // The strings' space past this process's end.
+     if (saved.strings_end > current.strings_end) {
+-        std::memset(base + current.strings_end, 0, saved.strings_end - current.strings_end);
++        std::memset(guest_at(base, current.strings_end), 0, saved.strings_end - current.strings_end);
+     }
+ 
+     // The statics' space, the same way.
+     if (saved.statics_end > current.statics_end) {
+-        std::memset(base + current.statics_end, 0, saved.statics_end - current.statics_end);
++        std::memset(guest_at(base, current.statics_end), 0, saved.statics_end - current.statics_end);
+     }
+ 
+     // The static sites' space, the same way; they grow down.
+     if (saved.static_sites_begin < current.static_sites_begin) {
+         std::memset(
+-            base + saved.static_sites_begin,
++            guest_at(base, saved.static_sites_begin),
+             0,
+             current.static_sites_begin - saved.static_sites_begin
+         );
+@@ -646,14 +684,14 @@
+ void copy_regions_in(std::uint8_t* base, std::uint32_t ram_size, std::span<const std::uint8_t> in) {
+     std::size_t at = 0;
+ 
+-    std::memcpy(base + GUEST_RAM, in.data() + at, ram_size);
++    std::memcpy(guest_at(base, GUEST_RAM), in.data() + at, ram_size);
+     at += ram_size;
+ 
+     // Then the regions, in the same order.
+     for (const Region& r : kPlainRegions) {
+         // Only the regions save_snapshot wrote are read back.
+         if (r.saved) {
+-            std::memcpy(base + r.address, in.data() + at, r.size);
++            std::memcpy(guest_at(base, r.address), in.data() + at, r.size);
+             at += r.size;
+         }
+     }
+@@ -669,18 +707,18 @@
+ ) {
+     // The strings' tail at the snapshot's end.
+     if (!tails.strings.empty()) {
+-        std::memcpy(base + saved.strings_end, tails.strings.data(), tails.strings.size());
++        std::memcpy(guest_at(base, saved.strings_end), tails.strings.data(), tails.strings.size());
+     }
+ 
+     // The statics' tail, the same way.
+     if (!tails.statics.empty()) {
+-        std::memcpy(base + saved.statics_end, tails.statics.data(), tails.statics.size());
++        std::memcpy(guest_at(base, saved.statics_end), tails.statics.data(), tails.statics.size());
+     }
+ 
+     // The static sites' tail, the same way.
+     if (!tails.static_sites.empty()) {
+         std::memcpy(
+-            base + current.static_sites_begin, tails.static_sites.data(), tails.static_sites.size()
++            guest_at(base, current.static_sites_begin), tails.static_sites.data(), tails.static_sites.size()
+         );
+     }
+ 
+@@ -688,7 +726,7 @@
+     // put back above.
+     if (saved.static_sites_begin > current.static_sites_begin) {
+         std::memset(
+-            base + current.static_sites_begin,
++            guest_at(base, current.static_sites_begin),
+             0,
+             saved.static_sites_begin - current.static_sites_begin
+         );
+@@ -732,6 +770,16 @@
+ }
+ 
+ bool Memory::contains(const void* host, gaddr* address) const {
++#if defined(OPENRAC_32BIT)
++    // The windows answer; 0 also means the first byte of main RAM, so the
++    // address is translated back to tell "not found" from it.
++    const gaddr window_address = openrac_guest_address(host);
++    if (openrac_guest_translate(window_address) != host) {
++        return false;
++    }
++    *address = window_address;
++    return true;
++#else
+     auto* p = static_cast<const std::uint8_t*>(host);
+ 
+     // Any address in the reservation stands for a game address, mapped or not.
+@@ -742,6 +790,7 @@
+     *address = static_cast<gaddr>(p - m_base);
+ 
+     return true;
++#endif
+ }
+ 
+ }  // namespace openrac::runtime

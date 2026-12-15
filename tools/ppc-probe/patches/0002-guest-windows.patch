@@ -1,0 +1,26 @@
+--- s1/runtime/include/openrac/guest.h	2026-12-15 18:25:28.997324635 -0300
++++ s2/runtime/include/openrac/guest.h	2026-12-15 18:25:29.046832749 -0300
+@@ -198,11 +198,23 @@
+ }
+ 
+ /* The host pointer for a game address, and an lvalue of type T there. */
++#if defined(OPENRAC_32BIT)
++/* A 32-bit host has no 4 GB of address space: the runtime maps the guest's regions in windows and
++ * translates through them (runtime/guest_windows.c), refusing an address outside them. */
++int openrac_guest_map(uint32_t base, uint32_t size, void *host);
++void *openrac_guest_translate(gaddr address);
++gaddr openrac_guest_address(const void *pointer);
++void openrac_guest_unmap_all(void);
++#define G(a) (openrac_guest_translate((gaddr)(a)))
++#define GREF(T, a) (*(T*)G(a))
++#define GADDR(p) (openrac_guest_address((const void*)(p)))
++#else
+ #define G(a) ((void*)(openrac_guest_base + (gaddr)(a)))
+ #define GREF(T, a) (*(T*)G(a))
+ 
+ /* The game address of a host pointer into game memory. */
+ #define GADDR(p) ((gaddr)((const uint8_t*)(p) - openrac_guest_base))
++#endif
+ 
+ /* The host compiler does not know that RAM and its uncached aliases are the
+  * same memory: a write through one alias and a read through another in the

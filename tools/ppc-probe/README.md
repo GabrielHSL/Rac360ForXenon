@@ -6,16 +6,19 @@ grande, medir o tamanho dele.
 
 ## O que a sonda faz
 
-Compila só a sintaxe (`-fsyntax-only`) de `runtime/memory.cpp` e
-`runtime/guest.cpp` com o `powerpc-xsdk-elf-g++` do xsdk, usando:
+Compila só a sintaxe (`-fsyntax-only`) de `runtime/memory.cpp`,
+`runtime/guest.cpp` e `guest_windows.c` com o `powerpc-xsdk-elf` do xsdk, com
+`OPENRAC_32BIT` definido, aplicando os patches numa cópia temporária (o `port/`
+do repositório fica intacto):
 
-- `shim/`: declarações mínimas das chamadas que o 360 não tem (`mmap`,
-  `memfd_create`, `shm_open`, `MAP_NORESERVE`, `backtrace`...). São shims de
-  compilação, não implementações.
-- `guest-int128.patch`: um fallback para `__int128`, que o PPC 32-bit não tem
-  (os typedefs `openrac_s128`/`openrac_u128` de `guest.h`). O fallback é um
-  placeholder de struct: código que faça aritmética de 128 bits precisa de uma
-  implementação de verdade.
+| Patch | O que muda |
+|---|---|
+| `0001-guest-int128.patch` | Fallback para `__int128`, que o PPC 32-bit não tem (`openrac_s128`/`openrac_u128`). Placeholder de struct: aritmética de 128 bits precisa de implementação de verdade. |
+| `0002-guest-windows.patch` | Com `OPENRAC_32BIT`, `G()`/`GADDR()` traduzem pelas janelas (`guest_windows.c`) em vez de `base + endereço`. |
+| `0003-memory-32bit.patch` | Com `OPENRAC_32BIT`, `Memory::map_all` mapeia as regiões em janelas (RAM e seus aliases sobre a mesma memória do host) em vez de reservar 4 GB; os acessos do `Memory` passam por `guest_at()`. |
+
+`guest_windows.c` é a tabela de janelas em C (a mesma do
+`rac::guest::GuestWindow` em `platform/`, que é C++).
 
 ## Rodar
 
@@ -26,9 +29,10 @@ tools/ppc-probe/probe.sh <port> <prefixo>
 
 ## Resultado (2026-12-15)
 
-Com os shims e o patch: **0 erros** em `memory.cpp` e `guest.cpp`.
+Com os shims e os três patches: **0 erros** em `memory.cpp`, `guest.cpp` e
+`guest_windows.c`. O `memory.cpp` patchado também compila no host 64-bit sem
+`OPENRAC_32BIT` (0 erros), ou seja, o patch não muda a semântica de 64 bits.
 
-Isso prova compilação, não comportamento. O que continua pendente é o modelo
-de endereços de 32 bits (a reserva de 4 GB), descrito em
-`docs/10-arquitetura/BACKEND-360-DO-PORT.md`, com o protótipo
-`rac::guest::GuestWindow` em `platform/`.
+Isso prova compilação, não comportamento. Falta: rodar no console, medir o
+custo do `G()` checado e validar os snapshots no caminho de 32 bits
+(`docs/10-arquitetura/BACKEND-360-DO-PORT.md`, P19).
