@@ -25,17 +25,18 @@ done
 
 CC="${TOOLCHAIN}gcc"
 CXX="${TOOLCHAIN}g++"
-FLAGS=(-DOPENRAC_32BIT -I "$WORK/runtime/include" -I "$PORT" -I "$PORT/runtime/include" -I "$PORT/common" -I "$XSDK_TREE/include"
+FLAGS=(-DOPENRAC_32BIT -I "$WORK/runtime/include" -I "$PORT" -I "$PORT/runtime/include" -I "$PORT/common" -I "$XSDK_TREE/include" -I "$HERE/shim"
        -mcpu=cell -fno-pic -O2 -g)
 
 "$CC" -std=gnu11 "${FLAGS[@]}" -c "$HERE/guest_windows.c" -o "$WORK/guest_windows.o"
 "$CXX" -std=c++20 "${FLAGS[@]}" -Wall -Wextra -Werror -c "$HERE/title/probe_main.cpp" -o "$WORK/probe_main.o"
 "$CXX" -std=c++20 "${FLAGS[@]}" -c "$WORK/runtime/memory.cpp" -o "$WORK/memory.o"
 "$CXX" -std=c++20 "${FLAGS[@]}" -c "$PORT/common/log.cpp" -o "$WORK/log.o"
+"$CXX" -std=c++20 "${FLAGS[@]}" -c "$PORT/runtime/guest.cpp" -o "$WORK/guest.o"
 
 "$CXX" "${FLAGS[@]}" -static -nostdlib -T "$XSDK_TREE/src/xsdk.ld" \
     -o "$OUT/probe_title.elf" \
-    "$WORK/probe_main.o" "$WORK/memory.o" "$WORK/log.o" "$WORK/guest_windows.o" \
+    "$WORK/probe_main.o" "$WORK/memory.o" "$WORK/guest.o" "$WORK/log.o" "$WORK/guest_windows.o" \
     -Wl,--start-group -lstdc++ "$XSDK_TREE/build/libxsdk.a" -lc -lm -lgcc -Wl,--end-group
 
 python3 "$XSDK_TREE/tools/elf2xex.py" --title-id 0x52433631 --title-name "Rac360 runtime probe" \

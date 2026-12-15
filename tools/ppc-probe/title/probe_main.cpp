@@ -16,16 +16,8 @@
 #include "openrac/memory.h"
 
 // The probe links only the parts of the runtime it tests. These stand in for
-// the rest: the guest's stack pointer and allocation state (guest.cpp), the
-// environment and the crash report (common/env.cpp, common/crash.cpp).
-extern "C" {
-gaddr openrac_guest_sp = GUEST_STACK_TOP;
-
-void openrac_guest_get_allocation_state(openrac_guest_allocation_state* state) {
-    *state = openrac_guest_allocation_state{};
-}
-}
-
+// the rest: the environment and the crash report (common/env.cpp,
+// common/crash.cpp). The guest's state comes from the real guest.cpp.
 namespace openrac::env {
 
 std::optional<std::string_view> value(Var var) {
@@ -38,7 +30,40 @@ std::optional<std::string> system_variable(const char* name) {
     return std::nullopt;
 }
 
+bool flag(Var var) {
+    (void)var;
+    return false;
+}
+
 }  // namespace openrac::env
+
+// The backtrace the crash report asks for: declared by the shim, not there.
+extern "C" int backtrace(void** buffer, int size) {
+    (void)buffer;
+    (void)size;
+    return 0;
+}
+
+extern "C" void backtrace_symbols_fd(void* const* buffer, int size, int fd) {
+    (void)buffer;
+    (void)size;
+    (void)fd;
+}
+
+extern "C" char** backtrace_symbols(void* const* buffer, int size) {
+    (void)buffer;
+    (void)size;
+    return nullptr;
+}
+
+namespace openrac::runtime {
+
+const SoftFault* soft_fault_at(unsigned index) {
+    (void)index;
+    return nullptr;
+}
+
+}  // namespace openrac::runtime
 
 namespace openrac::crash {
 
@@ -92,7 +117,8 @@ int main() {
     check("a snapshot has a size", openrac::runtime::Memory::snapshot_size() > 0);
     ram[0] = 1;
     ram[1] = 2;
-    const openrac_guest_allocation_state allocations{};
+    openrac_guest_allocation_state allocations{};
+    openrac_guest_get_allocation_state(&allocations);
     std::size_t size = openrac::runtime::Memory::snapshot_size();
     std::span<std::uint8_t> saved(new std::uint8_t[size](), size);
     check("a snapshot is taken", memory.save_snapshot(saved));

@@ -774,3 +774,13 @@ Rodar o runtime 32-bit no console exige um título de teste que o integre (e os 
 
 ### Próximo passo
 Rodar `probe_title.xex` no console e devolver o log; depois medir o custo do `G()` checado no PPC.
+
+## 2026-12-15 · Sessão 39 — Primeira execução do probe 32-bit no console
+
+### Resultado
+- `probe_title.xex` rodou no console: **12 PASS, 2 FAIL** (`a snapshot is put back`, `the snapshot's bytes came back`), `exit: status 1`.
+- Causa: defeito do probe, não do runtime — ele passava um `openrac_guest_allocation_state` zerado ao `restore_snapshot`, que compara o estado salvo com o atual e recusa.
+- Correção: o probe linka o `guest.cpp` real (estado de alocação e stack pointer de verdade) em vez de stub, com stubs mínimos para ambiente, crash e backtrace.
+
+### Pendência
+- Rodar de novo no console (P19).
