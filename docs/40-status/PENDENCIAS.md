@@ -19,3 +19,4 @@ Formato: `ID | aberta em | área | descrição | status | evidência`
 | P09 | 2026-12-15 | build | `tools/elf2xex.py` é citado no plano e no ADR-005, mas não existe em `tools/` do projeto; a cópia está no clone do xsdk | aberta | `out/work/xsdk/tools/elf2xex.py` |
 | P10 | 2026-12-15 | ambiente | Árvore de build antiga da toolchain movida para `~/xsdk-gcc-work/build.pre-20261215` (~5,5 GB) | aberta (pode ser apagada pelo usuário) | Sessão 15 |
 | P11 | 2026-12-15 | plataforma | Testar `platform_title.xex` no console RGH/JTAG ou no Xenia | aberta | gerado em `platform/build-360/platform_title.xex` (header XEX2) |
+| P12 | 2026-12-15 | build | Alvo futuro (M14/M20): empacotar a saída como pasta de jogo no padrão de jogo extraído do 360 — `default.xex` na raiz + assets, a partir de um comando único ISO → pasta | aberta (alvo registrado, sem trabalho agora) | ROADMAP M14/M20; PIPELINE [D] |
