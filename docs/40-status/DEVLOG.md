@@ -601,3 +601,21 @@ Extrair do ISO o conteúdo que o mapa do TOC referencia, sem modificar o disco.
 
 ### Próximo passo
 Tipar os formatos do TOC (WAD, texturas, modelos) para os conversores do M8.2; dar tamanho às referências só-LBA (P15).
+
+## 2026-12-15 · Sessão 26 — Inventário dos arquivos do TOC
+
+### O que foi feito
+- `tools/survey_toc.py`: classifica por assinatura os arquivos do manifesto de `extract_toc.py` e grava `out/toc/asset-survey.json` (formato, arquivos, bytes, exemplos; desconhecidos listados com os primeiros bytes).
+
+### Resultado (3,39 GB extraídos)
+| formato | arquivos | tamanho |
+|---|---|---|
+| mpeg (vídeos) | 84 | 2,94 GB |
+| level_data (ranges de nível) | 19 | 328 MB |
+| wad (contêineres "WAD"+versão) | 479 | 55 MB |
+| desconhecido | 116 | 47 MB |
+| vagp (áudio VAG do PS2) | 122 | 23 MB |
+| 2fip (fontes?) | 13 | 0,8 MB |
+
+### Próximo passo
+Portar o parser de WAD do extrator do OpenRAC (MIT) para listar/extrair os sub-assets dos 479 contêineres, e tipar o formato de nível a partir da decomp.
