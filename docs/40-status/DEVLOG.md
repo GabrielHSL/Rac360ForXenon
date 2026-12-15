@@ -733,3 +733,13 @@ Medir o custo de `G()` checado e integrá-lo ao `guest.h` do port num ifdef, com
 
 ### Próximo passo
 Implementar o caminho 32-bit do `Memory::map_all` usando janelas e medir o custo.
+
+## 2026-12-15 · Sessão 36 — Análise do estudo de memória PS2 × 360
+
+### O que foi feito
+- Analisado `/home/gabriel/Documentos/ps2_to_xbox360_memory_runtime.md` (documento do usuário, fora do repositório) e registrado o que se aplica em `docs/10-arquitetura/BACKEND-360-DO-PORT.md`.
+
+### Conclusões
+- A tradução por máscara da seção 5A é a mesma ideia do `GuestWindow`, mas só é correta para os espelhos de RAM, depois de separar registradores, GS, scratchpad e a região do port; o nosso protótipo já faz essa checagem e recusa endereço não mapeado.
+- Seções 4, 6 e 7 (mapa de regiões pequenas, conversão GS → texturas com cache por TBP, coerência de cache CPU ↔ GPU) são referência útil para o M10.
+- O documento assume XDK/D3D9 e não trata do espaço de endereço de 32 bits.

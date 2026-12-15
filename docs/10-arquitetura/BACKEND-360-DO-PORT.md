@@ -105,6 +105,31 @@ endereço não mapeado, e rejeição de janelas sobrepostas ou que dão a volta 
 espaço de endereços. Testado no PC e no título do console. Falta medir o custo
 de um `G()` checado e integrá-lo ao `guest.h` do port.
 
+## Referência externa analisada
+
+`/home/gabriel/Documentos/ps2_to_xbox360_memory_runtime.md` (fora do repositório,
+documento do usuário) compara memória e runtime PS2 × 360. O que é relevante:
+
+- **Tradução de endereço por máscara** (seção 5A): `ps2Addr & 0x01FFFFFF` para os
+  espelhos de RAM e uma checagem do scratchpad antes. É a mesma ideia do nosso
+  `GuestWindow`, com uma ressalva: a máscara só vale depois de separar as regiões
+  que não são RAM (`0x10000000` registradores da EE, `0x12000000` GS,
+  `0x70000000` scratchpad, `0xE0000000` região do port) - mascarar tudo
+  mapearia registradores em cima da RAM. O nosso protótipo faz a checagem
+  explícita e recusa endereço não mapeado.
+- **Seção 4** (tabela de tradução PS2 → 360): confirma que scratchpad, VU mem e
+  espelhos são regiões pequenas, mapeáveis em arrays/buffers estáticos, e que a
+  GPU lê da memória principal no 360 (no PS2 é DMA via GIF).
+- **Seção 6** (GS → D3D9): estratégia útil para o renderer do M10 - interceptar
+  as tags GIF, cache de texturas por `(TBP, formato, largura, altura)` e converter
+  PSMT8/PSMT4 com paleta na CPU (o Xenos também não tem textura paletizada).
+- **Seção 7** (coerência de cache): `__dcbst` antes de desenhar buffers escritos
+  pela CPU e nunca ler de memória write-combined - é a mesma regra que o xsdk dá.
+
+O que não se aplica: o documento assume XDK/Direct3D9/`XPhysicalAlloc`/
+`VirtualAlloc` (SDK proprietário), enquanto usamos o xsdk; e ele não trata do
+espaço de endereço de 32 bits, que é o nosso problema central.
+
 ## Próximos passos
 
 1. Decidir o encaixe (P17) num ADR.
