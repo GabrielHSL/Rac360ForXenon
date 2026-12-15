@@ -31,6 +31,11 @@ do repositório.
 | S23 | OpenRAC/rac1-decomp | https://github.com/OpenRAC/rac1-decomp | `f911d6e` · 2026-11-08 | GPL-3.0 | Jogo / PS2 | Matching decompilação de R&C1 (PAL v2.00 primária; v1.00, JP; NTSC-U via Lombyte) |
 | S24 | OpenRAC/rac2-decomp | https://github.com/OpenRAC/rac2-decomp | `c1fb081` · 2026-11-27 | GPL-3.0 | Jogo / PS2 | Matching decompilação de Going Commando (USA v1.01 primária; 27 fases + boot; PAL/JP/KR/US2 no mesmo C) |
 | S25 | OpenRAC/rac3-decomp | https://git.openrac.dev/OpenRAC/rac3-decomp | `d1b8273` · 2026-12-14 | GPL-3.0 | Jogo / PS2 | Matching decompilação de Up Your Arsenal (PAL v1.00 primária; NTSC-U compartilha o C; 3 programas + 49 fases) |
+| S26 | xenosworks/vulkan4xenon | https://github.com/xenosworks/vulkan4xenon | consultado 2026-12-15 (não clonado) | a confirmar | Xbox 360 | Subconjunto de Vulkan 1.0 sobre a camada GPU do xsdk; o Dusklight desenha por ele |
+| S27 | xenosworks/SDL-xenon | https://github.com/xenosworks/SDL-xenon | consultado 2026-12-15 (não clonado) | a confirmar | Xbox 360 | SDL 3 portado para o xsdk |
+| S28 | xenosworks/FAudio-xenon | https://github.com/xenosworks/FAudio-xenon | consultado 2026-12-15 (não clonado) | a confirmar | Xbox 360 | A API do XAudio2 pelo FAudio, no xsdk |
+| S29 | xenosworks/dusklight-xenon | https://github.com/xenosworks/dusklight-xenon | consultado 2026-12-15 (não clonado) | a confirmar | Xbox 360 | Precedente de um port de jogo rodando no 360 via vulkan4xenon |
+| S30 | xenosworks/aurora-xenon | https://github.com/xenosworks/aurora-xenon | consultado 2026-12-15 (não clonado) | a confirmar | Xbox 360 | Aurora com backend vulkan4xenon |
 
 ## Observações
 

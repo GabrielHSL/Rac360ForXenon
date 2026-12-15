@@ -43,6 +43,57 @@ o 360:
 É uma decisão coberta pelo ADR-004 (e pelo ADR-007 para o renderer): precisa de ADR
 antes de escrever código do port.
 
+## Renderer: a ausência de OpenGL e o vulkan4xenon
+
+O 360 não tem OpenGL. O port desenha com OpenGL 4.1 (ou OpenGL ES), com um
+caminho Vulkan opcional em que o renderer GL roda sobre o `vkgl` (GL traduzido
+para Vulkan). Do lado do 360, o ecossistema do xsdk tem:
+
+- **vulkan4xenon** (S26): um subconjunto de **Vulkan 1.0** sobre a camada GPU do
+  xsdk (ou seja, sobre o Xenos). O **dusklight-xenon** (S29) desenha por ele - é o
+  precedente de um port de jogo rodando no 360.
+- **SDL-xenon** (S27): SDL 3 portado para o xsdk, que é justamente a dependência
+  da camada `openrac::platform`.
+- **FAudio-xenon** (S28): a API do XAudio2 pelo FAudio, para o áudio.
+- **aurora-xenon** (S30): a dashboard Aurora com backend vulkan4xenon.
+
+Isso abre um caminho alternativo ao backend Xenos escrito do zero:
+
+```
+renderer GL do port -> vkgl -> Vulkan -> vulkan4xenon -> camada GPU do xsdk -> Xenos
+```
+
+A avaliar no spike do M10 (P18, ADR-007), sem decisão agora:
+
+- cobertura do subconjunto Vulkan 1.0 pelo vulkan4xenon e o que o `vkgl` exige;
+- desempenho da pilha (quatro camadas de tradução);
+- superfície Vulkan via SDL-xenon versus o `xsdk_present` direto.
+
+## Memória: experimento de viabilidade (2026-12-15)
+
+O port reserva **4 GB de espaço de endereço** para mapear qualquer endereço do
+guest como `base + endereço`, sem checagem (`port/runtime/memory.cpp`,
+`kReservation = 0x100000000`). O Xenon é **32-bit** com 512 MB. O que o
+experimento mostrou:
+
+1. `gaddr` já é `uint32_t` (`runtime/include/openrac/guest.h`) - o modelo de
+   endereços do jogo já é de 32 bits.
+2. A tradução plano-para-host está centralizada em `G(a)`/`GADDR(p)` (macros de
+   `guest.h`) e em `runtime/memory.cpp` - não espalhada pelo jogo. Um mapeamento
+   por janelas com checagem é conceitualmente possível nesse ponto único.
+3. A RAM principal é de 32 MB (`GUEST_RAM_SIZE`), igual à do EE - cabe folgado
+   nos 512 MB do console.
+4. O runtime depende de APIs do host que o 360 não tem: `sys/mman.h`/`memfd` ou
+   `VirtualAlloc2`, `execinfo.h` e sinais (`runtime/memory.cpp`,
+   `runtime/guest.cpp` não compilam para `powerpc-xsdk-elf`).
+5. `__int128` (`openrac_u128`) não existe no PPC de 32 bits: os typedefs de
+   `guest.h` precisam de um fallback.
+
+Conclusão: **viável em princípio, não provado**. É um fork do runtime (não da
+camada de plataforma), com custo de desempenho desconhecido no `G()` checado.
+O protótipo que falta é um `G()` por janelas com testes, antes de qualquer
+compromisso maior.
+
 ## Próximos passos
 
 1. Decidir o encaixe (P17) num ADR.

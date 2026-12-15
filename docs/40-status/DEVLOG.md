@@ -669,3 +669,18 @@ Tipar os 133 restantes exige as structs da decomp (P16) — depende de trazer o 
 ### Notas
 - A falta de OpenGL não é resolvida pela decisão: o renderer é avaliado no ADR-007/M10.
 - O modelo de memória de 4 GB do port continua sendo o maior risco para o 360 (32-bit, 512 MB).
+
+## 2026-12-15 · Sessão 31 — Documentação do vulkan4xenon e experimento de memória
+
+### O que foi feito
+- `SOURCES.md`: S26 vulkan4xenon, S27 SDL-xenon, S28 FAudio-xenon, S29 dusklight-xenon, S30 aurora-xenon (consultados pelo README do xsdk, não clonados).
+- `BACKEND-360-DO-PORT.md`: seção do renderer sem OpenGL (pilha vkgl → Vulkan → vulkan4xenon → xsdk → Xenos, a avaliar no M10/P18) e seção do experimento de memória.
+- Experimento: compilei `runtime/memory.cpp` e `runtime/guest.cpp` com o g++ do xsdk para `powerpc-xsdk-elf`.
+
+### Descobertas
+- `gaddr` é `uint32_t`; a tradução está centralizada em `G()`/`GADDR()` e em `memory.cpp`.
+- RAM do jogo é 32 MB (cabe no 360), mas o runtime depende de `mmap`/`VirtualAlloc`, `execinfo.h` e sinais, e usa typedefs de `__int128`, que o PPC 32-bit não tem.
+- Viável em princípio, não provado: o protótipo é um `G()` por janelas com testes.
+
+### Próximo passo
+Protótipo de tradução de endereço por janelas (32-bit) sobre o contrato `rac::platform`, com testes no PC e checagem no título do console.
