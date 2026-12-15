@@ -12,10 +12,12 @@
 #include <string>
 
 #include "rac/platform/file.h"
+#include "rac/platform/input.h"
 #include "rac/platform/log.h"
 #include "rac/platform/memory.h"
 #include "rac/platform/thread.h"
 #include "rac/platform/time.h"
+#include "rac/platform/video.h"
 
 using namespace rac::platform;
 
@@ -61,6 +63,32 @@ int main() {
         logf(LogLevel::Info, "platform: read back %u bytes: %s", static_cast<unsigned>(bytes), buffer);
     } else {
         logf(LogLevel::Warning, "platform: no writable file here: %s", error.c_str());
+    }
+
+    std::string display_error;
+    auto display = Display::open(display_error);
+    if (display != nullptr) {
+        logf(LogLevel::Info, "platform: display %dx%d", display->width(), display->height());
+        for (int index = 0; index < 60; index++) {
+            Frame frame = display->begin(1000);
+            if (!frame.valid()) {
+                log(LogLevel::Warning, "platform: no front buffer");
+                break;
+            }
+            const std::uint32_t red = static_cast<std::uint32_t>(index * 4);
+            frame.clear(0xFF000000u | (red << 16) | ((255 - red) << 8));
+            display->present();
+            const PadState pad = read_pad(0);
+            if (pad.connected && pad.held(PadButton::Back)) {
+                log(LogLevel::Info, "platform: Back, leaving");
+                break;
+            }
+            pacer.wait();
+        }
+        logf(LogLevel::Info, "platform: %llu frames shown",
+            static_cast<unsigned long long>(display->frames_presented()));
+    } else {
+        logf(LogLevel::Warning, "platform: no display: %s", display_error.c_str());
     }
 
     log(LogLevel::Info, "platform: done");

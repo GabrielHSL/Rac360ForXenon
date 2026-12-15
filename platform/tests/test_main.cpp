@@ -18,6 +18,8 @@ void test_memory();
 void test_file();
 void test_thread();
 void test_log();
+void test_video();
+void test_input();
 
 int main() {
     test_time();
@@ -25,6 +27,8 @@ int main() {
     test_file();
     test_thread();
     test_log();
+    test_video();
+    test_input();
 
     std::printf("%d checks, %d failed\n", rac::test::g_checks, rac::test::g_failures);
     return rac::test::g_failures == 0 ? 0 : 1;

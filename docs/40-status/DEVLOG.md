@@ -385,3 +385,32 @@ M7.2 (vídeo/apresentação com `xsdk/display.h` + `xsdk/present.h`) e M7.3/M7.4
 - P11: `platform_title.xex` ainda não rodou no console nem no emulador.
 - O build 360 depende do clone do xsdk em `out/work/xsdk` (com `build/libxsdk.a`),
   que é efêmero: refazer o build do xsdk quando `out/` for limpo.
+
+## 2026-12-15 · Sessão 17 — M7.2/M7.4: vídeo e input
+
+### Objetivo
+Continuar o M7: contrato de vídeo/apresentação e de input, com PC (testes) e 360.
+
+### O que foi feito
+- `video.h`: `Display` (front buffer por frame, `begin`/`present`) e `Frame`
+  (pixels ARGB, pitch, `clear`).
+  - 360: `xsdk_present_open` (720p, 2 buffers, 1 vblank), `xsdk_present_begin`/
+    `xsdk_present_pixels`/`xsdk_present_end`, `xsdk_present_close`.
+  - PC: buffer linear em memória, para os testes; nada é mostrado.
+- `input.h`: `PadState` neutro (botões `PadButton`, sticks, gatilhos) e
+  `read_pad(port)`.
+  - 360: `XamInputGetState` mapeado para o pad neutro.
+  - PC: sem controle, todo port lê desconectado.
+- Testes novos (`test_video`, `test_input`) e título de fumaça ampliado: mostra
+  60 frames com cor variável e sai no Back.
+
+### Resultado
+- PC: build ok e `ctest` 1/1 passando.
+- 360: build ok; `platform/build-360/platform_title.xex` regenerado (header
+  `XEX2`).
+
+### Próximo passo exato
+M7.3: áudio (`xsdk/audio.h`) e depois testar o título no console/Xenia (P11).
+
+### Pendências
+- P11 segue aberta: o XEX ainda não rodou em console nem emulador.

@@ -29,7 +29,9 @@ if(XSDK)
         src/xbox360/time.cpp
         src/xbox360/thread.cpp
         src/xbox360/memory.cpp
-        src/xbox360/log.cpp)
+        src/xbox360/log.cpp
+        src/xbox360/video.cpp
+        src/xbox360/input.cpp)
     target_include_directories(rac_platform PUBLIC include)
     target_link_libraries(rac_platform PUBLIC Threads::Threads)
     target_compile_options(rac_platform PRIVATE -Wall -Wextra -Werror)
@@ -45,7 +47,9 @@ else()
         src/pc/time.cpp
         src/pc/thread.cpp
         src/pc/memory.cpp
-        src/pc/log.cpp)
+        src/pc/log.cpp
+        src/pc/video.cpp
+        src/pc/input.cpp)
     target_include_directories(rac_platform PUBLIC include)
     target_link_libraries(rac_platform PUBLIC Threads::Threads)
     target_compile_options(rac_platform PRIVATE -Wall -Wextra -Werror)
@@ -57,7 +61,9 @@ else()
         tests/test_memory.cpp
         tests/test_file.cpp
         tests/test_thread.cpp
-        tests/test_log.cpp)
+        tests/test_log.cpp
+        tests/test_video.cpp
+        tests/test_input.cpp)
     target_link_libraries(platform_tests PRIVATE rac_platform)
     target_compile_options(platform_tests PRIVATE -Wall -Wextra -Werror)
     add_test(NAME platform_tests COMMAND platform_tests)
