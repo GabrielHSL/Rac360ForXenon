@@ -659,3 +659,13 @@ Tipar os 138 desconhecidos (P16) e o formato dos dados de nível (magic 80000000
 
 ### Próximo passo
 Tipar os 133 restantes exige as structs da decomp (P16) — depende de trazer o código do jogo para o projeto.
+
+## 2026-12-15 · Sessão 30 — ADR-009: backend 360 do port
+
+### Decisão
+- ADR-009 aceito: o backend 360 implementa a interface `openrac::platform` do upstream; `rac::platform` fica como camada de baixo nível. P17 fechada.
+- Registrado P18: no spike do M10, avaliar o caminho Vulkan/vkgl do port sobre o vulkan4xenon (subconjunto de Vulkan 1.0 sobre a camada GPU do xsdk, com precedente no dusklight-xenon) em vez de um backend Xenos escrito do zero.
+
+### Notas
+- A falta de OpenGL não é resolvida pela decisão: o renderer é avaliado no ADR-007/M10.
+- O modelo de memória de 4 GB do port continua sendo o maior risco para o 360 (32-bit, 512 MB).
