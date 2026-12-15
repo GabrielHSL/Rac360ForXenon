@@ -684,3 +684,17 @@ Tipar os 133 restantes exige as structs da decomp (P16) — depende de trazer o 
 
 ### Próximo passo
 Protótipo de tradução de endereço por janelas (32-bit) sobre o contrato `rac::platform`, com testes no PC e checagem no título do console.
+
+## 2026-12-15 · Sessão 32 — Protótipo de memória por janelas (32-bit)
+
+### O que foi feito
+- `guest_window.h`/`guest_window.cpp` (`rac::guest::GuestWindow`): janelas de endereços do guest em memória do host, com aliases (mesmo host, endereços diferentes), tradução com uma comparação sem overflow, e rejeição de janelas vazias, sobrepostas ou que dão a volta.
+- `test_guest_window`: mapa do PS2 em 32 bits (RAM 32 MB, alias uncached, registradores da EE, scratchpad, região do port), última posição da janela, endereço de fora, tabela cheia.
+- O título do console imprime `windows mapped, alias shares, stray refused`.
+
+### Resultado
+- PC: `ctest` 1/1 (183 checagens); 360: título compila e linka.
+- Um bug real do protótipo pego pelos testes: a checagem de wrap com base 0 estourava em 32 bits e recusava qualquer janela; corrigida com aritmética de 64 bits.
+
+### Próximo passo
+Medir o custo de `G()` checado e integrá-lo ao `guest.h` do port num ifdef, com shims de host (mmap/execinfo) para o runtime compilar no PPC.

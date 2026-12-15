@@ -20,7 +20,8 @@ find_package(Threads REQUIRED)
 set(RAC_PLATFORM_SHARED_SOURCES
     src/shared/frame_pacer.cpp
     src/shared/allocator.cpp
-    src/shared/file_stdio.cpp)
+    src/shared/file_stdio.cpp
+    src/shared/guest_window.cpp)
 
 if(XSDK)
     # The Xbox 360, through the xsdk's toolchain file (cmake/xsdk.cmake).
@@ -78,7 +79,8 @@ else()
         tests/test_input.cpp
         tests/test_audio.cpp
         tests/test_guest_memory.cpp
-        tests/test_ps2float.cpp)
+        tests/test_ps2float.cpp
+        tests/test_guest_window.cpp)
     target_link_libraries(platform_tests PRIVATE rac_platform)
     target_compile_options(platform_tests PRIVATE -Wall -Wextra -Werror)
     add_test(NAME platform_tests COMMAND platform_tests)

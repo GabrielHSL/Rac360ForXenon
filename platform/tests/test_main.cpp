@@ -23,6 +23,7 @@ void test_input();
 void test_audio();
 void test_guest_memory();
 void test_ps2float();
+void test_guest_window();
 
 int main() {
     test_time();
@@ -35,6 +36,7 @@ int main() {
     test_audio();
     test_guest_memory();
     test_ps2float();
+    test_guest_window();
 
     std::printf("%d checks, %d failed\n", rac::test::g_checks, rac::test::g_failures);
     return rac::test::g_failures == 0 ? 0 : 1;

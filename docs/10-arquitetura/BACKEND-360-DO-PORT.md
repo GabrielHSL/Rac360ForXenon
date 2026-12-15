@@ -91,8 +91,13 @@ experimento mostrou:
 
 Conclusão: **viável em princípio, não provado**. É um fork do runtime (não da
 camada de plataforma), com custo de desempenho desconhecido no `G()` checado.
-O protótipo que falta é um `G()` por janelas com testes, antes de qualquer
-compromisso maior.
+
+Protótipo feito: `rac::guest::GuestWindow` (`platform/include/rac/platform/guest_window.h`)
+mapeia regiões do guest em memória do host dentro de um espaço de 32 bits, com
+aliases compartilhando memória (as visões cached/uncached da RAM), recusa de
+endereço não mapeado, e rejeição de janelas sobrepostas ou que dão a volta no
+espaço de endereços. Testado no PC e no título do console. Falta medir o custo
+de um `G()` checado e integrá-lo ao `guest.h` do port.
 
 ## Próximos passos
 

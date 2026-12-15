@@ -15,6 +15,7 @@
 #include "rac/platform/audio.h"
 #include "rac/platform/file.h"
 #include "rac/platform/guest_memory.h"
+#include "rac/platform/guest_window.h"
 #include "rac/platform/input.h"
 #include "rac/platform/log.h"
 #include "rac/platform/ps2float.h"
@@ -134,6 +135,20 @@ int main() {
         const float overflow = ps2float::mul(ps2float::from_bits(0x7F61B1E6u), ps2float::from_bits(0x41200000u));
         logf(LogLevel::Info, "platform: ps2float tie %08X (want 3F800000), overflow %08X (want 7F800000)",
             ps2float::to_bits(tie), ps2float::to_bits(overflow));
+    }
+
+    // The guest's windows in a 32-bit host: the map, an alias, a stray address.
+    {
+        static std::uint8_t ram[64 * 1024];
+        static std::uint8_t port[4096];
+        guest::GuestWindow space;
+        const bool mapped = space.add(0x00000000u, sizeof ram, ram) && space.add(0x20000000u, sizeof ram, ram)
+            && space.add(0xE0000000u, sizeof port, port);
+        ram[0x10] = 0x5A;
+        auto* alias = static_cast<std::uint8_t*>(space.translate(0x20000010u));
+        logf(LogLevel::Info, "platform: windows %s, alias %s, stray %s",
+            mapped ? "mapped" : "failed", alias != nullptr && *alias == 0x5A ? "shares" : "differs",
+            space.translate(0x40000000u) == nullptr ? "refused" : "mapped");
     }
 
     log(LogLevel::Info, "platform: done");
