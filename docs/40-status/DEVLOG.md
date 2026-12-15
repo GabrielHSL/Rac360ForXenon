@@ -566,3 +566,21 @@ arredonda add/mul para zero e não trata denormais em hardware (ADR-006, ponto 6
 ### Pendências
 - P14: modo padrão de denormais, NaN e arredondamento de div/sqrt do EE.
 - P13 segue: conversores por formato dependem do port.
+
+## 2026-12-15 · Sessão 24 — Runtime do xsdk documentado
+
+### O que foi feito
+- `docs/10-arquitetura/RUNTIME-XSDK.md`: start-up (`xsdk_start`), encerramento
+  (`_exit`), threads (pthreads + 6 hardware threads), memória (heap e
+  `xsdk_gpu_alloc`), filesystem (`game:`/`hdd:`/`usb:`/`mu:`/`dvd:`), log,
+  tempo, GPU/display, áudio e input, tudo tirado do código do xsdk e do
+  `docs/GUIDE.md` do clone de referência.
+
+### Resultado
+- Documentação do runtime que o port e o contrato `rac::platform` usam; sem
+  mudanças de código.
+
+### Próximo passo
+O que resta do roadmap depende do port: M8.2 (conversores por formato) precisa
+dos assets extraídos e do código do jogo, e M10 (spike de renderização) precisa
+do console para medir frames.
