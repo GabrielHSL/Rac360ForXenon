@@ -130,6 +130,27 @@ O que não se aplica: o documento assume XDK/Direct3D9/`XPhysicalAlloc`/
 `VirtualAlloc` (SDK proprietário), enquanto usamos o xsdk; e ele não trata do
 espaço de endereço de 32 bits, que é o nosso problema central.
 
+## Build local do port (PC, referência)
+
+O port precisa da árvore inteira do OpenRAC, não só de `port/`. O que entrou no
+repositório e o que fica local:
+
+- `port/`, `games/`, `sdk/` e `tools/` (do clone pinado) — o layout do upstream.
+- `STANDALONE` na raiz: marca para `tools/openrac_common/paths.py` que este é um
+  checkout autônomo do tooling (ele procura `games/` + `CONTRIBUTING.md` ou
+  `STANDALONE`).
+- `games/rac1/decomp` e `games/rac1/ntsc-decomp`: **só local**, symlinks para o
+  clone pinado da decomp (`references/rac1-decomp`), ignorados pelo git.
+- `tools/port-build/patches/0001-skip-parity-with-one-decomp.patch`: a paridade
+  (`tools/versionmap/parity.py`) exige as quatro versões do decomp (PAL, PAL1,
+  JP, NTSC) e não passa com uma; o patch pula o check no build local de
+  referência (é aplicado e revertido em `port/`).
+
+```sh
+cmake -S port -B /tmp/opencode/port-build -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build /tmp/opencode/port-build --target openrac-rac1-pal -j4
+```
+
 ## Próximos passos
 
 1. Decidir o encaixe (P17) num ADR.
