@@ -1,0 +1,68 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) 2026 the Rac360ForXenon contributors
+//
+// The platform's smoke title: exercises each service the contract gives and
+// writes what it did to the log (the xsdk's on the console, stderr on the PC).
+// Built for the Xbox 360 and packed into a .xex; boot it on an RGH/JTAG console
+// or in Xenia and read the log.
+
+#include <atomic>
+#include <cstddef>
+#include <cstdint>
+#include <string>
+
+#include "rac/platform/file.h"
+#include "rac/platform/log.h"
+#include "rac/platform/memory.h"
+#include "rac/platform/thread.h"
+#include "rac/platform/time.h"
+
+using namespace rac::platform;
+
+int main() {
+    const MemoryInfo memory = memory_info();
+    logf(LogLevel::Info, "platform: the game's %u MB, the machine's %u MB",
+        static_cast<unsigned>(memory.game_bytes >> 20), static_cast<unsigned>(memory.physical_bytes >> 20));
+
+    const Rate pal = field_rate(VideoStandard::Pal);
+    logf(LogLevel::Info, "platform: PAL is %.3f fields a second", pal.hz());
+    FramePacer pacer(pal);
+    for (int field = 0; field < 10; field++) {
+        pacer.wait();
+    }
+    log(LogLevel::Info, "platform: ten fields paced");
+
+    void* block = allocate(4096, 64);
+    logf(LogLevel::Info, "platform: 4096 bytes at %p, %s", block, block != nullptr ? "aligned" : "failed");
+    deallocate(block);
+
+    std::atomic<int> ran{0};
+    std::string error;
+    auto thread = Thread::start([&ran] {
+        ran = 1;
+        log(LogLevel::Info, "platform: the worker ran");
+    }, ThreadOptions{}, &error);
+    if (thread != nullptr) {
+        thread->join();
+        logf(LogLevel::Info, "platform: the worker ran on hardware thread %d", thread->hardware_thread());
+    } else {
+        logf(LogLevel::Error, "platform: no thread: %s", error.c_str());
+    }
+    logf(LogLevel::Info, "platform: the worker's flag is %d", ran.load());
+
+    auto written = File::open("platform_test.bin", OpenMode::Write, error);
+    if (written != nullptr) {
+        const char text[] = "platform";
+        written->write(text, sizeof text - 1);
+        written.reset();
+        auto read = File::open("platform_test.bin", OpenMode::Read, error);
+        char buffer[16] = {};
+        const std::size_t bytes = read != nullptr ? read->read(buffer, sizeof buffer) : 0;
+        logf(LogLevel::Info, "platform: read back %u bytes: %s", static_cast<unsigned>(bytes), buffer);
+    } else {
+        logf(LogLevel::Warning, "platform: no writable file here: %s", error.c_str());
+    }
+
+    log(LogLevel::Info, "platform: done");
+    return 0;
+}

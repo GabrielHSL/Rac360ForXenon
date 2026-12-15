@@ -344,3 +344,44 @@ M7 (contrato de plataforma e runtime 360), conforme `STATUS.md` e `ROADMAP.md`.
 - P09 aberta: definir se o `elf2xex.py` é vendorizado em `tools/` ou referenciado
   do xsdk.
 - P10 aberta: árvore de build antiga em `~/xsdk-gcc-work/build.pre-20261215`.
+
+## 2026-12-15 · Sessão 16 — M7.1: contrato de plataforma (fundação)
+
+### Objetivo
+Iniciar o M7: API portátil de memória, threads, I/O, tempo, log, vídeo, áudio e
+input; implementação PC para testes e 360 mínima sobre o xsdk. Plano em
+`docs/40-status/PLANO-M7-2026-12-15.md`.
+
+### O que foi feito
+- Mapeada a camada `port/platform/` do OpenRAC (contrato de referência do ADR-004):
+  janela, áudio, relógio/`FramePacer`, pad DualShock 2, input, GPU driver.
+- Criado `platform/` no projeto com o contrato `rac::platform`:
+  - `time.h` (relógio monotônico, sono, taxa de campo PAL/NTSC, `FramePacer`);
+  - `thread.h` (thread com opções de console: hardware thread, prioridade, pilha);
+  - `memory.h` (alocação alinhada, estatísticas, orçamento de 32 MB do jogo × memória física);
+  - `file.h` (arquivo com leitura/escrita/seek/tamanho);
+  - `log.h` (log por nível).
+- Implementações PC (`src/pc/`) e Xbox 360 (`src/xbox360/`) sobre xsdk/newlib
+  (`clock_gettime`, `nanosleep`, pthreads + `xsdk_thread_place`,
+  `xsdk_log_write`); o que é comum fica em `src/shared/`.
+- Testes em `platform/tests/` (relógio falso do pacer, alocador, arquivo,
+  thread, log).
+- Título de fumaça `platform/title/main.cpp` empacotado em XEX.
+
+### Resultado
+- PC: `cmake -S platform -B platform/build && cmake --build platform/build` ok;
+  `ctest`: 1/1 teste passou.
+- 360: build com o toolchain do xsdk ok
+  (`platform/build-360/platform_title.xex`, 606 KB, header `XEX2`, ELF
+  big-endian PowerPC).
+- `unsigned __int128` não existe no PowerPC de 32 bits: o pacer passou a usar
+  aritmética de 64 bits (as taxas são frações pequenas).
+
+### Próximo passo exato
+M7.2 (vídeo/apresentação com `xsdk/display.h` + `xsdk/present.h`) e M7.3/M7.4
+(áudio e input); depois testar `platform_title.xex` no console (P11).
+
+### Pendências
+- P11: `platform_title.xex` ainda não rodou no console nem no emulador.
+- O build 360 depende do clone do xsdk em `out/work/xsdk` (com `build/libxsdk.a`),
+  que é efêmero: refazer o build do xsdk quando `out/` for limpo.

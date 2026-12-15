@@ -4,18 +4,17 @@ Atualizado em: **2026-12-15**
 
 ## Handoff (retomar daqui)
 
-- **Última sessão:** 2026-12-15 · Sessão 15 (P01 concluído: toolchain xsdk).
-- **Estado:** M3, M4 e M6 concluídos; M5 com o TOC mapeado (extração crua adiada,
-  P08). A imagem linkada a partir da decomp bate byte a byte com o executável
-  retail (`check_image.py`: 0 diferenças). Toolchain xsdk construída e validada:
-  `libxsdk.a` + `xsdk_test.xex` (XEX2).
-- **Próximo passo:** M7: contrato de plataforma e runtime 360. Plano da run em
-  `docs/40-status/PLANO-RUN-2026-12-15.md`.
-- **Bloqueio:** nenhum. A ISO USA foi removida; disco com ~3,9 GB livres (a árvore
-  antiga de build da toolchain, P10, pode ser apagada para recuperar ~5,5 GB).
+- **Última sessão:** 2026-12-15 · Sessão 16 (M7.1: contrato de plataforma).
+- **Estado:** M3, M4 e M6 concluídos; M5 com o TOC mapeado (P08); M7 em andamento:
+  `platform/` com o contrato `rac::platform` (tempo, threads, memória, arquivos,
+  log) implementado para PC (testes passando) e 360 (título `platform_title.xex`).
+- **Próximo passo:** M7.2: contrato de vídeo/apresentação (`xsdk/display.h` +
+  `xsdk/present.h`). Plano em `docs/40-status/PLANO-M7-2026-12-15.md`.
+- **Bloqueio:** nenhum. A ISO USA foi removida; disco com ~12 GB livres.
 - **Ambiente:** Linux Mint 22.2 "Zara" (Ubuntu 24.04), máquina `remux-server`.
   MCPs `memory`, `filesystem` e `sequential-thinking` configurados. Toolchain
-  xsdk em `~/xsdk-gcc` (GCC 15.3.0, powerpc-xsdk-elf).
+  xsdk em `~/xsdk-gcc` (GCC 15.3.0, powerpc-xsdk-elf); clone do xsdk em
+  `/tmp/opencode/refs/xsdk` e árvore de build em `out/work/xsdk`.
 - **Referências:** clones em `/tmp/opencode/refs` (efêmeros). Restaurar com
   `tools/fetch-references.sh`.
 - **Como retomar:** ler este bloco, `docs/40-status/PENDENCIAS.md` e a última
@@ -38,7 +37,7 @@ pipeline implementado ainda.
 | M4 · Matching ISO ↔ decomp ↔ assets | Concluído (`data/discs.toml` + `tools/match_disc.py`) |
 | M5 · Extração de assets e overlays | Em andamento (TOC mapeado; extração crua adiada em P08) |
 | M6 · Build de validação da decomp | Concluído (imagem idêntica ao retail) |
-| M7 · Contrato de plataforma e runtime 360 | Próximo |
+| M7 · Contrato de plataforma e runtime 360 | Em andamento (M7.1: contrato `rac::platform` + PC/360) |
 | M8–M20 | Não iniciados |
 
 ## Decisões aprovadas
