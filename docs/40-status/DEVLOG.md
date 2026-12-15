@@ -721,3 +721,15 @@ Medir o custo de `G()` checado e integrá-lo ao `guest.h` do port num ifdef, com
 ### Decisão
 - O código do jogo usa o modelo do port; o nosso fica como referência IEEE para os testes da plataforma. O comportamento real do EE segue em P14.
 - Documentado no cabeçalho de `ps2float.h` e em P14.
+
+## 2026-12-15 · Sessão 35 — Sonda do runtime no PPC 32-bit
+
+### O que foi feito
+- `tools/ppc-probe/`: sonda reproduzível que compila `runtime/memory.cpp` e `runtime/guest.cpp` com o `powerpc-xsdk-elf-g++`, usando shims de compilação (`mmap`, `memfd_create`, `shm_open`, `MAP_NORESERVE`, `backtrace`) e um patch de fallback para `__int128` (`guest-int128.patch`).
+
+### Resultado
+- **0 erros** nos dois arquivos: o runtime do port compila para o PPC 32-bit com um patch mínimo.
+- O que continua faltando é comportamento, não compilação: shims reais, o caminho de memória de 32 bits no `Memory::map_all` e o custo do `G()` checado (P19).
+
+### Próximo passo
+Implementar o caminho 32-bit do `Memory::map_all` usando janelas e medir o custo.

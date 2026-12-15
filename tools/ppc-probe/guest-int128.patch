@@ -1,0 +1,17 @@
+--- port/runtime/include/openrac/guest.h	2026-12-15 00:37:01.666943888 -0300
++++ out/work/ppc-probe/shim/openrac/guest.h	2026-12-15 18:06:09.852477375 -0300
+@@ -32,8 +32,14 @@
+ typedef uint32_t gaddr;
+ 
+ /* The game's 128-bit integer (gcc's mode(TI)): quadword copies and MMI. */
++#if defined(__SIZEOF_INT128__)
+ __extension__ typedef __int128 openrac_s128;
+ __extension__ typedef unsigned __int128 openrac_u128;
++#else
++/* The 32-bit probe: the PPC has no 128-bit integer. A struct placeholder; real code needs a proper one. */
++typedef struct { unsigned long long lo, hi; } openrac_s128;
++typedef struct { unsigned long long lo, hi; } openrac_u128;
++#endif
+ 
+ /* ---- The memory map, in game addresses ----
+  *

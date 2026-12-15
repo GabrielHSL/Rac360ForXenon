@@ -92,6 +92,12 @@ experimento mostrou:
 Conclusão: **viável em princípio, não provado**. É um fork do runtime (não da
 camada de plataforma), com custo de desempenho desconhecido no `G()` checado.
 
+Sonda feita (`tools/ppc-probe/probe.sh`): com shims de compilação das chamadas de
+host (`mmap`, `memfd_create`, `shm_open`, `backtrace`...) e um fallback de
+`__int128`, `runtime/memory.cpp` e `runtime/guest.cpp` compilam para
+`powerpc-xsdk-elf` com **0 erros**. Isso prova compilação, não comportamento: os
+shims não implementam nada e o caminho de 32 bits da reserva ainda não existe.
+
 Protótipo feito: `rac::guest::GuestWindow` (`platform/include/rac/platform/guest_window.h`)
 mapeia regiões do guest em memória do host dentro de um espaço de 32 bits, com
 aliases compartilhando memória (as visões cached/uncached da RAM), recusa de
