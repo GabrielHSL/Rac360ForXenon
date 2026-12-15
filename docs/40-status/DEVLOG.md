@@ -264,3 +264,19 @@ Reconstruir o executável retail a partir da decomp, como validação da base de
 ### Pendências
 - `setup_asm`, `setup_compilers` e front-end C concluídos; `build_sn.sh` em execução.
 - P08: extração crua do TOC adiada.
+
+## 2026-12-15 · Sessão 13 — M6 concluído: a decomp reproduz o retail
+
+### Resultado
+- `build_sn.sh` terminou com sucesso:
+  - 1.248 funções decompiladas auditadas, **todas exatas em tamanho e bytes** (0 divergências);
+  - toda função no endereço retail;
+  - `check_image.py`: **0 bytes diferentes** da imagem retail fora (e dentro) das funções decompiladas.
+
+### Notas
+- O sha256 do arquivo `build-sn/rac1.elf` difere do `baserom/SCES_509.16` (layout de seções/símbolos), mas a comparação válida é por seção carregada, feita pelo `check_image.py`.
+- O `patch` ausente na imagem do GHCR foi contornado com instalação avulsa no contêiner.
+
+### Pendências
+- M7 (contrato de plataforma e runtime 360) e P01 (toolchain xsdk).
+- P08: extração crua do TOC adiada.

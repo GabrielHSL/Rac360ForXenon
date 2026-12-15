@@ -4,14 +4,13 @@ Atualizado em: **2026-12-15**
 
 ## Handoff (retomar daqui)
 
-- **Última sessão:** 2026-12-15 · Sessão 12 (M6: setup da decomp, em andamento).
-- **Estado:** M3 e M4 concluídos; M5 com o TOC mapeado (extração crua adiada,
-  P08); M6 em andamento. Setup concluído (`setup_asm`, `setup_compilers`,
-  front-end C) e `build_sn.sh` rodando em background na área
-  `out/work/rac1-decomp`.
-- **Próximo passo:** ao terminar o build, comparar o ELF gerado com o retail
-  (`SCES_509.16`, sha256 `17f8a846…`) e registrar o resultado.
-- **Bloqueio:** nenhum (aguardando o build em background).
+- **Última sessão:** 2026-12-15 · Sessão 13 (M6 concluído).
+- **Estado:** M3, M4 e M6 concluídos; M5 com o TOC mapeado (extração crua adiada,
+  P08). A imagem linkada a partir da decomp bate byte a byte com o executável
+  retail (`check_image.py`: 0 diferenças).
+- **Próximo passo:** M7 (contrato de plataforma e runtime 360) e preparar a
+  toolchain xsdk (P01).
+- **Bloqueio:** nenhum.
 - **Bloqueio:** nenhum. A ISO USA foi removida; disco com ~5,2 GB livres.
 - **Ambiente:** Linux Mint 22.2 "Zara" (Ubuntu 24.04), máquina `remux-server`.
   MCPs `memory`, `filesystem` e `sequential-thinking` configurados. Toolchain
@@ -37,8 +36,9 @@ pipeline implementado ainda.
 | M3 · Ingestão de ISO | Concluído (`tools/ingest_iso.py`) |
 | M4 · Matching ISO ↔ decomp ↔ assets | Concluído (`data/discs.toml` + `tools/match_disc.py`) |
 | M5 · Extração de assets e overlays | Em andamento (TOC mapeado; extração crua adiada em P08) |
-| M6 · Build de validação da decomp | Em andamento (setup no contêiner) |
-| M7–M20 | Não iniciados |
+| M6 · Build de validação da decomp | Concluído (imagem idêntica ao retail) |
+| M7 · Contrato de plataforma e runtime 360 | Próximo |
+| M8–M20 | Não iniciados |
 
 ## Decisões aprovadas
 
