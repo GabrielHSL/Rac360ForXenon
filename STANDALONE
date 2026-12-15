@@ -1,0 +1,3 @@
+# Marks this checkout as a standalone home of the vendored OpenRAC tooling:
+# tools/openrac_common/paths.py accepts a root with games/ and this file
+# (or OpenRAC's CONTRIBUTING.md, which this project is not).

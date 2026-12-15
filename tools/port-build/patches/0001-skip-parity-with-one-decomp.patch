@@ -1,0 +1,10 @@
+--- a/port/cmake/Games.cmake
++++ b/port/cmake/Games.cmake
+@@ -356,7 +356,6 @@
+     BYPRODUCTS ${outputs}
+     # Every version of the game binds each function alike, or port/game/<game>/parity.tsv says
+     # why not (tools/versionmap/parity.py): a version that runs other code does not build.
+-    COMMAND "${Python3_EXECUTABLE}" "${OPENRAC_PARITY}" --program "${id}"
+     COMMAND "${Python3_EXECUTABLE}" "${OPENRAC_HOSTGEN}" --game "${config}"
+             --source "${game_source}" --out "${gen}" --quiet ${main_asm_args} ${openrac_hostgen_memory}
+     COMMAND "${CMAKE_COMMAND}" -E touch "${gen}/hostgen.stamp"
