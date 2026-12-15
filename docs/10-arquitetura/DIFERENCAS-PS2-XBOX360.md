@@ -1,8 +1,8 @@
 # Diferenças de arquitetura PS2 → Xbox 360 (reconciliado)
 
-Documento de origem: `diferencas_arquitetura_ps2_xbox360.txt` (fornecido pelo
-mantenedor, S15). Aqui ele é cruzado com as fontes S01–S22; o que foi verificado,
-o que é nuance e o que foi corrigido está marcado.
+Documento de origem: `references/diferencas_arquitetura_ps2_xbox360.txt` (cópia local
+não versionada; fornecido pelo mantenedor, S15). Aqui ele é cruzado com as fontes
+S01–S22; o que foi verificado, o que é nuance e o que foi corrigido está marcado.
 
 ## 1. Comparativo de hardware
 
