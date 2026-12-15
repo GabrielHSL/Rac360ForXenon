@@ -15,10 +15,11 @@ Formato: `ID | aberta em | área | descrição | status | evidência`
 | P05 | 2026-12-15 | renderização | Escolher caminho B (renderer de alto nível) ou C (replay do GS) no spike M10 | aberta | ADR-007 |
 | P06 | 2026-12-15 | referências | Restaurar clones locais quando `/tmp` for limpo | aberta | `tools/fetch-references.sh` |
 | P07 | 2026-12-15 | ingestão | Implementar o parser do TOC do R&C (LBA 1500) para listar/extrair níveis e assets | fechada (listagem) | `tools/rac_toc.py`: 1.581 refs globais, 19/19 níveis |
-| P08 | 2026-12-15 | ingestão | Extração crua do conteúdo do TOC (~3 GB) para `out/` | adiada (caminho 1; fazer quando o port precisar dos assets) | mapa em `out/toc/rac1-pal.json` |
+| P08 | 2026-12-15 | ingestão | Extração crua do conteúdo do TOC (~3 GB) para `out/` | fechada | `tools/extract_toc.py`: 833 referências, 3.391.631.648 bytes, sha256 no manifesto (`out/extract/rac1-pal/toc/manifest.json`) |
 | P09 | 2026-12-15 | build | `tools/elf2xex.py` é citado no plano e no ADR-005, mas não existe em `tools/` do projeto; a cópia está no clone do xsdk | aberta | `out/work/xsdk/tools/elf2xex.py` |
 | P10 | 2026-12-15 | ambiente | Árvore de build antiga da toolchain movida para `~/xsdk-gcc-work/build.pre-20261215` (~5,5 GB) | aberta (pode ser apagada pelo usuário) | Sessão 15 |
 | P11 | 2026-12-15 | plataforma | Testar `platform_title.xex` no console RGH/JTAG ou no Xenia | fechada | 2ª execução no console: 60 frames mostrados, hardware thread 0, tom tocado, `exit: status 0` (log em `out/work/console-logs/`) |
 | P12 | 2026-12-15 | build | Alvo futuro (M14/M20): empacotar a saída como pasta de jogo no padrão de jogo extraído do 360 — `default.xex` na raiz + assets, a partir de um comando único ISO → pasta | aberta (alvo registrado, sem trabalho agora) | ROADMAP M14/M20; PIPELINE [D] |
 | P13 | 2026-12-15 | endianness | Critério de saída do M8 ("build PPC carrega um nível sem corrupção") e os conversores por formato (M8.2) dependem do port e dos assets | aberta | depende de M10+ |
 | P14 | 2026-12-15 | float | Confirmar o comportamento do FPU do EE: modo padrão de denormais, NaN de operações inválidas e sinal, e arredondamento de div/sqrt (a camada `ps2float` faz RNE exato em add/sub/mul, mas div/sqrt podem ter duplo arredondamento) | aberta | `ps2float.h`, a confirmar no console/emulador |
+| P15 | 2026-12-15 | ingestão | Dar tamanho às 5.972 referências do TOC que só têm LBA (músicas, áudio de cena, grupos `lba`) | aberta | `extract_toc.py` as lista como puladas no manifesto |

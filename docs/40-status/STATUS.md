@@ -5,7 +5,7 @@ Atualizado em: **2026-12-15**
 ## Handoff (retomar daqui)
 
 - **Última sessão:** 2026-12-15 · Sessão 23 (M9.1: camada ps2float).
-- **Estado:** M3, M4 e M6 concluídos; M5 com o TOC mapeado (P08); M7 em andamento:
+- **Estado:** M3, M4 e M6 concluídos; M5 com o TOC mapeado e extraído cru (3,39 GB); M7 em andamento:
   `platform/` com o contrato `rac::platform` (tempo, threads, memória, arquivos,
   log, vídeo, input, áudio) implementado para PC (testes passando) e 360, e
   validado no console RGH/JTAG (`platform_title.xex`: 60 frames, tom, status 0).
@@ -37,7 +37,7 @@ pipeline implementado ainda.
 | M2 · Arquitetura aprovada | Concluído |
 | M3 · Ingestão de ISO | Concluído (`tools/ingest_iso.py`) |
 | M4 · Matching ISO ↔ decomp ↔ assets | Concluído (`data/discs.toml` + `tools/match_disc.py`) |
-| M5 · Extração de assets e overlays | Em andamento (TOC mapeado; extração crua adiada em P08) |
+| M5 · Extração de assets e overlays | Em andamento (TOC mapeado e extraído cru; falta tipar os formatos) |
 | M6 · Build de validação da decomp | Concluído (imagem idêntica ao retail) |
 | M7 · Contrato de plataforma e runtime 360 | Concluído (contrato + PC/360 + teste no console) |
 | M8 · Endianness e conversores | Em andamento (M8.1: memória do guest; M8.2 depende do port) |

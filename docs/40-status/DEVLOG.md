@@ -584,3 +584,20 @@ arredonda add/mul para zero e não trata denormais em hardware (ADR-006, ponto 6
 O que resta do roadmap depende do port: M8.2 (conversores por formato) precisa
 dos assets extraídos e do código do jogo, e M10 (spike de renderização) precisa
 do console para medir frames.
+
+## 2026-12-15 · Sessão 25 — Extração crua do TOC (P08)
+
+### Objetivo
+Extrair do ISO o conteúdo que o mapa do TOC referencia, sem modificar o disco.
+
+### O que foi feito
+- `tools/extract_toc.py`: lê o mapa de `rac_toc.py` e copia cada referência com tamanho conhecido do ISO para uma árvore (`global/<grupo>/<n>.bin`, `level<NN>/<range>.bin`, `level<NN>/bindata/<n>.bin`), com SHA-256 por arquivo num `manifest.json`. Opções `--only`, `--dry-run`; aborta com menos de 3 GB livres.
+
+### Resultado
+- 833 referências extraídas: **3.391.631.648 bytes** (~3,2 GiB) em 3m37s; 5.972 referências sem tamanho puladas (P15).
+- Hash de um arquivo conferido de forma independente contra o manifesto.
+- Curiosidade: `global/irx[0]` começa com o magic `WAD`, não é um IRX solto.
+- Espaço em disco: ~8,2 GB livres.
+
+### Próximo passo
+Tipar os formatos do TOC (WAD, texturas, modelos) para os conversores do M8.2; dar tamanho às referências só-LBA (P15).
