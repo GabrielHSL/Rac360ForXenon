@@ -512,3 +512,31 @@ M8: modelo big-endian do ADR-006 e os conversores por formato.
 
 ### Pendências
 - P09 (elf2xex no projeto) e P12 (pasta de jogo com default.xex) seguem abertas.
+
+## 2026-12-15 · Sessão 22 — M8.1: memória do guest
+
+### Objetivo
+Iniciar o M8 (endianness, ADR-006): a camada de acesso explícito à memória do PS2.
+
+### O que foi feito
+- `guest_memory.h` (header-only, namespace `rac::guest`):
+  - load/store de 16/32/64 bits na ordem do guest (little-endian), com e sem sinal,
+    floats/doubles por bits, acesso não alinhado permitido (o EE permite);
+  - visões parciais do ADR-006: `low16`/`high16`/`low32` (o `PS2_LOW`/`PS2_LD64` do
+    bt3xbx);
+  - bitfields explícitos sem C bitfield: `bits`, `set_bits`, `signed_bits`.
+- `test_guest_memory` e checagem correspondente no título de plataforma (PPC).
+- Plano do M8 em `docs/40-status/PLANO-M8-2026-12-15.md`.
+
+### Resultado
+- PC: `ctest` 1/1 passando (91 checagens no total).
+- 360: título compila e linka; o log do console passa a mostrar
+  `guest word 12345678 ... 1.0f as 3F800000`.
+
+### Próximo passo exato
+M8.2: conversores por formato na ingestão, quando os assets do R&C estiverem
+extraídos e o port em andamento (P13); até lá, M8.4 (permutações e visões) conforme
+o código do jogo precisar.
+
+### Pendências
+- P13: o critério de saída do M8 depende do port (M10+).

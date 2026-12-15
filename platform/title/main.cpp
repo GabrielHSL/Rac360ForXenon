@@ -14,6 +14,7 @@
 
 #include "rac/platform/audio.h"
 #include "rac/platform/file.h"
+#include "rac/platform/guest_memory.h"
 #include "rac/platform/input.h"
 #include "rac/platform/log.h"
 #include "rac/platform/memory.h"
@@ -22,6 +23,7 @@
 #include "rac/platform/video.h"
 
 using namespace rac::platform;
+namespace guest = rac::guest;
 
 // Generated on every build (cmake/build_stamp.cmake): the commit and time.
 extern const char rac_build_stamp[];
@@ -113,6 +115,15 @@ int main() {
         sleep_ns(500000000);  // let it play
     } else {
         logf(LogLevel::Warning, "platform: no audio: %s", audio_error.c_str());
+    }
+
+    // The guest memory helpers on this host: the same bytes give the same values.
+    {
+        const std::uint8_t bytes[4] = {0x78, 0x56, 0x34, 0x12};
+        float one = 0.0f;
+        guest::store_f32(&one, 1.0f);
+        logf(LogLevel::Info, "platform: guest word %08X (want 12345678), 1.0f as %08X (want 3F800000)",
+            guest::load_u32(bytes), guest::load_u32(&one));
     }
 
     log(LogLevel::Info, "platform: done");
