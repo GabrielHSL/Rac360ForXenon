@@ -242,3 +242,24 @@ Ler o TOC próprio do R&C (LBA 1500) e mapear grupos globais e níveis.
 
 ### Pendências
 - P07 segue em andamento: falta a extração dos dados referenciados.
+
+## 2026-12-15 · Sessão 12 — M6: setup da decomp (em andamento)
+
+### Objetivo
+Reconstruir o executável retail a partir da decomp, como validação da base de código.
+
+### O que foi feito
+- Área de trabalho em `out/work/rac1-decomp` (cópia do clone de referência, 72 MB).
+- `baserom/`: `SCES_509.16` extraído da ISO e a ISO por **hardlink** (`SCES_509.16.iso`), sem duplicar 4,2 GB.
+- Toolchains originais clonadas: SN Systems ProDG 3.01 e PS2 SDK 2.4.
+- Imagem `ghcr.io/lynder063/rac1-build:latest` baixada no Docker.
+- `python3 tools/overlays.py dump`: 19 níveis extraídos para `baserom/overlays`.
+- `tools/setup_asm.sh` em execução em background (regenera o disassembly `asm/`).
+
+### Ambiente
+- Linux Mint 22.2, Docker e Wine presentes; usuário no grupo docker.
+- Toolchain xsdk (saída 360) ainda não instalada (P01).
+
+### Pendências
+- Concluir `setup_asm.sh`, rodar `setup_compilers.sh`, `gcc323.py --setup` e `build_sn.sh`.
+- P08: extração crua do TOC adiada.

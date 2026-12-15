@@ -4,12 +4,15 @@ Atualizado em: **2026-12-15**
 
 ## Handoff (retomar daqui)
 
-- **Última sessão:** 2026-12-15 · Sessão 11 (M5: mapa do TOC).
-- **Estado:** M3 e M4 concluídos; M5 em andamento. ISO 9660 extraído (boot ELF,
-  IOPRP) e TOC do R&C mapeado: 1.581 referências globais, 19/19 níveis.
-- **Próximo passo:** decidir entre extrair o conteúdo cru do TOC (~3 GB) ou
-  preparar o ambiente/toolchain (P01) e seguir para o M6 (validar a decomp).
-- **Bloqueio:** nenhum.
+- **Última sessão:** 2026-12-15 · Sessão 12 (M6: setup da decomp, em andamento).
+- **Estado:** M3 e M4 concluídos; M5 com o TOC mapeado (extração crua adiada,
+  P08); M6 iniciado. Cópia de trabalho em `out/work/rac1-decomp`, baserom montado,
+  toolchains PS2 clonadas e imagem `rac1-build` baixada. `setup_asm.sh` rodando em
+  background.
+- **Próximo passo:** ao terminar o `setup_asm.sh`, rodar `setup_compilers.sh`,
+  `gcc323.py --setup` e `build_sn.sh`; comparar o ELF gerado com o retail
+  (`SCES_509.16`, sha256 `17f8a846…`).
+- **Bloqueio:** nenhum (aguardando o job em background).
 - **Bloqueio:** nenhum. A ISO USA foi removida; disco com ~5,2 GB livres.
 - **Ambiente:** Linux Mint 22.2 "Zara" (Ubuntu 24.04), máquina `remux-server`.
   MCPs `memory`, `filesystem` e `sequential-thinking` configurados. Toolchain
@@ -34,8 +37,9 @@ pipeline implementado ainda.
 | M2 · Arquitetura aprovada | Concluído |
 | M3 · Ingestão de ISO | Concluído (`tools/ingest_iso.py`) |
 | M4 · Matching ISO ↔ decomp ↔ assets | Concluído (`data/discs.toml` + `tools/match_disc.py`) |
-| M5 · Extração de assets e overlays | Em andamento (ISO 9660 extraído; TOC mapeado) |
-| M6–M20 | Não iniciados |
+| M5 · Extração de assets e overlays | Em andamento (TOC mapeado; extração crua adiada em P08) |
+| M6 · Build de validação da decomp | Em andamento (setup no contêiner) |
+| M7–M20 | Não iniciados |
 
 ## Decisões aprovadas
 
