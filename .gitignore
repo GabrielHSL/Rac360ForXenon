@@ -1,8 +1,10 @@
-# Game data: never commit (AGENTS.md, rule 1)
-ISO/
-baserom/
-gamedata/
-disc/
+# Game data: never commit (AGENTS.md, rule 1). Root-anchored: the same
+# directory names inside vendored source (port/assets/disc) are code.
+/ISO/
+/baserom/
+/gamedata/
+/disc/
+/toolchains/
 *.iso
 *.chd
 *.part
@@ -10,7 +12,7 @@ disc/
 # Read-only external sources (AGENTS.md, rule 2)
 references/*
 !references/README.md
-toolchains/
+references/toolchains/
 
 # Build outputs
 build/

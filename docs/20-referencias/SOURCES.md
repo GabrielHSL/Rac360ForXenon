@@ -55,3 +55,10 @@ Análise detalhada: `ANALISE-2026-12-15.md`.
 ## Pendentes de recebimento
 
 - `x360-native` (citado por S05/S06; opcional).
+
+## Port vendorizado
+
+- **S10 (OpenRAC)**: o port foi importado para `port/` (commit `0b33c8e`, 2026-12-15),
+  sem assets do jogo: só código (GPL-3.0-or-later, `port/README.md`). Para atualizar,
+  copiar de novo do clone pinado em `references/OpenRAC/port`. Nosso trabalho fica
+  em `platform/` e `tools/`, não em `port/`.

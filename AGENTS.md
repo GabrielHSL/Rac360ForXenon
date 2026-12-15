@@ -26,6 +26,8 @@ docs/
   40-status/         STATUS.md, DEVLOG.md, PENDENCIAS.md, TEMPLATE-SESSAO.md
   50-decisoes/       ADRs (decisões arquiteturais)
 references/          cópias somente-leitura das fontes (gitignored, exceto o README)
+port/                port do jogo do OpenRAC, vendorizado (código upstream, GPL-3.0)
+platform/            contrato de plataforma `rac::platform` (PC para testes + backend 360)
 tools/               scripts do projeto (ex.: fetch-references.sh)
 ```
 
