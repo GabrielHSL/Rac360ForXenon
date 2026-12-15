@@ -711,3 +711,13 @@ Medir o custo de `G()` checado e integrá-lo ao `guest.h` do port num ifdef, com
 
 ### Conclusão
 - O diferencial x86 × PPC do M8.3 está demonstrado para a fundação (memória, float, janelas). Os conversores por formato (P13) e os detalhes do FPU (P14) seguem abertos.
+
+## 2026-12-15 · Sessão 34 — Dois modelos de float do EE comparados
+
+### Descoberta
+- O port já traz um modelo do FPU do EE (`port/common/ps2_float.h`, derivado do ReRAC e validado casando os bytes do jogo): ele **trunca** todo resultado e **zera denormais**. O nosso (`rac::platform::ps2float`) arredonda para o par mais próximo e mantém denormais.
+- Comparação no mesmo vetor: iguais em valores comuns; divergem em tie (`above tie`: 3F800001 × 3F800000), underflow (`00001BE0` × `00000000`) e produto de denormal (`00000001` × `00000000`).
+
+### Decisão
+- O código do jogo usa o modelo do port; o nosso fica como referência IEEE para os testes da plataforma. O comportamento real do EE segue em P14.
+- Documentado no cabeçalho de `ps2float.h` e em P14.

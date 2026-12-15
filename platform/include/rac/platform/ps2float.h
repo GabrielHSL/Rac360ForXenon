@@ -1,11 +1,18 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (c) 2026 the Rac360ForXenon contributors
 //
-// The PS2's floating point, done again where the console's differs (ADR-006,
-// point 6; M9). The EE's FPU rounds single-precision results to nearest, ties
-// to even, and keeps denormals; the Xenon's rounds add and multiply toward
-// zero and has no denormals in hardware, so the host's own float arithmetic
-// cannot stand in for the game's.
+// Floating point in single precision as IEEE 754 defines it: round to
+// nearest, ties to even, denormals kept or flushed by mode. It is the
+// reference the vectors are checked against on both hosts (the Xenon's own
+// float unit rounds add and multiply toward zero, so a host cast cannot stand
+// in for it).
+//
+// This is NOT a claim about the EE's FPU: the port's model of the EE
+// (port/common/ps2_float.h, from ReRAC, validated against the game's bytes)
+// truncates every result toward zero and flushes denormals. The two agree on
+// ordinary values and differ at ties, underflow and denormals; which one the
+// EE does is P14. Game code uses the port's model; this is for the platform's
+// own tests.
 //
 // Each operation is computed exactly in double (a float's sum or product needs
 // at most 48 bits, inside a double's 53) and then rounded to float here, by
