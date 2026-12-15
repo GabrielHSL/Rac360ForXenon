@@ -811,3 +811,18 @@ Rodar o probe novo no console e registrar os tempos; depois decidir se a traduç
 
 ### Próximo passo
 Rodar o probe de novo no console e comparar os tempos (P19).
+
+## 2026-12-15 · Sessão 42 — Custo do G() com fast path inline
+
+### Resultado (2^20 leituras, console)
+| Caminho | antes | depois |
+|---|---|---|
+| `G()` na RAM | 23,6 ms (~22,5 ns) | **7,4 ms (~7,0 ns)** |
+| leitura direta | 2,2 ms (~2,1 ns) | 2,0 ms (~1,9 ns) |
+| `G()` na última janela | 46,1 ms (~43,9 ns) | 48,5 ms (~46,2 ns) |
+
+- O fast path inline trouxe a RAM de ~22,5 ns para ~7,0 ns por acesso (3,2×), ainda ~3,7× a leitura direta.
+- A janela fora da RAM continua ~46 ns: é a chamada out-of-line + varredura da tabela. Só importa se o jogo acessar muito essas regiões.
+
+### Conclusão
+- A tradução checada é viável: 14/14 PASS no console e custo medido. O aceite final depende de quantos acessos o jogo faz por frame, que só se mede com o port rodando (P19 fechada como medida; otimização futura se precisar).
