@@ -186,3 +186,23 @@ Identificar a ISO do usuário e gerar um manifesto de identidade.
 
 ### Pendências
 - P02 e P03 fechadas. Próximo: M4 (matching ISO ↔ decomp ↔ assets).
+
+## 2026-12-15 · Sessão 9 — M4: matching ISO ↔ decomp
+
+### Objetivo
+Identificar a versão do jogo e a decomp correspondente a partir da ISO, sem
+depender de `references/` em tempo de execução.
+
+### O que foi feito
+- `data/discs.toml`: 9 identidades conhecidas (R&C1–3) com serial, região, versão,
+  tamanho, crc32/md5/sha1/sha256 e a decomp fixada. Derivada dos `game.json`
+  públicos do OpenRAC, com proveniência no cabeçalho.
+- `tools/match_disc.py`: casa o manifesto de ingestão pelo hash mais forte
+  (sha256 > sha1 > md5 > crc32+size) e grava `out/match/<id>.json`.
+
+### Resultado
+- `SCES_509.16` casou por sha256 com `rac1-pal` (Ratchet & Clank, PAL v2.00),
+  decomp `rac1-decomp @ f911d6e4b971`.
+
+### Pendências
+- Próximo: M5 (extração do boot ELF, overlays e assets).

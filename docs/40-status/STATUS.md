@@ -4,10 +4,10 @@ Atualizado em: **2026-12-15**
 
 ## Handoff (retomar daqui)
 
-- **Última sessão:** 2026-12-15 · Sessão 8 (M3: ingestão da ISO PAL v2.00).
-- **Estado:** M3 concluído. A ISO PAL v2.00 foi identificada e os hashes batem
-  com a referência do OpenRAC.
-- **Próximo passo:** M4 (matching ISO ↔ decomp ↔ assets) e M5 (extração).
+- **Última sessão:** 2026-12-15 · Sessão 9 (M4: matching ISO ↔ decomp).
+- **Estado:** M3 e M4 concluídos. A ISO PAL v2.00 casa por SHA-256 com a identidade
+  `rac1-pal`, decomp `rac1-decomp @ f911d6e`.
+- **Próximo passo:** M5 (extração de assets, overlays e boot ELF).
 - **Bloqueio:** nenhum. A ISO USA foi removida; disco com ~5,2 GB livres.
 - **Ambiente:** Linux Mint 22.2 "Zara" (Ubuntu 24.04), máquina `remux-server`.
   MCPs `memory`, `filesystem` e `sequential-thinking` configurados. Toolchain
