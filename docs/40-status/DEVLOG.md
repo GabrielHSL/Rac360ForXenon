@@ -206,3 +206,23 @@ depender de `references/` em tempo de execução.
 
 ### Pendências
 - Próximo: M5 (extração do boot ELF, overlays e assets).
+
+## 2026-12-15 · Sessão 10 — M5: extração (parcial)
+
+### Objetivo
+Extrair boot ELF, overlays e assets da ISO sem modificá-la.
+
+### O que foi feito
+- `tools/extract_iso.py`: percorre o ISO 9660, calcula sha256 de cada arquivo, grava manifesto e extrai por glob (`--include`) ou tudo (`--all`), com checagem de espaço livre.
+- Executado na ISO PAL v2.00.
+
+### Descoberta
+- O ISO 9660 do disco tem só 3 arquivos: `SYSTEM.CNF`, `SCES_509.16` (boot ELF, 1.388.100 bytes) e `IOPRP243.IMG` (264.449 bytes).
+- O restante do jogo está num TOC próprio do R&C (tabela de níveis e grupos de assets, cabeçalho no LBA 1500), como mostra o extrator do OpenRAC (S10).
+
+### Resultado
+- Os 3 arquivos do ISO 9660 extraídos em `out/extract/rac1-pal/files/` com hashes no manifesto.
+- Conteúdo do TOC ainda não extraído.
+
+### Pendências
+- P07: parser do TOC do R&C para listar/extrair níveis e assets.

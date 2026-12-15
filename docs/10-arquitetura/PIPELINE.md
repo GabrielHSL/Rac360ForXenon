@@ -16,6 +16,11 @@ repositório não carrega conteúdo do jogo.
 
 Entrada: ISO 9660 (2048 bytes/setor) ou imagem raw (2352, Mode 1/Mode 2 Form 1).
 
+**Layout do R&C (descoberto em 2026-12-15):** o ISO 9660 do disco contém apenas
+`SYSTEM.CNF`, o ELF de boot e `IOPRP243.IMG`; o restante do conteúdo está num TOC
+próprio do jogo (tabela de níveis e grupos de assets, com cabeçalho no LBA 1500),
+lido pelo extrator do OpenRAC (S10). A ingestão precisa tratar os dois níveis.
+
 Responsabilidades:
 - Parse de `SYSTEM.CNF` (`BOOT2`), serial e região.
 - Extração do ELF principal da EE, dos módulos IRX referenciados e dos assets.

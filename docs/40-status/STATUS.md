@@ -4,10 +4,11 @@ Atualizado em: **2026-12-15**
 
 ## Handoff (retomar daqui)
 
-- **Última sessão:** 2026-12-15 · Sessão 9 (M4: matching ISO ↔ decomp).
-- **Estado:** M3 e M4 concluídos. A ISO PAL v2.00 casa por SHA-256 com a identidade
-  `rac1-pal`, decomp `rac1-decomp @ f911d6e`.
-- **Próximo passo:** M5 (extração de assets, overlays e boot ELF).
+- **Última sessão:** 2026-12-15 · Sessão 10 (M5: extração).
+- **Estado:** M3 e M4 concluídos; M5 em andamento. Boot ELF e IOPRP extraídos do
+  ISO 9660; o restante do jogo está no TOC próprio do R&C (LBA 1500).
+- **Próximo passo:** parser do TOC do R&C (P07) para listar níveis e assets.
+- **Bloqueio:** nenhum.
 - **Bloqueio:** nenhum. A ISO USA foi removida; disco com ~5,2 GB livres.
 - **Ambiente:** Linux Mint 22.2 "Zara" (Ubuntu 24.04), máquina `remux-server`.
   MCPs `memory`, `filesystem` e `sequential-thinking` configurados. Toolchain
@@ -32,7 +33,7 @@ pipeline implementado ainda.
 | M2 · Arquitetura aprovada | Concluído |
 | M3 · Ingestão de ISO | Concluído (`tools/ingest_iso.py`) |
 | M4 · Matching ISO ↔ decomp ↔ assets | Concluído (`data/discs.toml` + `tools/match_disc.py`) |
-| M5 · Extração de assets e overlays | Próximo |
+| M5 · Extração de assets e overlays | Em andamento (ISO 9660 extraído; TOC pendente) |
 | M6–M20 | Não iniciados |
 
 ## Decisões aprovadas
