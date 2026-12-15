@@ -646,3 +646,16 @@ Tipar `2FIP` e os desconhecidos (P16), com os parsers do OpenRAC/decomp; depois 
 
 ### Próximo passo
 Tipar os 138 desconhecidos (P16) e o formato dos dados de nível (magic 80000000), a partir da decomp.
+
+## 2026-12-15 · Sessão 29 — PIF com cabeçalho e varredura dos desconhecidos
+
+### O que foi feito
+- `pif.py`: `find_pif` procura o `2FIP` nos primeiros 0x1000 bytes quando ele não está no início (alguns arquivos têm um cabeçalho pequeno antes da imagem); o offset vai para o manifesto. Teste novo (PIF em 0x50).
+- Varredura dos desconhecidos por magics conhecidos nos primeiros 0x1000 bytes.
+
+### Resultado
+- 346 PIF convertidos no total (340 no início + 6 em 0x50); 133 arquivos seguem sem magic reconhecido (~115 MB).
+- `global/irx/000.bin` esconde um WAD aninhado em 0xC0: descomprime para 851.968 bytes, quase todo zeros com 14 KB de dados a partir de 0xAA1E8 (sem strings) — não são módulos IRX reconhecíveis; anotado, sem conclusão.
+
+### Próximo passo
+Tipar os 133 restantes exige as structs da decomp (P16) — depende de trazer o código do jogo para o projeto.

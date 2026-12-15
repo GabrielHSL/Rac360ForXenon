@@ -41,6 +41,14 @@ class PifTests(unittest.TestCase):
         self.assertEqual(png[:8], b"\x89PNG\r\n\x1a\n")
         self.assertEqual(struct.unpack_from(">2I", png, 16), (1, 1))
 
+    def test_pif_after_a_header(self):
+        palette = [(0, 0, 0, 0)] * 256
+        palette[1] = (9, 8, 7, 0x80)
+        data = bytes(0x50) + make_pif(1, 1, palette, [1])
+        width, height, rgba = pif_rgba(data, 0x50)
+        self.assertEqual((width, height), (1, 1))
+        self.assertEqual(rgba, bytes((9, 8, 7, 255)))
+
     def test_refuses_bad_pictures(self):
         palette = [(0, 0, 0, 0)] * 256
         with self.assertRaises(PifError):

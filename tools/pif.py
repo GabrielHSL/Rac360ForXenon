@@ -82,14 +82,26 @@ def png_rgba(width: int, height: int, rgba: bytes) -> bytes:
             + png_chunk(b"IDAT", zlib.compress(rows, 9)) + png_chunk(b"IEND", b""))
 
 
+def find_pif(data: bytes, search: int = 0x1000) -> int:
+    """The offset of the first PIF in the first `search` bytes, or -1.
+
+    Some files hold a small header before the picture."""
+    if is_pif(data):
+        return 0
+    return data.find(PIF_MAGIC, 0, search)
+
+
 def convert_file(source: str, target: str) -> tuple:
     with open(source, "rb") as fp:
         data = fp.read()
-    width, height, rgba = pif_rgba(data)
+    offset = find_pif(data)
+    if offset < 0:
+        raise PifError("no PIF found")
+    width, height, rgba = pif_rgba(data, offset)
     os.makedirs(os.path.dirname(target) or ".", exist_ok=True)
     with open(target, "wb") as fp:
         fp.write(png_rgba(width, height, rgba))
-    return width, height
+    return width, height, offset
 
 
 def convert_tree(manifest_path: str, root: str, out: str):
@@ -98,18 +110,13 @@ def convert_tree(manifest_path: str, root: str, out: str):
     converted, skipped = [], []
     for entry in manifest["files"]:
         source = os.path.join(root, entry["path"])
-        with open(source, "rb") as fp:
-            head = fp.read(4)
-        if head != PIF_MAGIC:
-            skipped.append({"path": entry["path"], "reason": "not a PIF"})
-            continue
         target = os.path.join(out, os.path.splitext(entry["path"])[0] + ".png")
         try:
-            width, height = convert_file(source, target)
+            width, height, offset = convert_file(source, target)
         except PifError as error:
             skipped.append({"path": entry["path"], "reason": str(error)})
             continue
-        converted.append({"path": target, "width": width, "height": height})
+        converted.append({"path": target, "width": width, "height": height, "pif_offset": offset})
     result = {"schema": 1, "source": os.path.abspath(manifest_path), "files": converted, "skipped": skipped}
     path = os.path.join(out, "manifest.json")
     os.makedirs(out, exist_ok=True)
@@ -133,8 +140,8 @@ def main():
         print(f"convertidos: {len(converted)} PIF; pulados: {len(skipped)}")
         print(f"manifesto:   {path}")
     elif args.source and args.target:
-        width, height = convert_file(args.source, args.target)
-        print(f"{width}x{height} -> {args.target}")
+        width, height, offset = convert_file(args.source, args.target)
+        print(f"{width}x{height} (PIF at {offset:#x}) -> {args.target}")
     else:
         parser.error("give a source and target, or --manifest")
 
