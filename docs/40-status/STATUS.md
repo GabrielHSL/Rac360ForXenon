@@ -4,17 +4,16 @@ Atualizado em: **2026-12-15**
 
 ## Handoff (retomar daqui)
 
-- **Última sessão:** 2026-12-15 · Sessão 14 (preparação da run longa; reinício recomendado).
+- **Última sessão:** 2026-12-15 · Sessão 15 (P01: toolchain xsdk; em andamento).
 - **Estado:** M3, M4 e M6 concluídos; M5 com o TOC mapeado (extração crua adiada,
   P08). A imagem linkada a partir da decomp bate byte a byte com o executável
-  retail (`check_image.py`: 0 diferenças).
-- **Próximo passo:** P01: construir a toolchain xsdk. Plano detalhado em
-  `docs/40-status/PLANO-RUN-2026-12-15.md`.
-- **Bloqueio:** nenhum.
-- **Bloqueio:** nenhum. A ISO USA foi removida; disco com ~5,2 GB livres.
+  retail (`check_image.py`: 0 diferenças). Toolchain xsdk em reconstrução.
+- **Próximo passo:** terminar a build do xsdk (`make -j4` em `out/work/xsdk`) e
+  empacotar um XEX de teste. Plano em `docs/40-status/PLANO-RUN-2026-12-15.md`.
+- **Bloqueio:** nenhum. A ISO USA foi removida; disco com ~9,5 GB livres.
 - **Ambiente:** Linux Mint 22.2 "Zara" (Ubuntu 24.04), máquina `remux-server`.
   MCPs `memory`, `filesystem` e `sequential-thinking` configurados. Toolchain
-  xsdk ainda **não** instalada (P01).
+  xsdk em `~/xsdk-gcc` (GCC 15.3.0; rebuild em andamento, P01).
 - **Referências:** clones em `/tmp/opencode/refs` (efêmeros). Restaurar com
   `tools/fetch-references.sh`.
 - **Como retomar:** ler este bloco, `docs/40-status/PENDENCIAS.md` e a última

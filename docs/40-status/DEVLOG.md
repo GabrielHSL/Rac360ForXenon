@@ -287,3 +287,44 @@ Reconstruir o executável retail a partir da decomp, como validação da base de
 - Criado `docs/40-status/PLANO-RUN-2026-12-15.md` com passos, checkpoints e critérios de parada da P01 (toolchain xsdk + título de teste + XEX).
 - Pacotes da toolchain já presentes no Mint 22.2; falta só `libisl-dev` (opcional, o GCC compila sem ISL).
 - M6 concluído e publicado em `a98f919`.
+
+## 2026-12-15 · Sessão 15 — P01: toolchain xsdk (em andamento)
+
+### Objetivo
+Executar `docs/40-status/PLANO-RUN-2026-12-15.md` em modo autônomo: toolchain xsdk,
+validação do compilador, `libxsdk.a` + título de teste e empacotamento XEX.
+
+### O que foi feito
+- Ambiente conferido: gcc, g++, make, flex, bison, makeinfo, patch, wget, xz, curl,
+  docker, wine, cmake 3.28.3, ninja, python 3.12.3; 4 núcleos; ~9,6 GB livres.
+- Referências já presentes em `/tmp/opencode/refs` (sem precisar rodar
+  `tools/fetch-references.sh`); o clone do xsdk foi copiado para `out/work/xsdk`.
+- Descoberto que `~/xsdk-gcc` já existia: `powerpc-xsdk-elf-gcc (GCC) 15.3.0`,
+  construído em 2026-12-12. Os documentos o davam como pendente (P01).
+- Hello world compilado para objeto: `ELF 32-bit MSB, PowerPC`, `Flags: 0x100,
+  xsdk call` — big-endian confirmado com `file` e `readelf`.
+- O link de um hello world puro com newlib não fecha (`undefined reference to
+  _start`, `sbrk`, `write`, `pthread_setcancelstate`…): o runtime do console vem do
+  `libxsdk.a`, então a validação de link precisa de um título/sample do xsdk.
+
+### Descobertas
+- A build do xsdk parou em `tests/doloop_check.c`: o GCC instalado não termina
+  laços contados em `bdnz`, exigido pelo `gcc-xsdk.patch` atual
+  (`rs6000_preferred_doloop_mode`). A árvore de código GCC foi re-extraída hoje
+  porque o hash do patch mudou desde 12/12, mas as stamps `.done` impediam a
+  recompilação: a toolchain instalada é mais antiga que o xsdk pinado.
+- `tools/elf2xex.py` não existe em `tools/` do projeto; o empacotador está no
+  clone do xsdk (`out/work/xsdk/tools/elf2xex.py`).
+
+### Decisões
+- Usar o clone de `/tmp/opencode/refs/xsdk` como origem (`references/` só tem o
+  README e notas).
+- Reconstruir a toolchain no prefixo padrão (`~/xsdk-gcc`) em vez de manter a de
+  12/12, que não passa no check do SDK pinado. A árvore de build antiga foi
+  **movida** para `~/xsdk-gcc-work/build.pre-20261215` (nada apagado).
+
+### Pendências
+- P01 em andamento: rebuild da toolchain em execução (log em
+  `/tmp/opencode/xsdk-toolchain-rebuild.log`).
+- P09 aberta: definir se o `elf2xex.py` é vendorizado em `tools/` ou referenciado
+  do xsdk.

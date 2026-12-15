@@ -8,7 +8,7 @@ Formato: `ID | aberta em | área | descrição | status | evidência`
 
 | ID | Aberta em | Área | Descrição | Status | Evidência |
 |---|---|---|---|---|---|
-| P01 | 2026-12-15 | ambiente | Instalar dependências apt e a toolchain xsdk no Mint 22.2 | em andamento | Docker e Wine já presentes; toolchain xsdk pendente |
+| P01 | 2026-12-15 | ambiente | Instalar dependências apt e a toolchain xsdk no Mint 22.2 | em andamento | Pacotes presentes; `~/xsdk-gcc` de 2026-12-12 não passa no `doloop_check` do xsdk pinado — rebuild em andamento (Sessão 15) |
 | P02 | 2026-12-15 | ingestão | Obter a ISO PAL v2.00 e descartar a USA em `ISO/` | fechada | ISO PAL em `ISO/`, sha256 `0f18a6…`; USA removida |
 | P03 | 2026-12-15 | matching | Confirmar serial e versão da ISO pelo `SYSTEM.CNF` | fechada | `SCES_509.16`, VER 2.00, VMODE PAL, volume RATCHETANDCLANK |
 | P04 | 2026-12-15 | decomp | ~91 funções não casadas no NTSC-U (só relevante se a USA voltar ao escopo) | aberta | `progress/us/report.json` do `rac1-decomp` |
@@ -16,3 +16,5 @@ Formato: `ID | aberta em | área | descrição | status | evidência`
 | P06 | 2026-12-15 | referências | Restaurar clones locais quando `/tmp` for limpo | aberta | `tools/fetch-references.sh` |
 | P07 | 2026-12-15 | ingestão | Implementar o parser do TOC do R&C (LBA 1500) para listar/extrair níveis e assets | fechada (listagem) | `tools/rac_toc.py`: 1.581 refs globais, 19/19 níveis |
 | P08 | 2026-12-15 | ingestão | Extração crua do conteúdo do TOC (~3 GB) para `out/` | adiada (caminho 1; fazer quando o port precisar dos assets) | mapa em `out/toc/rac1-pal.json` |
+| P09 | 2026-12-15 | build | `tools/elf2xex.py` é citado no plano e no ADR-005, mas não existe em `tools/` do projeto; a cópia está no clone do xsdk | aberta | `out/work/xsdk/tools/elf2xex.py` |
+| P10 | 2026-12-15 | ambiente | Árvore de build antiga da toolchain movida para `~/xsdk-gcc-work/build.pre-20261215` (~5,5 GB) | aberta (pode ser apagada pelo usuário) | Sessão 15 |
