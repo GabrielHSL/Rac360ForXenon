@@ -797,3 +797,17 @@ Rodar `probe_title.xex` no console e devolver o log; depois medir o custo do `G(
 
 ### Próximo passo
 Rodar o probe novo no console e registrar os tempos; depois decidir se a tradução checada é rápida o bastante (P19).
+
+## 2026-12-15 · Sessão 41 — Custo do G() medido no PPC
+
+### Resultado (2^20 leituras, console)
+- `G()` na janela da RAM: **23.577.484 ns** (~22,5 ns/leitura).
+- Leitura direta: **2.230.175 ns** (~2,1 ns/leitura).
+- `G()` na última janela: **46.061.795 ns** (~43,9 ns/leitura).
+
+### Análise
+- A tradução custava ~10× a leitura direta (e ~20× no pior caso) porque era uma função de outro arquivo, sem inlining, varrendo a tabela inteira.
+- Correção: fast path **inline** no `guest.h` para a RAM (uma comparação, o caso dominante) e função out-of-line só para o resto. O tamanho mede o efeito (precisa de nova execução).
+
+### Próximo passo
+Rodar o probe de novo no console e comparar os tempos (P19).

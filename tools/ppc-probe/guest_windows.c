@@ -23,6 +23,10 @@ typedef struct {
 static OpenracWindow g_windows[OPENRAC_MAX_WINDOWS];
 static int g_window_count;
 
+/* Main RAM's host bytes, for the inlined fast path in guest.h (its size is
+ * the runtime's openrac_guest_ram_size). */
+uint8_t *openrac_guest_ram;
+
 /* Maps `size` bytes of guest addresses from `base` onto `host`. Returns 0 (and
  * maps nothing) when the range is empty, wraps, overlaps another window, or
  * the table is full. Two windows may share `host` (the RAM aliases). */
@@ -41,11 +45,14 @@ int openrac_guest_map(uint32_t base, uint32_t size, void *host)
     }
     g_windows[g_window_count] = (OpenracWindow){base, size, (uint8_t *)host};
     g_window_count++;
+    if (base == 0)
+        openrac_guest_ram = (uint8_t *)host;
     return 1;
 }
 
-/* The host address of a guest address, or NULL where nothing is mapped. */
-void *openrac_guest_translate(gaddr address)
+/* The host address of a guest address outside main RAM, or NULL where nothing
+ * is mapped. guest.h inlines main RAM's own translation. */
+void *openrac_guest_translate_slow(gaddr address)
 {
     for (int i = 0; i < g_window_count; i++) {
         const OpenracWindow *w = &g_windows[i];
@@ -75,4 +82,5 @@ gaddr openrac_guest_address(const void *pointer)
 void openrac_guest_unmap_all(void)
 {
     g_window_count = 0;
+    openrac_guest_ram = NULL;
 }

@@ -1,6 +1,6 @@
---- s1/runtime/include/openrac/guest.h	2026-12-15 18:25:28.997324635 -0300
-+++ s2/runtime/include/openrac/guest.h	2026-12-15 18:25:29.046832749 -0300
-@@ -198,11 +198,23 @@
+--- s1/runtime/include/openrac/guest.h	2026-12-15 18:54:43.622060461 -0300
++++ s2/runtime/include/openrac/guest.h	2026-12-15 18:56:07.397381438 -0300
+@@ -198,11 +198,32 @@
  }
  
  /* The host pointer for a game address, and an lvalue of type T there. */
@@ -8,9 +8,18 @@
 +/* A 32-bit host has no 4 GB of address space: the runtime maps the guest's regions in windows and
 + * translates through them (runtime/guest_windows.c), refusing an address outside them. */
 +int openrac_guest_map(uint32_t base, uint32_t size, void *host);
-+void *openrac_guest_translate(gaddr address);
++void *openrac_guest_translate_slow(gaddr address);
 +gaddr openrac_guest_address(const void *pointer);
 +void openrac_guest_unmap_all(void);
++extern uint8_t *openrac_guest_ram;
++/* Main RAM is most accesses, so it is the one compare inlined (its size is
++ * openrac_guest_ram_size, below); the rest goes out of line. */
++static inline void *openrac_guest_translate(gaddr address)
++{
++    if (address < openrac_guest_ram_size)
++        return openrac_guest_ram + address;
++    return openrac_guest_translate_slow(address);
++}
 +#define G(a) (openrac_guest_translate((gaddr)(a)))
 +#define GREF(T, a) (*(T*)G(a))
 +#define GADDR(p) (openrac_guest_address((const void*)(p)))
