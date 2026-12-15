@@ -1,0 +1,35 @@
+# Game data: never commit (AGENTS.md, rule 1)
+ISO/
+baserom/
+gamedata/
+disc/
+*.iso
+*.chd
+*.part
+
+# Read-only external sources (AGENTS.md, rule 2)
+references/
+toolchains/
+
+# Build outputs
+build/
+out/
+bin/
+*.o
+*.a
+*.elf
+*.elf32
+*.xex
+*.map
+*.log
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# Editor / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

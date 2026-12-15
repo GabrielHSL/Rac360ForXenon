@@ -1,0 +1,148 @@
+# Devlog
+
+## 2026-12-15 · Sessão 1 — Fundação e referências Xbox 360
+
+### Objetivo
+Iniciar o projeto Rac360ForXenon: entender a plataforma Xbox 360 pelas referências
+da comunidade e montar a documentação base.
+
+### Fontes analisadas
+- **libxenon** (`6be28d9`): SDK bare-metal, toolchain devkitxenon (GCC PPC com patch
+  VMX128), drivers de Xenos/som/input/USB/rede/ATA/ISO9660/NAND. Saída é ELF32 para
+  o Xell, sem empacotador XEX.
+- **SDLx360** (`5846d46`): SDL 1.2 sobre o XDK oficial; D3D9, XAudio2, XInput,
+  FakeGLX360.
+- **libSDLXenon** (`61c35d3`): SDL 1.2 sobre libxenon; backends xenon de vídeo,
+  áudio, joystick e thread.
+- **XenonLibrary**: wiki de hardware (bootloaders 1BL–7BL, post codes, erros).
+- **x360-sdk** (`b7a3f35`) e **xsdk** (`9e6de98`): SDK homebrew que gera XEX2 não
+  assinado para RGH/JTAG, com toolchain GCC 15 PPC big-endian, kernel/XAM retail e
+  camada GPU Xenos própria.
+- **ps2-native** (docs de arquitetura e launcher, HEAD `4f0866e`): modelo de
+  recompilação AOT de EE/IOP/VU + runtime HLE + launcher, com fluxo
+  Importar → Preparar → Jogar. Referência conceitual do lado PS2.
+- **ReXGlue** (HEAD `0a5135f`): recompilação XEX PowerPC → C++ para PC; referência
+  da direção inversa e do runtime HLE de kernel/XAM/Xenos.
+
+### Descobertas
+- O alvo RGH/JTAG remove o problema de assinatura do XEX: `tools/elf2xex.py` do xsdk
+  produz XEX2 não assinado que o loader retail aceita nesses consoles.
+- Existe toolchain PPC big-endian open-source (xsdk/libxenon) suficiente para
+  compilar o jogo no 360.
+- Dois riscos estruturais: **endianness** (PS2 LE → Xenon BE) e **GS → Xenos**
+  (rasterizador fixo → GPU com shaders).
+- A organização `xsdk-project` no GitHub é de HPC científico, não do Xbox 360; a
+  fonte correta é `xenosworks/xsdk`.
+
+### Decisões
+- ADR-001: alvo `.xex` em consoles RGH/JTAG.
+- ADR-002: referências como cópias somente-leitura + `SOURCES.md`.
+
+### Pendências
+- Receber os repositórios de decompilação e ports do Ratchet & Clank.
+- Decidir a trilha de preparação (AOT binária × port por código-fonte).
+
+## 2026-12-15 · Sessão 2 — Análise dos repositórios do jogo
+
+### Fontes recebidas e analisadas
+- **OpenRAC** (`0b33c8e`): decompilação C do R&C + port nativo de PC; engine
+  `port/` com runtime de memória no layout do PS2, `hostgen`, SDL3, renderer
+  OpenGL/Vulkan, extrator, launcher Tauri e SDK de mods.
+- **PS2Recomp** (`a25c97a`): recompilador MIPS R5900 → C++ (GPL-3.0) com runtime
+  EE/IOP/VU0 e fluxo Ghidra.
+- **psretrox** (`a7bd938`, 2024): protótipo de decomp/recomp e extrator de
+  assets, ~1,3 mil linhas (CC BY-NC-SA 4.0).
+- **ps2-native-recomp** (`be84718`): recompilador EE → C++ + runtime com
+  GS/VU/IOP/IPU em WebGPU, AOT com cache em runtime (MIT).
+- **bt3xbx** (`17bdd9c`): port do BT3 para `.xex` em RGH/JTAG via XDK, com guia
+  de 7.280 linhas sobre endianness, GS, VU1, threads e deploy (AGPL-3.0).
+
+### Descobertas
+- O **bt3xbx** é o precedente mais direto: mesmo console, mesmo tipo de jogo e o
+  mesmo problema PS2 LE → 360 BE, com método de detecção de visões e correções
+  por formato documentados.
+- O **OpenRAC** é o "lado do jogo" mais completo: decomp byte-a-byte + port com
+  camada de plataforma isolável (SDL3) e renderer com backend Vulkan.
+- O **ps2-native-recomp** e o **PS2Recomp** materializam a trilha AOT binária;
+  o primeiro tem a arquitetura mais completa e validação diferencial da VU.
+- A licença varia muito: MIT, GPL-3.0, AGPL-3.0 e CC BY-NC-SA. Isso condiciona o
+  que pode ser derivado em cada caso.
+
+### Decisões levantadas (ainda abertas)
+- Base do port: OpenRAC × pipeline próprio sobre a trilha AOT.
+- Toolchain de saída: xsdk (aberto) × XDK (usado pelo bt3xbx).
+- Renderização: emular GS × reimplementar efeitos × gravar/redesenhar lotes.
+- Endianness: adotar o método do bt3xbx como ponto de partida.
+
+### Pendências
+- Clonar as decomps por jogo (`rac1-decomp`, `rac2-decomp`) e mapear módulos.
+- Fechar os ADRs de M2.
+
+## 2026-12-15 · Sessão 3 — Base adicional: guia PS2 → Xbox 360
+
+### Fonte recebida
+- `diferencas_arquitetura_ps2_xbox360.txt` no diretório do projeto (S15): comparativo de hardware, sete pontos críticos de diferença, SDKs e documentação recomendada.
+
+### O que foi feito
+- Guia reconciliado com as fontes S01–S14 em `docs/10-arquitetura/DIFERENCAS-PS2-XBOX360.md`.
+- Links citados verificados: **OXDK** (cross-compilação de projetos do XDK em Linux/macOS com clang + LLVM Xenon, exige o XDK do usuário), **PS2Tek** (documentação de hardware do PS2), além de xsdk, x360-sdk, libxenon, SDLx360, Xenia, PCSX2 e Free60.
+- Novas referências registradas em `SOURCES.md` (S15–S22), incluindo OpenXeChain/SynthXEX, xenon-forge e openxbdm.
+
+### Nuances corrigidas no guia
+- A FPU do 360 não é IEEE "pura": arredonda add/mul para zero e não trata denormais em hardware (evidência do bt3xbx).
+- OXDK não é um XDK; é um wrapper de cross-compilação.
+- VMX128 do Xenon tem 128 registradores vetoriais.
+- Xenon é in-order com SMT de 2 threads por núcleo.
+
+### Próximo
+- Planejamento final e redação dos ADRs de arquitetura.
+
+## 2026-12-15 · Sessão 4 — Decomps do OpenRAC
+
+### Fontes
+- `rac1-decomp` (`f911d6e`, GPL-3.0)
+- `rac2-decomp` (`c1fb081`, GPL-3.0)
+- `rac3-decomp` (`d1b8273`, GPL-3.0, espelho de git.openrac.dev)
+
+### Descobertas
+- As três são matching decompilations em C do executável de boot e das overlays/fases, com toolchain original SN ProDG/ee-gcc.
+- Os relatórios dos commits fixados marcam 100%: R&C1 5.118 funções / 3,7 MB, R&C2 8.527 / 5,5 MB, R&C3 16.595 / 7,5 MB.
+- O jogo é boot ELF + overlays por fase; o port do OpenRAC usa `hostgen` para casar as duas coisas.
+- Isso reduz muito o risco R07 (completude da decomp) e fortalece a trilha por código-fonte do ADR-003.
+
+### Próximo
+- ADRs de M2 e planejamento final.
+
+## 2026-12-15 · Sessão 5 — Planejamento final e ambiente
+
+### Contexto novo
+- O trabalho será executado em **Linux Mint** (base Ubuntu LTS; versão exata a confirmar).
+
+### O que foi produzido
+- `docs/10-arquitetura/AMBIENTE-LINUX-MINT.md`: pacotes, toolchains, espaço e pontos de atenção.
+- `docs/50-decisoes/ADR-004..008` (propostos): base do port, toolchain de saída, endianness, renderização e licença.
+- `ROADMAP.md` refinado em M0–M20 com critérios de saída.
+- `STATUS.md` atualizado.
+
+### Resumo do plano final
+- Trilha híbrida com prioridade no código-fonte do OpenRAC; AOT binária como complemento.
+- Saída por xsdk (PowerPC big-endian) + XEX2 não assinado para RGH/JTAG.
+- Modelo big-endian explícito e conversores por formato.
+- Spike de renderização antes de escolher entre renderer de alto nível e replay do GS.
+- Licença do produto proposta: GPL-3.0.
+
+### Pendente
+- Aprovação dos ADRs pelo mantenedor.
+- Preparar o ambiente Linux Mint.
+
+## 2026-12-15 · Sessão 6 — Aprovação do plano
+
+### Decisões
+- **ADR-004 a ADR-008 aprovados** pelo mantenedor em 2026-12-15. M2 concluído.
+- **Escopo travado:** Ratchet & Clank 1 primeiro; R&C2 e R&C3 depois, com o mesmo pipeline.
+- **Host confirmado:** Linux Mint 22.2 "Zara" (base Ubuntu 24.04 LTS), máquina `remux-server`.
+
+### Consequências
+- O roadmap passa a valer: próximo marco é M3 (ingestão de ISO).
+- O ambiente pode ser preparado no Mint 22.2 (toolchain xsdk + dependências do port).
+- A implementação exige sair do Plan mode.
