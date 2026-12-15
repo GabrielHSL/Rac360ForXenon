@@ -4,14 +4,14 @@ Atualizado em: **2026-12-15**
 
 ## Handoff (retomar daqui)
 
-- **Última sessão:** 2026-12-15 · Sessão 7 (mecanismo de preservação de estado).
-- **Estado:** Fase 0 concluída. Documentação, referências e decisões versionadas em
-  `github.com/GabrielHSL/Rac360ForXenon`.
-- **Próximo passo:** M3: ingestão de ISO e manifesto de identidade.
-- **Bloqueio:** a ISO PAL v2.00 ainda está em download
-  (`ISO/...v2.00).7z.part`); a ISO USA está presente em `ISO/` e deve ser descartada.
+- **Última sessão:** 2026-12-15 · Sessão 8 (M3: ingestão da ISO PAL v2.00).
+- **Estado:** M3 concluído. A ISO PAL v2.00 foi identificada e os hashes batem
+  com a referência do OpenRAC.
+- **Próximo passo:** M4 (matching ISO ↔ decomp ↔ assets) e M5 (extração).
+- **Bloqueio:** nenhum. A ISO USA foi removida; disco com ~5,2 GB livres.
 - **Ambiente:** Linux Mint 22.2 "Zara" (Ubuntu 24.04), máquina `remux-server`.
-  Dependências apt e toolchain xsdk ainda **não** instaladas.
+  MCPs `memory`, `filesystem` e `sequential-thinking` configurados. Toolchain
+  xsdk ainda **não** instalada (P01).
 - **Referências:** clones em `/tmp/opencode/refs` (efêmeros). Restaurar com
   `tools/fetch-references.sh`.
 - **Como retomar:** ler este bloco, `docs/40-status/PENDENCIAS.md` e a última
@@ -30,8 +30,9 @@ pipeline implementado ainda.
 | M0 · Estrutura documental, referências e ambiente | Concluído |
 | M1 · Fontes do jogo consolidadas | Concluído |
 | M2 · Arquitetura aprovada | Concluído |
-| M3 · Ingestão de ISO | Próximo (aguarda a ISO PAL) |
-| M4–M20 | Não iniciados |
+| M3 · Ingestão de ISO | Concluído (`tools/ingest_iso.py`) |
+| M4 · Matching ISO ↔ decomp ↔ assets | Próximo |
+| M5–M20 | Não iniciados |
 
 ## Decisões aprovadas
 

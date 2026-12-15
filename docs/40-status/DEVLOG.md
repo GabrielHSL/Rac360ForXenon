@@ -166,3 +166,23 @@ Tornar o handoff entre sessões e agentes confiável.
 
 ### Pendências
 - P01–P06 em `PENDENCIAS.md`.
+
+## 2026-12-15 · Sessão 8 — M3: ingestão da ISO PAL v2.00
+
+### Objetivo
+Identificar a ISO do usuário e gerar um manifesto de identidade.
+
+### O que foi feito
+- `tools/ingest_iso.py`: lê o PVD do ISO 9660, encontra o `SYSTEM.CNF` na raiz,
+  extrai `BOOT2`, `VER` e `VMODE`, deriva serial/região e calcula crc32, md5,
+  sha1 e sha256 numa única passada.
+- Executado sobre `ISO/Ratchet & Clank (Europe) ... (v2.00).iso`.
+
+### Resultado
+- Serial `SCES_509.16`, VER 2.00, VMODE PAL, volume `RATCHETANDCLANK`.
+- Tamanho 4.214.784.000 bytes.
+- crc32 `e417c4b2`, md5 `32b8347b…`, sha1 `ef304c64…`, sha256 `0f18a6c8…`.
+- Todos batem com a identidade PAL v2.00 registrada no `game.json` do OpenRAC.
+
+### Pendências
+- P02 e P03 fechadas. Próximo: M4 (matching ISO ↔ decomp ↔ assets).
