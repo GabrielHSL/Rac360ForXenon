@@ -4,7 +4,7 @@ Atualizado em: **2026-12-15**
 
 ## Handoff (retomar daqui)
 
-- **Última sessão:** 2026-12-15 · Sessão 18 (M7.3: áudio).
+- **Última sessão:** 2026-12-15 · Sessão 19 (identificação do build no log).
 - **Estado:** M3, M4 e M6 concluídos; M5 com o TOC mapeado (P08); M7 em andamento:
   `platform/` com o contrato `rac::platform` (tempo, threads, memória, arquivos,
   log, vídeo, input, áudio) implementado para PC (testes passando) e 360 (título

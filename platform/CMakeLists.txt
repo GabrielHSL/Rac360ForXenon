@@ -40,6 +40,27 @@ if(XSDK)
     add_executable(platform_title title/main.cpp)
     target_link_libraries(platform_title PRIVATE rac_platform)
     target_compile_options(platform_title PRIVATE -Wall -Wextra -Werror)
+
+    # The title's build stamp, logged first: a log read on the console says
+    # which binary wrote it (the log is tied to the XEX by its folder, not its
+    # contents).
+    find_package(Git QUIET)
+    set(RAC_PLATFORM_COMMIT "unknown")
+    if(GIT_FOUND)
+        execute_process(COMMAND "${GIT_EXECUTABLE}" -C "${CMAKE_CURRENT_SOURCE_DIR}"
+            rev-parse --short HEAD
+            OUTPUT_VARIABLE RAC_PLATFORM_COMMIT OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+        # A build of an edited tree says so: the stamp is only trusted clean.
+        execute_process(COMMAND "${GIT_EXECUTABLE}" -C "${CMAKE_CURRENT_SOURCE_DIR}"
+            status --porcelain
+            OUTPUT_VARIABLE RAC_PLATFORM_DIRTY OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+        if(NOT RAC_PLATFORM_DIRTY STREQUAL "")
+            string(APPEND RAC_PLATFORM_COMMIT "-dirty")
+        endif()
+    endif()
+    string(TIMESTAMP RAC_PLATFORM_TIME "%Y-%m-%d %H:%M" UTC)
+    target_compile_definitions(platform_title PRIVATE
+        RAC_PLATFORM_BUILD="${RAC_PLATFORM_COMMIT}-${RAC_PLATFORM_TIME}")
     xsdk_add_xex(platform_title TITLE_ID 0x52433630 NAME "Rac360 platform")
 else()
     # The PC, with the tests.

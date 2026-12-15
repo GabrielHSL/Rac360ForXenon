@@ -23,7 +23,14 @@
 
 using namespace rac::platform;
 
+// Filled by CMake: the commit and time of this build.
+#ifndef RAC_PLATFORM_BUILD
+#define RAC_PLATFORM_BUILD "unknown"
+#endif
+
 int main() {
+    logf(LogLevel::Info, "platform: Rac360 platform (title 0x52433630), build %s", RAC_PLATFORM_BUILD);
+
     const MemoryInfo memory = memory_info();
     logf(LogLevel::Info, "platform: the game's %u MB, the machine's %u MB",
         static_cast<unsigned>(memory.game_bytes >> 20), static_cast<unsigned>(memory.physical_bytes >> 20));

@@ -441,3 +441,20 @@ o título no console RGH/JTAG ou no Xenia (P11).
 
 ### Pendências
 - P11: o XEX ainda não rodou em console nem emulador.
+
+## 2026-12-15 · Sessão 19 — Identificação do build no log
+
+### Objetivo
+Tornar um log lido no console atribuível ao binário que o gerou: o xsdk grava o log ao lado do
+`.xex` executado, sem identificação do conteúdo.
+
+### O que foi feito
+- O título de plataforma registra na primeira linha: nome, title ID e build
+  (`commit[-dirty]-AAAA-MM-DD HH:MM`, UTC), definido pelo CMake em `RAC_PLATFORM_BUILD`.
+- `-dirty` quando a árvore tem mudanças não commitadas.
+
+### Resultado
+- PC: `ctest` 1/1; 360: XEX regenerado com o carimbo embutido (ex.: `203e43d-dirty-2026-12-15 19:32`).
+
+### Pendências
+- P11 segue aberta: o XEX ainda não rodou em console nem emulador.
