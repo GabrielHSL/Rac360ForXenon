@@ -619,3 +619,17 @@ Tipar os formatos do TOC (WAD, texturas, modelos) para os conversores do M8.2; d
 
 ### Próximo passo
 Portar o parser de WAD do extrator do OpenRAC (MIT) para listar/extrair os sub-assets dos 479 contêineres, e tipar o formato de nível a partir da decomp.
+
+## 2026-12-15 · Sessão 27 — Descompressão WAD e expansão
+
+### O que foi feito
+- `tools/wad.py`: o descompressor WAD do jogo (header "WAD" + tamanho, pacotes LZO-like, skip de bloco de 0x2000), portado do extrator do OpenRAC (MIT, créditos no arquivo).
+- `tools/test_wad.py`: os 6 vetores do teste de referência (streams vazios, literais, matches curtos/médios/extensos, match distante, skip de bloco, streams inválidos) — todos passam.
+- `tools/expand_wad.py`: descomprime os WAD do manifesto de extração para `out/extract/rac1-pal/wad/` com manifesto SHA-256.
+
+### Resultado
+- **479 WAD descomprimidos, 0 falhas**: 55.365.632 → 158.850.820 bytes.
+- Inventário do expandido: 340 arquivos `2FIP` (41 MB), 138 desconhecidos (116 MB), 1 level_data.
+
+### Próximo passo
+Tipar `2FIP` e os desconhecidos (P16), com os parsers do OpenRAC/decomp; depois os conversores do M8.2.
