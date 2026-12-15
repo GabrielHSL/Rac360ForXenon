@@ -8,6 +8,7 @@
 
 #include <cstdio>
 #include <cstring>
+#include <ctime>
 #include <span>
 
 #include "common/crash.h"
@@ -79,6 +80,14 @@ namespace {
 int g_passed;
 int g_failed;
 
+// Nanoseconds now, from the monotonic clock the runtime gives.
+unsigned long long now_ns() {
+    timespec stamp{};
+    clock_gettime(CLOCK_MONOTONIC, &stamp);
+    return static_cast<unsigned long long>(stamp.tv_sec) * 1000000000ull
+        + static_cast<unsigned long long>(stamp.tv_nsec);
+}
+
 void check(const char* name, bool passed) {
     std::printf("%s: %s\n", passed ? "PASS" : "FAIL", name);
     g_passed += passed ? 1 : 0;
@@ -131,6 +140,35 @@ int main() {
     // clear() zeroes main RAM.
     memory.clear();
     check("clear zeroes main RAM", ram[0] == 0 && ram[0x1234] == 0);
+
+    // What a checked G() costs: the same reads through it and directly.
+    // RAM is the first window (one compare); the port's region the fifth.
+    {
+        constexpr int kIterations = 1 << 20;
+        volatile unsigned char sink = 0;
+        auto* ram_view = static_cast<unsigned char*>(G(GUEST_RAM));
+
+        unsigned long long start = now_ns();
+        for (int i = 0; i < kIterations; i++) {
+            sink = *static_cast<volatile unsigned char*>(G(static_cast<gaddr>(i) & 0x1FFFFFFu));
+        }
+        const unsigned long long translated = now_ns() - start;
+
+        start = now_ns();
+        for (int i = 0; i < kIterations; i++) {
+            sink = ram_view[i & 0x1FFFFFF];
+        }
+        const unsigned long long direct = now_ns() - start;
+
+        start = now_ns();
+        for (int i = 0; i < kIterations; i++) {
+            sink = *static_cast<volatile unsigned char*>(G(GUEST_PORT + (static_cast<gaddr>(i) & 0xFFFu)));
+        }
+        const unsigned long long late_window = now_ns() - start;
+
+        std::printf("timing: %d reads, G() RAM %llu ns, direct %llu ns, G() last window %llu ns (sink %d)\n",
+            kIterations, translated, direct, late_window, sink);
+    }
 
     std::printf("checks: %d passed, %d failed\n", g_passed, g_failed);
     return g_failed == 0 ? 0 : 1;

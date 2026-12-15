@@ -26,4 +26,4 @@ Formato: `ID | aberta em | área | descrição | status | evidência`
 | P16 | 2026-12-15 | formatos | Tipar os arquivos expandidos dos WAD: 346 `2FIP` convertidos para PNG; 133 desconhecidos (sem magic, ~115 MB) restam | em andamento | `tools/pif.py`; inventário em `out/toc/wad-survey.json` |
 | P17 | 2026-12-15 | arquitetura | Encaixe do backend 360 no port importado | fechada | ADR-009: backend implementa a interface `openrac::platform` |
 | P18 | 2026-12-15 | renderer | Avaliar no spike do M10 se o port pode desenhar pelo caminho Vulkan/vkgl sobre o vulkan4xenon em vez de um backend Xenos próprio | aberta | ADR-007; vulkan4xenon é um subconjunto de Vulkan 1.0 sobre a camada GPU do xsdk (README do xsdk) |
-| P19 | 2026-12-15 | runtime | Fork 32-bit do runtime do port: custo do `G()` checado | aberta | patch set (0001–0003) compila no PPC com 0 erros; `probe_title.xex` construído; falta rodar no console |
+| P19 | 2026-12-15 | runtime | Fork 32-bit do runtime do port: custo do `G()` checado | aberta | `probe_title.xex` no console: 14/14 PASS (janelas, aliases, snapshot, clear); falta o tempo do `G()` |

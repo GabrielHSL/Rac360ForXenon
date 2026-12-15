@@ -784,3 +784,16 @@ Rodar `probe_title.xex` no console e devolver o log; depois medir o custo do `G(
 
 ### Pendência
 - Rodar de novo no console (P19).
+
+## 2026-12-15 · Sessão 40 — Probe 32-bit: 14/14 no console
+
+### Resultado
+- `probe_title.xex` no console RGH/JTAG: **14 PASS, 0 FAIL**, `exit: status 0` (log em `out/work/console-logs/probe_title-14pass-2026-12-15_1849.log`).
+- Confirmado em hardware real: janelas mapeadas, aliases da RAM compartilhando memória, endereço fora das janelas recusado, `Memory::bytes`/`contains`, snapshot tirado e restaurado com os bytes de volta, e `clear`.
+- O defeito anterior era do probe (estado de alocação zerado), como registrado.
+
+### O que foi acrescentado
+- Um benchmark no probe: 2^20 leituras por `G()` (janela da RAM e a última janela) contra leitura direta, em ns, para medir o custo da tradução no PPC.
+
+### Próximo passo
+Rodar o probe novo no console e registrar os tempos; depois decidir se a tradução checada é rápida o bastante (P19).
