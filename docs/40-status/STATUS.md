@@ -4,10 +4,11 @@ Atualizado em: **2026-12-15**
 
 ## Handoff (retomar daqui)
 
-- **Última sessão:** 2026-12-15 · Sessão 10 (M5: extração).
-- **Estado:** M3 e M4 concluídos; M5 em andamento. Boot ELF e IOPRP extraídos do
-  ISO 9660; o restante do jogo está no TOC próprio do R&C (LBA 1500).
-- **Próximo passo:** parser do TOC do R&C (P07) para listar níveis e assets.
+- **Última sessão:** 2026-12-15 · Sessão 11 (M5: mapa do TOC).
+- **Estado:** M3 e M4 concluídos; M5 em andamento. ISO 9660 extraído (boot ELF,
+  IOPRP) e TOC do R&C mapeado: 1.581 referências globais, 19/19 níveis.
+- **Próximo passo:** decidir entre extrair o conteúdo cru do TOC (~3 GB) ou
+  preparar o ambiente/toolchain (P01) e seguir para o M6 (validar a decomp).
 - **Bloqueio:** nenhum.
 - **Bloqueio:** nenhum. A ISO USA foi removida; disco com ~5,2 GB livres.
 - **Ambiente:** Linux Mint 22.2 "Zara" (Ubuntu 24.04), máquina `remux-server`.
@@ -33,7 +34,7 @@ pipeline implementado ainda.
 | M2 · Arquitetura aprovada | Concluído |
 | M3 · Ingestão de ISO | Concluído (`tools/ingest_iso.py`) |
 | M4 · Matching ISO ↔ decomp ↔ assets | Concluído (`data/discs.toml` + `tools/match_disc.py`) |
-| M5 · Extração de assets e overlays | Em andamento (ISO 9660 extraído; TOC pendente) |
+| M5 · Extração de assets e overlays | Em andamento (ISO 9660 extraído; TOC mapeado) |
 | M6–M20 | Não iniciados |
 
 ## Decisões aprovadas

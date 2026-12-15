@@ -226,3 +226,19 @@ Extrair boot ELF, overlays e assets da ISO sem modificá-la.
 
 ### Pendências
 - P07: parser do TOC do R&C para listar/extrair níveis e assets.
+
+## 2026-12-15 · Sessão 11 — M5: mapa do TOC
+
+### Objetivo
+Ler o TOC próprio do R&C (LBA 1500) e mapear grupos globais e níveis.
+
+### O que foi feito
+- `tools/rac_toc.py`, portado do extrator do OpenRAC (MIT): valida o cabeçalho do TOC, percorre a tabela de grupos globais, a tabela de 19 níveis e os cabeçalhos de nível (faixas data/gameplay_ntsc/gameplay_pal/occlusion, bindata, músicas e cenas de áudio/WAD).
+- Executado na ISO PAL v2.00; mapa em `out/toc/rac1-pal.json`.
+
+### Resultado
+- 1.581 referências globais, ~3,03 GB com tamanho conhecido.
+- 19 de 19 níveis presentes.
+
+### Pendências
+- P07 segue em andamento: falta a extração dos dados referenciados.

@@ -14,4 +14,4 @@ Formato: `ID | aberta em | área | descrição | status | evidência`
 | P04 | 2026-12-15 | decomp | ~91 funções não casadas no NTSC-U (só relevante se a USA voltar ao escopo) | aberta | `progress/us/report.json` do `rac1-decomp` |
 | P05 | 2026-12-15 | renderização | Escolher caminho B (renderer de alto nível) ou C (replay do GS) no spike M10 | aberta | ADR-007 |
 | P06 | 2026-12-15 | referências | Restaurar clones locais quando `/tmp` for limpo | aberta | `tools/fetch-references.sh` |
-| P07 | 2026-12-15 | ingestão | Implementar o parser do TOC do R&C (LBA 1500) para listar/extrair níveis e assets | aberta | extrator do OpenRAC (S10, MIT) |
+| P07 | 2026-12-15 | ingestão | Implementar o parser do TOC do R&C (LBA 1500) para listar/extrair níveis e assets | em andamento | `tools/rac_toc.py` lista grupos e níveis; extração pendente |
