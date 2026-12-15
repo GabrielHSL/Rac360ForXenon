@@ -31,8 +31,9 @@ pipeline implementado ainda.
 | M1 · Fontes do jogo consolidadas | Concluído |
 | M2 · Arquitetura aprovada | Concluído |
 | M3 · Ingestão de ISO | Concluído (`tools/ingest_iso.py`) |
-| M4 · Matching ISO ↔ decomp ↔ assets | Próximo |
-| M5–M20 | Não iniciados |
+| M4 · Matching ISO ↔ decomp ↔ assets | Concluído (`data/discs.toml` + `tools/match_disc.py`) |
+| M5 · Extração de assets e overlays | Próximo |
+| M6–M20 | Não iniciados |
 
 ## Decisões aprovadas
 
