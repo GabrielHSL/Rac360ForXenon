@@ -4,7 +4,7 @@ Atualizado em: **2026-12-15**
 
 ## Handoff (retomar daqui)
 
-- **Última sessão:** 2026-12-15 · Sessão 19 (identificação do build no log).
+- **Última sessão:** 2026-12-15 · Sessão 20 (primeira execução no console).
 - **Estado:** M3, M4 e M6 concluídos; M5 com o TOC mapeado (P08); M7 em andamento:
   `platform/` com o contrato `rac::platform` (tempo, threads, memória, arquivos,
   log, vídeo, input, áudio) implementado para PC (testes passando) e 360 (título
@@ -12,7 +12,8 @@ Atualizado em: **2026-12-15**
 - **Próximo passo:** M7.5: documentar o runtime do xsdk e testar
   `platform_title.xex` no console/Xenia (P11). Plano em
   `docs/40-status/PLANO-M7-2026-12-15.md`.
-- **Bloqueio:** nenhum. A ISO USA foi removida; disco com ~12 GB livres.
+- **Bloqueio:** nenhum. A ISO USA foi removida; disco com ~12 GB livres. P11: o título
+  rodou no console mas travou no primeiro frame (corrigido, falta retestar).
 - **Ambiente:** Linux Mint 22.2 "Zara" (Ubuntu 24.04), máquina `remux-server`.
   MCPs `memory`, `filesystem` e `sequential-thinking` configurados. Toolchain
   xsdk em `~/xsdk-gcc` (GCC 15.3.0, powerpc-xsdk-elf); clone do xsdk em

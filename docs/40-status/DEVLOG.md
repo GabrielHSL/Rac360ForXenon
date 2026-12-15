@@ -458,3 +458,34 @@ Tornar um log lido no console atribuível ao binário que o gerou: o xsdk grava 
 
 ### Pendências
 - P11 segue aberta: o XEX ainda não rodou em console nem emulador.
+
+## 2026-12-15 · Sessão 20 — Primeira execução no console (P11)
+
+### Objetivo
+Rodar `platform_title.xex` no console RGH/JTAG e ler o log.
+
+### Resultado
+- O título executou: log aberto em `game:\platform_title.log`, carimbo de build
+  presente, memória (32 MB do jogo / 512 MB da máquina), pacer PAL, alocação
+  alinhada, thread, round trip de arquivo (`platform`), display `1280x720` escalado
+  para saída 1080p.
+- **Travou no primeiro frame:** `assertion "stream && dword_count <=
+  OVERFLOW_SCRATCH_DWORDS" failed: file "src/gpu.c", line 441, function:
+  reserve_stream`, exit signal 6 (status 134).
+- O worker reportou hardware thread `-1`.
+
+### Descobertas
+- O `Display::open` chamava `xsdk_present_open` sem `xsdk_gpu_open` antes: o
+  stream da GPU é nulo e a apresentação estoura a asserção. Os samples do xsdk
+  tomam a GPU primeiro (`xsdk_gpu_open`).
+- `Thread::join` apagava o registro de start antes de `hardware_thread()` poder
+  lê-lo.
+
+### Correções
+- `Display::open` (360): `xsdk_gpu_open` antes do present, com `xsdk_gpu_close`
+  se o present falhar.
+- `Thread` (360): a hardware thread observada é guardada no estado no `join`.
+
+### Pendências
+- P11: copiar o novo `platform/build-360/platform_title.xex` ao console e rodar
+  de novo; o log desta execução está em `out/work/console-logs/platform_title.log`.

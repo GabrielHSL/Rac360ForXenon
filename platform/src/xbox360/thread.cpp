@@ -42,6 +42,7 @@ struct Thread::State {
     pthread_t thread{};
     Start* start = nullptr;
     bool joinable = false;
+    int hardware_thread = -1;  // where it ran, kept after the start record is freed
 };
 
 Thread::Thread() : m_state(std::make_unique<State>()) {}
@@ -78,6 +79,7 @@ void Thread::join() {
         return;
     }
     (void)pthread_join(m_state->thread, nullptr);
+    m_state->hardware_thread = m_state->start != nullptr ? m_state->start->hardware_thread.load() : -1;
     delete m_state->start;
     m_state->start = nullptr;
     m_state->joinable = false;
@@ -88,7 +90,10 @@ bool Thread::joinable() const {
 }
 
 int Thread::hardware_thread() const {
-    return m_state->start != nullptr ? m_state->start->hardware_thread.load() : -1;
+    if (m_state->start != nullptr) {
+        return m_state->start->hardware_thread.load();
+    }
+    return m_state->hardware_thread;
 }
 
 }  // namespace rac::platform

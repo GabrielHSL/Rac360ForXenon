@@ -8,6 +8,7 @@
 #include "rac/platform/video.h"
 
 #include "xsdk/kernel.h"
+#include "xsdk/gpu.h"
 #include "xsdk/present.h"
 
 namespace rac::platform {
@@ -31,11 +32,17 @@ Display::Display() : m_state(std::make_unique<State>()) {}
 
 std::unique_ptr<Display> Display::open(std::string& error) {
     auto display = std::unique_ptr<Display>(new Display());
+    // The GPU is taken before the display (xsdk/display.h).
+    NTSTATUS status = xsdk_gpu_open();
+    if (!NT_SUCCESS(status)) {
+        error = "xsdk_gpu_open failed";
+        return nullptr;
+    }
     std::uint32_t width = 0;
     std::uint32_t height = 0;
-    const NTSTATUS status =
-        xsdk_present_open(XSDK_DISPLAY_720P, kBuffers, kSwapInterval, &width, &height);
+    status = xsdk_present_open(XSDK_DISPLAY_720P, kBuffers, kSwapInterval, &width, &height);
     if (!NT_SUCCESS(status)) {
+        (void)xsdk_gpu_close();
         error = "xsdk_present_open failed";
         return nullptr;
     }
