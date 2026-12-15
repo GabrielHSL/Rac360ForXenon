@@ -633,3 +633,16 @@ Portar o parser de WAD do extrator do OpenRAC (MIT) para listar/extrair os sub-a
 
 ### Próximo passo
 Tipar `2FIP` e os desconhecidos (P16), com os parsers do OpenRAC/decomp; depois os conversores do M8.2.
+
+## 2026-12-15 · Sessão 28 — Conversor PIF → PNG
+
+### O que foi feito
+- `tools/pif.py`: lê um PIF ("2FIP", largura +8, altura +0xC, formato +0x10 = 0x13 PSMT8, CLUT CSM1 em +0x20, pixels em +0x420), aplica a ordem CSM1 da paleta (bits 3 e 4 trocados) e o alpha do PS2 (0..0x80 → 0..0xFF), e escreve PNG RGBA. Modo único e em lote (`--manifest`).
+- `tools/test_pif.py`: 4 testes (CSM1, paleta/pixels com alpha, header do PNG, recusa de PIF inválido).
+
+### Resultado
+- 340 PIF convertidos para `out/extract/rac1-pal/png/` (13 MB): 208 de 256x256, 90 de 512x512, além de 512x128, 256x512 etc.
+- Os 138 arquivos ainda desconhecidos ficam para tipar (P16).
+
+### Próximo passo
+Tipar os 138 desconhecidos (P16) e o formato dos dados de nível (magic 80000000), a partir da decomp.
