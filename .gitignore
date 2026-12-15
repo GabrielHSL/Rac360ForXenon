@@ -29,6 +29,9 @@ __pycache__/
 *.pyc
 .venv/
 
+# Estado local do OpenCode (config é versionada; memória não)
+.opencode/memory.json
+
 # Editor / OS
 .vscode/
 .idea/

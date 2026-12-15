@@ -63,6 +63,20 @@ A toolchain do xsdk não depende do GCC do sistema: ela constrói o GCC 15 cross
 - Decomps e referências: alguns GB (as três decomps somam dezenas de milhares de arquivos).
 - Builds do port e do jogo: reservar folga; usar `ccache` e `mold`.
 
+## MCPs do OpenCode
+
+Configuração versionada em `.opencode/opencode.json`; a memória local fica em
+`.opencode/memory.json` (ignorada pelo git). Requer `node`/`npx`.
+
+| MCP | Para quê |
+|---|---|
+| `memory` | Fatos estáveis do projeto entre sessões |
+| `filesystem` | Acesso restrito ao projeto e às referências em `/tmp/opencode/refs` |
+| `sequential-thinking` | Planejamento em etapas |
+
+O `github` MCP pode ser adicionado depois (precisa de token). As configurações
+passam a valer na próxima sessão do OpenCode.
+
 ## Pontos de atenção no Mint
 
 1. `libsdl3-dev` pode não existir no repositório: o CMake do OpenRAC baixa o SDL3 quando não encontra.
