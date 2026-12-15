@@ -698,3 +698,16 @@ Protótipo de tradução de endereço por janelas (32-bit) sobre o contrato `rac
 
 ### Próximo passo
 Medir o custo de `G()` checado e integrá-lo ao `guest.h` do port num ifdef, com shims de host (mmap/execinfo) para o runtime compilar no PPC.
+
+## 2026-12-15 · Sessão 33 — Checagens da fundação no console (PPC)
+
+### Resultado
+- O `platform_title.xex` (build `4ed63f3-dirty`) rodou no console e o log bate com o PC nas três checagens novas:
+  - `guest word 12345678 (want 12345678), 1.0f as 3F800000 (want 3F800000)` — memória do guest no host big-endian;
+  - `ps2float tie 3F800000 (want 3F800000), overflow 7F800000 (want 7F800000)` — arredondamento explícito no PPC;
+  - `windows mapped, alias shares, stray refused` — espaço de endereços por janelas em 32 bits.
+- Também: hardware thread 0, display 1280x720, 60 frames, áudio enfileirado, `exit: status 0`.
+- Log em `out/work/console-logs/platform_title-4ed63f3-dirty-2026-12-15_2002.log`.
+
+### Conclusão
+- O diferencial x86 × PPC do M8.3 está demonstrado para a fundação (memória, float, janelas). Os conversores por formato (P13) e os detalhes do FPU (P14) seguem abertos.
