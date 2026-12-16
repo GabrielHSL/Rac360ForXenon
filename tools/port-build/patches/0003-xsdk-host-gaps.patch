@@ -1,28 +1,36 @@
 diff --git a/port/assets/bytes.h b/port/assets/bytes.h
-index 9993eb2..ac8686e 100644
+index 9993eb2..0b7df83 100644
 --- a/port/assets/bytes.h
 +++ b/port/assets/bytes.h
-@@ -24,9 +24,28 @@
+@@ -24,9 +24,36 @@
  
  namespace openrac::assets {
  
 -static_assert(
 -    std::endian::native == std::endian::little, "the readers assume a little-endian host"
 -);
++// A record whose fields have a converter: it declares byte_swap(T&) beside itself (found by ADL).
++template <typename T>
++concept ByteSwappable = requires(T& v) { byte_swap(v); };
++
 +// The readers give the console's little-endian data in the host's order. A scalar is reversed on
-+// a big-endian host (the 360's PowerPC) and kept on a little-endian one; a byte and a record are
-+// kept as they are (a record's fields are converted where each is read, or by its own reader).
++// a big-endian host (the 360's PowerPC) and kept on a little-endian one; a record with a
++// byte_swap converter is converted field by field; a byte and any other record are kept.
 +template <typename T>
 +constexpr T from_le(T value) {
 +    static_assert(std::is_trivially_copyable_v<T>);
 +
-+    if constexpr (std::endian::native == std::endian::little || sizeof(T) == 1
-+                  || !(std::is_integral_v<T> || std::is_floating_point_v<T> || std::is_enum_v<T>)) {
++    if constexpr (std::endian::native == std::endian::little || sizeof(T) == 1) {
 +        return value;
-+    } else {
++    } else if constexpr (std::is_integral_v<T> || std::is_floating_point_v<T> || std::is_enum_v<T>) {
 +        auto bytes = std::bit_cast<std::array<std::uint8_t, sizeof(T)>>(value);
 +        std::ranges::reverse(bytes);
 +        return std::bit_cast<T>(bytes);
++    } else if constexpr (ByteSwappable<T>) {
++        byte_swap(value);
++        return value;
++    } else {
++        return value;
 +    }
 +}
 +
@@ -34,7 +42,7 @@ index 9993eb2..ac8686e 100644
  
  // The short names every reader uses for the console's fixed-size integers and its 32-bit float.
  using u8 = std::uint8_t;
-@@ -122,7 +141,7 @@ public:
+@@ -122,7 +149,7 @@ public:
  
          std::memcpy(&value, m_data + offset, sizeof(T));
  
@@ -43,7 +51,7 @@ index 9993eb2..ac8686e 100644
      }
  
      // Returns the `count` records of T at `offset`, one after the other; throws, naming `what`,
-@@ -146,6 +165,11 @@ public:
+@@ -146,6 +173,11 @@ public:
              std::memcpy(values.data(), m_data + offset, count * sizeof(T));
          }
  
@@ -55,7 +63,7 @@ index 9993eb2..ac8686e 100644
          return values;
      }
  
-@@ -199,7 +223,7 @@ public:
+@@ -199,7 +231,7 @@ public:
      template <typename T>
      void put(const T& value) {
          static_assert(std::is_trivially_copyable_v<T>);
@@ -64,7 +72,7 @@ index 9993eb2..ac8686e 100644
  
          m_bytes.insert(m_bytes.end(), bytes.begin(), bytes.end());
      }
-@@ -214,7 +238,8 @@ public:
+@@ -214,7 +246,8 @@ public:
              m_bytes.resize(offset + sizeof(T));
          }
  
@@ -74,6 +82,45 @@ index 9993eb2..ac8686e 100644
      }
  
      // Appends `data`.
+diff --git a/port/assets/geometry/moby_animation.h b/port/assets/geometry/moby_animation.h
+index cc41ef8..5548140 100644
+--- a/port/assets/geometry/moby_animation.h
++++ b/port/assets/geometry/moby_animation.h
+@@ -73,6 +73,15 @@ struct MobySequenceHeader {
+ 
+ static_assert(sizeof(MobySequenceHeader) == 0x1c);
+ 
++// The disc's little-endian fields in the host's order (bytes.h: from_le); the bytes stay.
++inline void byte_swap(MobySequenceHeader& header) {
++    for (f32& value : header.sphere) {
++        value = from_le(value);
++    }
++    header.trigger_data = from_le(header.trigger_data);
++    header.rate_override = from_le(header.rate_override);
++}
++
+ // A keyframe's header (16 bytes); its payload of `qwc` quadwords follows.
+ struct MobyFrameHeader {
+     f32 rate = 0;          // t per tick from this key to the next (8 / delta time)
+diff --git a/port/assets/geometry/tfrag.h b/port/assets/geometry/tfrag.h
+index ddd8191..d969a38 100644
+--- a/port/assets/geometry/tfrag.h
++++ b/port/assets/geometry/tfrag.h
+@@ -54,6 +54,14 @@ struct TfragBlockHeader {
+ 
+ static_assert(sizeof(TfragBlockHeader) == 0x10);
+ 
++// The disc's little-endian fields in the host's order (bytes.h: from_le).
++inline void byte_swap(TfragBlockHeader& header) {
++    header.table_offset = from_le(header.table_offset);
++    header.tfrag_count = from_le(header.tfrag_count);
++    header.lod_base = from_le(header.lod_base);
++    header.unknown_c = from_le(header.unknown_c);
++}
++
+ // The per-tfrag header (0x40 bytes). Offsets named *_ofs are relative to the
+ // tfrag's data, which starts at table_offset + data in the block.
+ struct TfragHeader {
 diff --git a/port/common/crash.cpp b/port/common/crash.cpp
 index 8826ef3..f3b4ff4 100644
 --- a/port/common/crash.cpp

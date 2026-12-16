@@ -125,11 +125,12 @@ Os `GREF` por tipo: `float` 31.987, `int` 15.540, `f32` 8.911, `gaddr` 7.915,
 
 ### Resta (M8.2 aberto)
 
-- Records lidos como bloco por `ByteView::read`: `MobySequenceHeader`,
-  `LevelHeader`, `SoundDef`, `Vec4`, `TieUnpackHeader`, `TieClassHeader`,
-  `TfragVuHeader`, `TfragHeader`, `TfragBlockHeader`, `SkyHeader`,
-  `ShrubClassHeader`, `ShrubBillboard`, `OcclusionMask`,
-  `MobyVertexTableHeader`, `MobyMetalVertexTableHeader` (cada um precisa do seu
-  conversor de campos).
+- Records lidos como bloco por `ByteView::read`: o mecanismo existe
+  (`ByteSwappable` + `byte_swap(T&)` em `bytes.h`), com conversores feitos para
+  `MobySequenceHeader` e `TfragBlockHeader`. Faltam: `LevelHeader`, `SoundDef`,
+  `Vec4`, `TieUnpackHeader`, `TieClassHeader`, `TfragVuHeader`, `TfragHeader`,
+  `SkyHeader`, `ShrubClassHeader`, `ShrubBillboard`, `OcclusionMask`,
+  `MobyVertexTableHeader`, `MobyMetalVertexTableHeader` (e os records aninhados
+  que cada um usa).
 - C host que recebe `openrac_guest_base` direto: `front_end.c` (hero
   attachments), `mods.cpp` (API de mods), `asm_part.h` (partes no Android).
