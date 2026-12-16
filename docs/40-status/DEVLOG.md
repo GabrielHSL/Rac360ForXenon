@@ -1128,3 +1128,15 @@ Rodar no console o XEX com o runtime de 32 bits (janelas) e ler o log.
 ### Resultado
 - Boot no console: imagem no display, 0 erros de leitura de disco, level program carregado, sem crash.
 - Build 360 e PC linkam; `default.xex` reempacotado.
+
+## 2026-12-16 · Sessão 59 — LevelDataHeader com conversor
+
+### O que foi feito
+- O erro `hud bank: 0x78740200 bytes at 0x363900 run past the end of a 0xcd4800-byte buffer` era o
+  `LevelDataHeader` lido em bloco sem conversor (os campos saem trocados: 0x78740200 → 0x27478).
+- `byte_swap` de `ByteRange` e de `LevelDataHeader` em `assets/disc/level.h`.
+- Varredura dos 55 tipos lidos em bloco na camada de assets: 34 sem `byte_swap` (muitos são só bytes,
+  como `OcclusionMask`; os de campo escalar precisam ser feitos um a um).
+
+### Resultado
+- Build 360 e PC linkam; `default.xex` reempacotado.

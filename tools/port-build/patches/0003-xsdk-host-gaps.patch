@@ -99,6 +99,42 @@ index 9993eb2..be1fef8 100644
      }
  
      // Appends `data`.
+diff --git a/port/assets/disc/level.h b/port/assets/disc/level.h
+index b13b809..0d90864 100644
+--- a/port/assets/disc/level.h
++++ b/port/assets/disc/level.h
+@@ -33,6 +33,12 @@ struct ByteRange {
+     [[nodiscard]] bool present() const { return offset >= 0 && size > 0; }
+ };
+ 
++// The disc's little-endian fields in the host's order (bytes.h: from_le).
++inline void byte_swap(ByteRange& range) {
++    range.offset = from_le(range.offset);
++    range.size = from_le(range.size);
++}
++
+ // The header at the start of a level's data container: one range per member, in the record's
+ // order (documented: wad_layouts_rac1.md section 2.3).
+ struct LevelDataHeader {
+@@ -45,6 +51,18 @@ struct LevelDataHeader {
+     ByteRange core_data;                 // WAD-compressed
+ };
+ 
++// The disc's little-endian fields in the host's order (bytes.h: from_le).
++inline void byte_swap(LevelDataHeader& s) {
++    byte_swap(s.overlay); // nested ByteRange
++    byte_swap(s.sound_bank); // nested ByteRange
++    byte_swap(s.core_index); // nested ByteRange
++    byte_swap(s.gs_ram); // nested ByteRange
++    byte_swap(s.hud_header); // nested ByteRange
++    for (auto& value : s.hud_banks) { byte_swap(value); } // nested ByteRange
++    byte_swap(s.core_data); // nested ByteRange
++}
++
++
+ static_assert(sizeof(LevelDataHeader) == 0x58);
+ 
+ // Reads the header at the start of the data container `data`; throws when it is too short.
 diff --git a/port/assets/disc/sector_map.cpp b/port/assets/disc/sector_map.cpp
 index 51aa94d..984de28 100644
 --- a/port/assets/disc/sector_map.cpp
