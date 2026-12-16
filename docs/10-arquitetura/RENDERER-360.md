@@ -43,6 +43,15 @@ console e é o que permite comparar saída.
   caminho inverso.
 - **Desempenho**: o PPE também roda o jogo; o desenho precisa sair da CPU.
 
+## Resultado da fatia 1 (2026-12-16)
+
+- `openrac_xenos_probe` rodou no console: o triângulo com cantos vermelho/verde/azul
+  foi desenhado sobre o fundo cinza **perfeitamente** (relato do usuário; log
+  `xenos-probe-default.log` em `out/work/console-logs/`).
+- Prova feita: carregar microcódigo de shader, aplicar layout de vértices, subir
+  vértices para a GPU, desenhar, resolver e mostrar pelo display - tudo por
+  código nosso sobre a xsdk.
+
 ## Plano por fatias
 
 1. **Prova de desenho na Xenos dentro do port**: um triângulo de tela cheia com

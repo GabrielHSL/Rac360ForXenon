@@ -1176,3 +1176,7 @@ Rodar no console o XEX com o runtime de 32 bits (janelas) e ler o log.
 ### Pendência
 - Rodar no console: é a prova do caminho GPU (shader, draw, resolve, display) que o
   backend C do renderer vai usar.
+
+### Resultado no console (fatia 1)
+- `Xenos Probe/default.xex` rodou no console e desenhou o triângulo colorido sobre
+  fundo cinza perfeitamente: o caminho GPU (shader, draw, resolve, display) está provado.
