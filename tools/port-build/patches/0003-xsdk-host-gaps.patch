@@ -1050,6 +1050,24 @@ index 9ff3949..46710bd 100644
              return 0;
          }
      }
+diff --git a/port/game/common/main.cpp b/port/game/common/main.cpp
+index e39d481..a4f3d98 100644
+--- a/port/game/common/main.cpp
++++ b/port/game/common/main.cpp
+@@ -1376,6 +1376,13 @@ int play(bool mods_loaded) {
+ // Starts the program: reads the command line, loads the game and runs its main. 2 when this
+ // game's main is not known; a level check or an interface export returns its own result.
+ int main(int argc, char** argv) {
++#if defined(__XSDK__)
++    // The console has no shell to set OPENRAC_LOG: bring-up runs with the detailed log, which
++    // says how far the game got before a fault the console cannot report as a signal.
++    if (std::getenv("OPENRAC_LOG") == nullptr) {
++        setenv("OPENRAC_LOG", "verbose", 1);
++    }
++#endif
+ #if defined(OPENRAC_IOS)
+     auto ios_arguments = openrac::platform::ios_arguments();
+     std::vector<char*> ios_argv;
 diff --git a/port/game/common/mod_library.cpp b/port/game/common/mod_library.cpp
 index 3070088..2f6283c 100644
 --- a/port/game/common/mod_library.cpp
