@@ -1,8 +1,8 @@
 diff --git a/port/assets/bytes.h b/port/assets/bytes.h
-index 9993eb2..0b7df83 100644
+index 9993eb2..be1fef8 100644
 --- a/port/assets/bytes.h
 +++ b/port/assets/bytes.h
-@@ -24,9 +24,36 @@
+@@ -24,9 +24,53 @@
  
  namespace openrac::assets {
  
@@ -39,10 +39,27 @@ index 9993eb2..0b7df83 100644
 +constexpr T to_le(T value) {
 +    return from_le(value);  // the reversal is its own inverse
 +}
++
++// An array of the console's values (a Vec4, say): each element converted.
++template <typename T, std::size_t N>
++constexpr std::array<T, N> from_le(std::array<T, N> value) {
++    for (T& element : value) {
++        element = from_le(element);
++    }
++    return value;
++}
++
++template <typename T, std::size_t N>
++constexpr std::array<T, N> to_le(std::array<T, N> value) {
++    for (T& element : value) {
++        element = to_le(element);
++    }
++    return value;
++}
  
  // The short names every reader uses for the console's fixed-size integers and its 32-bit float.
  using u8 = std::uint8_t;
-@@ -122,7 +149,7 @@ public:
+@@ -122,7 +166,7 @@ public:
  
          std::memcpy(&value, m_data + offset, sizeof(T));
  
@@ -51,7 +68,7 @@ index 9993eb2..0b7df83 100644
      }
  
      // Returns the `count` records of T at `offset`, one after the other; throws, naming `what`,
-@@ -146,6 +173,11 @@ public:
+@@ -146,6 +190,11 @@ public:
              std::memcpy(values.data(), m_data + offset, count * sizeof(T));
          }
  
@@ -63,7 +80,7 @@ index 9993eb2..0b7df83 100644
          return values;
      }
  
-@@ -199,7 +231,7 @@ public:
+@@ -199,7 +248,7 @@ public:
      template <typename T>
      void put(const T& value) {
          static_assert(std::is_trivially_copyable_v<T>);
@@ -72,7 +89,7 @@ index 9993eb2..0b7df83 100644
  
          m_bytes.insert(m_bytes.end(), bytes.begin(), bytes.end());
      }
-@@ -214,7 +246,8 @@ public:
+@@ -214,7 +263,8 @@ public:
              m_bytes.resize(offset + sizeof(T));
          }
  
@@ -82,6 +99,150 @@ index 9993eb2..0b7df83 100644
      }
  
      // Appends `data`.
+diff --git a/port/assets/disc/toc.h b/port/assets/disc/toc.h
+index 1dfb29e..0451030 100644
+--- a/port/assets/disc/toc.h
++++ b/port/assets/disc/toc.h
+@@ -45,12 +45,27 @@ struct SectorRange {
+     [[nodiscard]] bool empty() const { return offset == 0 && size == 0; }
+ };
+ 
++// The disc's little-endian fields in the host's order (bytes.h: from_le).
++// skipped: [[nodiscard]] bool empty() const { return offset == 0 && size == 0; }
++inline void byte_swap(SectorRange& s) {
++    s.offset = from_le(s.offset);
++    s.size = from_le(s.size);
++}
++
++
+ // {first sector, byte count}.
+ struct SectorByteRange {
+     s32 offset;  // first sector
+     s32 size;    // length in bytes
+ };
+ 
++// The disc's little-endian fields in the host's order (bytes.h: from_le).
++inline void byte_swap(SectorByteRange& s) {
++    s.offset = from_le(s.offset);
++    s.size = from_le(s.size);
++}
++
++
+ // How a global-header field addresses its lumps.
+ enum class FieldKind : u8 {
+     SectorRange,      // {sector, sectors}
+@@ -115,6 +130,22 @@ struct SceneRecord {
+     [[nodiscard]] std::optional<std::pair<u32, u32>> region_sectors(bool pal_region) const;
+ };
+ 
++// The disc's little-endian fields in the host's order (bytes.h: from_le).
++// skipped: [[nodiscard]] std::span<const s32> chunk_sectors(bool pal_region) const;
++// skipped: [[nodiscard]] std::optional<std::pair<u32, u32>> region_sectors(bool pal_region) const;
++inline void byte_swap(SceneRecord& s) {
++    for (s32& value : s.speech) {
++        value = from_le(value);
++    }
++    for (s32& value : s.ntsc) {
++        value = from_le(value);
++    }
++    for (s32& value : s.pal) {
++        value = from_le(value);
++    }
++}
++
++
+ static_assert(sizeof(SceneRecord) == 0x250);
+ 
+ // RAC1: the level header at the front of a level's sector run (0x2434 bytes).
+@@ -130,6 +161,22 @@ struct LevelHeader {
+     std::array<SceneRecord, kSceneRecords> scenes;  // the scene table
+ };
+ 
++// The disc's little-endian fields in the host's order (bytes.h: from_le).
++inline void byte_swap(LevelHeader& s) {
++    s.id = from_le(s.id);
++    s.header_size = from_le(s.header_size);
++    byte_swap(s.data); // nested SectorRange
++    byte_swap(s.gameplay_ntsc); // nested SectorRange
++    byte_swap(s.gameplay_pal); // nested SectorRange
++    byte_swap(s.occlusion); // nested SectorRange
++    for (auto& value : s.bindata) { byte_swap(value); } // nested SectorByteRange
++    for (s32& value : s.music) {
++        value = from_le(value);
++    }
++    for (auto& value : s.scenes) { byte_swap(value); } // nested SceneRecord
++}
++
++
+ static_assert(sizeof(LevelHeader) == 0x2434);
+ 
+ // RAC1: the bytes of a level header and of the table of contents the game keeps (documented:
+diff --git a/port/assets/geometry/gs_adgif.h b/port/assets/geometry/gs_adgif.h
+index 0c953a7..9c5b875 100644
+--- a/port/assets/geometry/gs_adgif.h
++++ b/port/assets/geometry/gs_adgif.h
+@@ -42,6 +42,21 @@ struct AdGif {
+     }
+ };
+ 
++// The disc's little-endian fields in the host's order (bytes.h: from_le).
++// skipped: [[nodiscard]] u64 value() const {
++// skipped: return static_cast<u64>(static_cast<u32>(data_hi)) << 32 | static_cast<u32>(data_lo);
++// skipped: }
++// skipped: [[nodiscard]] s32 w_lane() const {
++// skipped: return static_cast<s32>(
++// skipped: u32{pad[3]} | u32{pad[4]} << 8 | u32{pad[5]} << 16 | u32{pad[6]} << 24
++// skipped: );
++// skipped: }
++inline void byte_swap(AdGif& s) {
++    s.data_lo = from_le(s.data_lo);
++    s.data_hi = from_le(s.data_hi);
++}
++
++
+ static_assert(sizeof(AdGif) == 0x10);
+ 
+ // GS CLAMP_1 wrap mode (WMS / WMT).
+diff --git a/port/assets/geometry/moby.h b/port/assets/geometry/moby.h
+index 5951b0c..c198f50 100644
+--- a/port/assets/geometry/moby.h
++++ b/port/assets/geometry/moby.h
+@@ -99,6 +99,19 @@ struct MobyVertexTableHeader {
+     u32 multipliers_offset = 0;  // the RGBA multipliers, from this header (ends the epilogue)
+ };
+ 
++// The disc's little-endian fields in the host's order (bytes.h: from_le).
++inline void byte_swap(MobyVertexTableHeader& s) {
++    s.matrix_transfer_count = from_le(s.matrix_transfer_count);
++    s.two_way_blend_vertex_count = from_le(s.two_way_blend_vertex_count);
++    s.three_way_blend_vertex_count = from_le(s.three_way_blend_vertex_count);
++    s.main_vertex_count = from_le(s.main_vertex_count);
++    s.duplicate_vertex_count = from_le(s.duplicate_vertex_count);
++    s.transfer_vertex_count = from_le(s.transfer_vertex_count);
++    s.vertex_table_offset = from_le(s.vertex_table_offset);
++    s.multipliers_offset = from_le(s.multipliers_offset);
++}
++
++
+ static_assert(sizeof(MobyVertexTableHeader) == 0x20);
+ 
+ // A metal packet's vertex table header (0x10 bytes).
+@@ -109,6 +122,15 @@ struct MobyMetalVertexTableHeader {
+     s32 output_size = 0;    // VU1's output size; not read by the port
+ };
+ 
++// The disc's little-endian fields in the host's order (bytes.h: from_le).
++inline void byte_swap(MobyMetalVertexTableHeader& s) {
++    s.vertex_count = from_le(s.vertex_count);
++    s.positions_out = from_le(s.positions_out);
++    s.colours_out = from_le(s.colours_out);
++    s.output_size = from_le(s.output_size);
++}
++
++
+ static_assert(sizeof(MobyMetalVertexTableHeader) == 0x10);
+ 
+ // A pre-loop matrix transfer: VU0[vu0_dest_addr] = palette[joint].
 diff --git a/port/assets/geometry/moby_animation.h b/port/assets/geometry/moby_animation.h
 index cc41ef8..5548140 100644
 --- a/port/assets/geometry/moby_animation.h
@@ -102,8 +263,96 @@ index cc41ef8..5548140 100644
  // A keyframe's header (16 bytes); its payload of `qwc` quadwords follows.
  struct MobyFrameHeader {
      f32 rate = 0;          // t per tick from this key to the next (8 / delta time)
+diff --git a/port/assets/geometry/shrub.h b/port/assets/geometry/shrub.h
+index e39ff10..407de88 100644
+--- a/port/assets/geometry/shrub.h
++++ b/port/assets/geometry/shrub.h
+@@ -71,6 +71,32 @@ struct ShrubClassHeader {
+     std::array<s16, 3> pad_3a{};   // 0x3a: padding
+ };
+ 
++// The disc's little-endian fields in the host's order (bytes.h: from_le).
++inline void byte_swap(ShrubClassHeader& s) {
++    for (f32& value : s.bsphere) {
++        value = from_le(value);
++    }
++    s.mip_distance = from_le(s.mip_distance);
++    s.mode_bits = from_le(s.mode_bits);
++    s.instance_count = from_le(s.instance_count);
++    s.instances_pointer = from_le(s.instances_pointer);
++    s.billboard_offset = from_le(s.billboard_offset);
++    s.scale = from_le(s.scale);
++    s.o_class = from_le(s.o_class);
++    s.s_class = from_le(s.s_class);
++    s.packet_count = from_le(s.packet_count);
++    s.pad_2a = from_le(s.pad_2a);
++    s.normals_offset = from_le(s.normals_offset);
++    s.pad_30 = from_le(s.pad_30);
++    s.drawn_count = from_le(s.drawn_count);
++    s.scis_count = from_le(s.scis_count);
++    s.billboard_count = from_le(s.billboard_count);
++    for (s16& value : s.pad_3a) {
++        value = from_le(value);
++    }
++}
++
++
+ static_assert(sizeof(ShrubClassHeader) == 0x40);
+ 
+ // A packet table entry (8 bytes) at blob + 0x40.
+@@ -265,6 +291,21 @@ struct ShrubBillboard {
+     ) const;
+ };
+ 
++// The disc's little-endian fields in the host's order (bytes.h: from_le).
++// skipped: [[nodiscard]] ShrubBillboardRegisters gs_registers(
++// skipped: const CoreBillboardInfo& info, u32 gs_base
++// skipped: ) const;
++inline void byte_swap(ShrubBillboard& s) {
++    s.fade_distance = from_le(s.fade_distance);
++    s.width = from_le(s.width);
++    s.height = from_le(s.height);
++    s.z_ofs = from_le(s.z_ofs);
++    byte_swap(s.tex1); // nested AdGif
++    byte_swap(s.tex0); // nested AdGif
++    byte_swap(s.miptbp1); // nested AdGif
++}
++
++
+ static_assert(sizeof(ShrubBillboard) == 0x40);
+ 
+ // One parsed shrub class: the header, its packets, the 24 light normals and the optional far-LOD
+diff --git a/port/assets/geometry/sky.h b/port/assets/geometry/sky.h
+index 392635d..27b1d9f 100644
+--- a/port/assets/geometry/sky.h
++++ b/port/assets/geometry/sky.h
+@@ -48,6 +48,24 @@ struct SkyHeader {
+     std::array<s32, 8> shells{};   // 0x20: shell header offsets
+ };
+ 
++// The disc's little-endian fields in the host's order (bytes.h: from_le).
++inline void byte_swap(SkyHeader& s) {
++    s.clear_screen = from_le(s.clear_screen);
++    s.shell_count = from_le(s.shell_count);
++    s.sprite_count = from_le(s.sprite_count);
++    s.maximum_sprite_count = from_le(s.maximum_sprite_count);
++    s.texture_count = from_le(s.texture_count);
++    s.fx_count = from_le(s.fx_count);
++    s.texture_defs = from_le(s.texture_defs);
++    s.texture_data = from_le(s.texture_data);
++    s.fx_list = from_le(s.fx_list);
++    s.sprites = from_le(s.sprites);
++    for (s32& value : s.shells) {
++        value = from_le(value);
++    }
++}
++
++
+ static_assert(sizeof(SkyHeader) == 0x40);
+ 
+ // A texture definition as the disc stores it (0x10 bytes).
 diff --git a/port/assets/geometry/tfrag.h b/port/assets/geometry/tfrag.h
-index ddd8191..d969a38 100644
+index ddd8191..e8e9b69 100644
 --- a/port/assets/geometry/tfrag.h
 +++ b/port/assets/geometry/tfrag.h
 @@ -54,6 +54,14 @@ struct TfragBlockHeader {
@@ -121,6 +370,141 @@ index ddd8191..d969a38 100644
  // The per-tfrag header (0x40 bytes). Offsets named *_ofs are relative to the
  // tfrag's data, which starts at table_offset + data in the block.
  struct TfragHeader {
+@@ -99,6 +107,27 @@ struct TfragHeader {
+ };
+ 
+ static_assert(sizeof(TfragHeader) == 0x40);
++// The disc's little-endian fields in the host's order (bytes.h: from_le).
++inline void byte_swap(TfragHeader& s) {
++    for (f32& value : s.bsphere) {
++        value = from_le(value);
++    }
++    s.data = from_le(s.data);
++    s.lod_2_ofs = from_le(s.lod_2_ofs);
++    s.shared_ofs = from_le(s.shared_ofs);
++    s.lod_1_ofs = from_le(s.lod_1_ofs);
++    s.lod_0_ofs = from_le(s.lod_0_ofs);
++    s.tex_ofs = from_le(s.tex_ofs);
++    s.rgba_ofs = from_le(s.rgba_ofs);
++    s.msphere_ofs = from_le(s.msphere_ofs);
++    s.light_ofs = from_le(s.light_ofs);
++    s.light_end_ofs = from_le(s.light_end_ofs);
++    s.point_lights = from_le(s.point_lights);
++    s.cube_ofs = from_le(s.cube_ofs);
++    s.occl_index = from_le(s.occl_index);
++    s.mip_dist = from_le(s.mip_dist);
++}
++
+ 
+ // The VU header (20 x u16), unpacked to VU address 0. Each vertex-info tier
+ // (common, LOD-01, LOD-0) is one entry per position followed by extra entries
+@@ -130,6 +159,30 @@ struct TfragVuHeader {
+ };
+ 
+ static_assert(sizeof(TfragVuHeader) == 0x28);
++// The disc's little-endian fields in the host's order (bytes.h: from_le).
++inline void byte_swap(TfragVuHeader& s) {
++    s.positions_common_count = from_le(s.positions_common_count);
++    s.unk_02 = from_le(s.unk_02);
++    s.positions_lod_01_count = from_le(s.positions_lod_01_count);
++    s.unk_06 = from_le(s.unk_06);
++    s.positions_lod_0_count = from_le(s.positions_lod_0_count);
++    s.unk_0a = from_le(s.unk_0a);
++    s.positions_common_addr = from_le(s.positions_common_addr);
++    s.vertex_info_common_addr = from_le(s.vertex_info_common_addr);
++    s.unk_10 = from_le(s.unk_10);
++    s.vertex_info_lod_01_addr = from_le(s.vertex_info_lod_01_addr);
++    s.unk_14 = from_le(s.unk_14);
++    s.vertex_info_lod_0_addr = from_le(s.vertex_info_lod_0_addr);
++    s.unk_18 = from_le(s.unk_18);
++    s.indices_addr = from_le(s.indices_addr);
++    s.parent_indices_lod_01_addr = from_le(s.parent_indices_lod_01_addr);
++    s.unk_indices_2_lod_01_addr = from_le(s.unk_indices_2_lod_01_addr);
++    s.parent_indices_lod_0_addr = from_le(s.parent_indices_lod_0_addr);
++    s.unk_indices_2_lod_0_addr = from_le(s.unk_indices_2_lod_0_addr);
++    s.strips_addr = from_le(s.strips_addr);
++    s.texture_ad_gifs_addr = from_le(s.texture_ad_gifs_addr);
++}
++
+ 
+ // A position relative to Tfrag::origin, raw units (1024 per world unit), Z up.
+ struct TfragPosition {
+diff --git a/port/assets/geometry/tie.h b/port/assets/geometry/tie.h
+index 4e994b1..1add0f6 100644
+--- a/port/assets/geometry/tie.h
++++ b/port/assets/geometry/tie.h
+@@ -46,6 +46,15 @@ struct TieLodInfo {
+     u32 pad = 0;                 // fills the record to 0x10 bytes
+ };
+ 
++// The disc's little-endian fields in the host's order (bytes.h: from_le).
++inline void byte_swap(TieLodInfo& s) {
++    s.strip_vertex_count = from_le(s.strip_vertex_count);
++    s.triangle_count = from_le(s.triangle_count);
++    s.strip_count = from_le(s.strip_count);
++    s.pad = from_le(s.pad);
++}
++
++
+ static_assert(sizeof(TieLodInfo) == 0x10);
+ 
+ // The class header at byte 0 of a class blob (0x80 bytes); offsets are
+@@ -73,6 +82,31 @@ struct TieClassHeader {
+     std::array<TieLodInfo, 3> lod_info{};  // 0x50
+ };
+ 
++// The disc's little-endian fields in the host's order (bytes.h: from_le).
++inline void byte_swap(TieClassHeader& s) {
++    for (s32& value : s.packets) {
++        value = from_le(value);
++    }
++    s.normals = from_le(s.normals);
++    s.near_dist = from_le(s.near_dist);
++    s.mid_dist = from_le(s.mid_dist);
++    s.far_dist = from_le(s.far_dist);
++    s.unknown_1c = from_le(s.unknown_1c);
++    s.flags_24 = from_le(s.flags_24);
++    s.instance_count_26 = from_le(s.instance_count_26);
++    s.instance_list_28 = from_le(s.instance_list_28);
++    s.ad_gif_ofs = from_le(s.ad_gif_ofs);
++    for (f32& value : s.bsphere) {
++        value = from_le(value);
++    }
++    s.scale = from_le(s.scale);
++    s.o_class = from_le(s.o_class);
++    s.unknown_48 = from_le(s.unknown_48);
++    s.unknown_4c = from_le(s.unknown_4c);
++    for (auto& value : s.lod_info) { byte_swap(value); } // nested TieLodInfo
++}
++
++
+ static_assert(sizeof(TieClassHeader) == 0x80);
+ 
+ // A packet header (0x10 bytes); offsets and sizes are quadwords relative to
+diff --git a/port/assets/sound/level_sounds_rac1.h b/port/assets/sound/level_sounds_rac1.h
+index aa5c255..041ec1d 100644
+--- a/port/assets/sound/level_sounds_rac1.h
++++ b/port/assets/sound/level_sounds_rac1.h
+@@ -43,6 +43,19 @@ struct SoundDef {
+     u32 bank_handle = 0;  // 0x1c: written by the loader (0 on the disc)
+ };
+ 
++// The disc's little-endian fields in the host's order (bytes.h: from_le).
++inline void byte_swap(SoundDef& s) {
++    s.near = from_le(s.near);
++    s.far = from_le(s.far);
++    s.volume_far = from_le(s.volume_far);
++    s.volume_near = from_le(s.volume_near);
++    s.bend_low = from_le(s.bend_low);
++    s.bend_high = from_le(s.bend_high);
++    s.index = from_le(s.index);
++    s.bank_handle = from_le(s.bank_handle);
++}
++
++
+ static_assert(sizeof(SoundDef) == 0x20);
+ 
+ // One moby class's sounds.
 diff --git a/port/common/crash.cpp b/port/common/crash.cpp
 index 8826ef3..f3b4ff4 100644
 --- a/port/common/crash.cpp
