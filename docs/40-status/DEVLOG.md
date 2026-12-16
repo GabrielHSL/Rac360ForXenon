@@ -856,3 +856,46 @@ Configurar a mesma árvore com o toolchain do xsdk (`powerpc-xsdk-elf`) para o 3
 
 ### Próximo passo
 Fechar as lacunas de host uma a uma (shim ou patch de fonte) até o programa do jogo linkar para o 360.
+
+## 2026-12-16 · Sessão 45 — O programa do jogo linka no 360 (P20)
+
+### Objetivo
+Retomar do handoff da sessão 44 e fechar as lacunas de host até `openrac-rac1-pal` linkar para o PowerPC do 360.
+
+### O que foi feito
+- Lacunas de host fechadas no port (comentário no código, guarda `__XSDK__` ou shim):
+  `rusage.ru_maxrss` (`common/process.cpp`), `CLOCK_THREAD_CPUTIME_ID`
+  (`common/slow_cpu.cpp`), `sys/sysinfo.h`/`sys/utsname.h` (`common/system_info.cpp`),
+  `sys/ucontext.h`, `sigaction`/`SA_SIGINFO`/`si_addr` (`runtime/crash.cpp`),
+  `shm_open`/`MAP_NORESERVE` (`runtime/memory.cpp`), `sys/vfs.h`
+  (`game/common/mod_library.cpp`), `SA_ONSTACK` (`game/common/program/tools.cpp`),
+  `sigaltstack` (`common/crash.cpp`), `pthread_kill`/`sigaction` no watcher,
+  `clock()` sobre o relógio monotônico (`runtime/host_env.cpp`).
+- `__int128` no código gerado: `openrac_ti`/`openrac_uti` declarados no
+  `openrac/guest.h` (ADR-010); o hostgen escreve o tipo pelo nome do port
+  (`lower.py`, `program.py`), não emite os typedefs por unidade e corta 128 bits
+  para inteiro da máquina com `openrac_low_u32/u64`.
+- Conflito da libc do jogo com a newlib do 360: `prep.py` renomeia os internos
+  (`_reent`, `_Bigint`, `__Long`, `__ULong`, `__sbuf`) para `game_*` no texto do jogo.
+- Shims novos em `tools/port-build/shim/`: `endian.h` (Luau big-endian) e
+  `RTLD_LOCAL` no `dlfcn.h`.
+- Mudanças do port consolidadas em `tools/port-build/patches/0003-xsdk-host-gaps.patch`.
+
+### Resultado
+- **360:** `openrac-rac1-pal` linkou: ELF32 PowerPC big-endian, 30,7 MB
+  (`/tmp/opencode/port-build-360b`).
+- **PC:** o build de referência continua linkando (677 arestas, x86-64).
+- Testes do hostgen: 291 + 32 OK.
+
+### Descobertas
+- O PPC 32-bit não tem `__int128` nem `_BitInt(128)` em GCC/Clang (pesquisa externa de 2026-12-15): a emulação é nossa.
+- O conflito `_reent`/`_Bigint` é o de portar uma libc de jogo sobre outra newlib; a solução é isolar os nomes, não fundir as structs.
+- Precedentes de port para 360 trocam os dados na fronteira (Halo 3 ODST, L4D2) ou fazem o jogo inteiro rodar num "mundo little-endian" por IR (Daytona); o segundo exige controle do compilador que não temos.
+
+### Decisões
+- ADR-010: representação provisória do inteiro de 128 bits no 360.
+
+### Pendências
+- P13 (M8.2): os leitores de assets ainda leem multibyte cru no big-endian.
+- P21: aritmética/ABI de 128 bits além de cópia e zero.
+- P09/P12: empacotar o ELF em XEX e montar a pasta de jogo.

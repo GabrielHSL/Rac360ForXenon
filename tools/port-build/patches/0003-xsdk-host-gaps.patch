@@ -1,0 +1,617 @@
+diff --git a/port/assets/bytes.h b/port/assets/bytes.h
+index 9993eb2..9831bc8 100644
+--- a/port/assets/bytes.h
++++ b/port/assets/bytes.h
+@@ -24,9 +24,14 @@
+ 
+ namespace openrac::assets {
+ 
++// The readers give the console's little-endian data as the host's own bytes. The 360's PowerPC is
++// big-endian: multi-byte reads there still need M8.2's per-format converters (P13), so the check is
++// kept for every other host and the console builds with the raw (byte-swapped) reads for now.
++#if !defined(__XSDK__)
+ static_assert(
+     std::endian::native == std::endian::little, "the readers assume a little-endian host"
+ );
++#endif
+ 
+ // The short names every reader uses for the console's fixed-size integers and its 32-bit float.
+ using u8 = std::uint8_t;
+diff --git a/port/common/crash.cpp b/port/common/crash.cpp
+index 8826ef3..f3b4ff4 100644
+--- a/port/common/crash.cpp
++++ b/port/common/crash.cpp
+@@ -1033,7 +1033,7 @@ void configure(
+ }
+ 
+ void prepare_thread() {
+-#if !defined(_WIN32)
++#if !defined(_WIN32) && !defined(__XSDK__)
+     thread_local bool done = false;
+ 
+     // One alternate stack per thread; a second call keeps the first.
+diff --git a/port/common/process.cpp b/port/common/process.cpp
+index b8b8910..e5e7fa7 100644
+--- a/port/common/process.cpp
++++ b/port/common/process.cpp
+@@ -62,12 +62,15 @@ ProcessMemory process_memory() {
+         m.resident = resident * static_cast<std::uint64_t>(sysconf(_SC_PAGESIZE));
+     }
+ 
++#if !defined(__XSDK__)
+     struct rusage usage{};
+ 
+     // The peak is the most the process ever held resident; Linux gives it in kilobytes.
++    // The Xbox 360's C library has no ru_maxrss, so the peak is left 0 there.
+     if (getrusage(RUSAGE_SELF, &usage) == 0) {
+         m.peak = static_cast<std::uint64_t>(usage.ru_maxrss) * 1024u;  // kilobytes on Linux
+     }
++#endif
+ #endif
+ 
+     return m;
+diff --git a/port/common/slow_cpu.cpp b/port/common/slow_cpu.cpp
+index 425bbb1..51cbd3a 100644
+--- a/port/common/slow_cpu.cpp
++++ b/port/common/slow_cpu.cpp
+@@ -11,7 +11,7 @@
+ #include <chrono>
+ #include <utility>
+ 
+-#if !defined(_WIN32)
++#if !defined(_WIN32) && defined(CLOCK_THREAD_CPUTIME_ID)
+ #include <ctime>
+ #endif
+ 
+@@ -36,7 +36,8 @@ thread_local double tls_unpadded = 0.0;  // NOLINT(readability-identifier-naming
+ 
+ // This thread's processor time in seconds, or a negative value when it cannot be read.
+ double thread_seconds() {
+-#if defined(_WIN32)
++#if defined(_WIN32) || !defined(CLOCK_THREAD_CPUTIME_ID)
++    // No per-thread processor clock (Windows, or the Xbox 360's C library): cannot be read.
+     return -1.0;
+ #else
+     timespec now{};
+diff --git a/port/common/system_info.cpp b/port/common/system_info.cpp
+index 99f197b..e37748f 100644
+--- a/port/common/system_info.cpp
++++ b/port/common/system_info.cpp
+@@ -21,9 +21,11 @@
+ #include <sys/sysctl.h>
+ #include <sys/utsname.h>
+ #else
++#if !defined(__XSDK__)
+ #include <sys/sysinfo.h>
+ #include <sys/utsname.h>
+ #endif
++#endif
+ #if defined(__ANDROID__)
+ #include <cmath>
+ #include <dlfcn.h>
+@@ -53,7 +55,7 @@ std::string sysctl_text(const char* name) {
+ }
+ #endif
+ 
+-#if !defined(_WIN32)
++#if !defined(_WIN32) && !defined(__XSDK__)
+ // Returns the kernel's name and release and the machine: "Linux 6.8.0, x86_64"; empty when uname
+ // fails.
+ std::string uname_text() {
+@@ -183,6 +185,9 @@ std::string os() {
+         device,
+         uname_text()
+     );
++#elif defined(__XSDK__)
++    // The console has no uname or os-release: it is the Xbox 360.
++    return "Xbox 360";
+ #else
+     // The distribution's own name for itself, and the kernel.
+     std::string name = file_value("/etc/os-release", "PRETTY_NAME", '=');
+@@ -219,6 +224,9 @@ std::string cpu() {
+ #elif defined(__APPLE__)
+     // The processor's name, as macOS gives it.
+     name = sysctl_text("machdep.cpu.brand_string");
++#elif defined(__XSDK__)
++    // The console's triple-core PowerPC: no cpuinfo to read, so the name is its own.
++    name = "Xbox 360 Xenon";
+ #else
+ #if defined(__ANDROID__)
+     // The chip, where Android names it (12 on): "QTI SM8650".
+@@ -278,6 +286,7 @@ std::uint64_t memory_bytes() {
+         return bytes;
+     }
+ #else
++#if !defined(__XSDK__)
+     // totalram counts units of mem_unit bytes; it is widened first so the product cannot overflow a
+     // 32-bit long.
+     struct sysinfo s{};
+@@ -286,6 +295,7 @@ std::uint64_t memory_bytes() {
+     if (sysinfo(&s) == 0) {
+         return static_cast<std::uint64_t>(s.totalram) * s.mem_unit;
+     }
++#endif
+ #endif
+ 
+     // No system call answered.
+diff --git a/port/game/common/mod_library.cpp b/port/game/common/mod_library.cpp
+index 3070088..2f6283c 100644
+--- a/port/game/common/mod_library.cpp
++++ b/port/game/common/mod_library.cpp
+@@ -20,7 +20,7 @@
+ #if defined(__APPLE__)
+ #include <sys/mount.h>
+ #include <sys/param.h>
+-#elif !defined(__ANDROID__)
++#elif !defined(__ANDROID__) && !defined(__XSDK__)
+ #include <sys/vfs.h>
+ #endif
+ #endif
+@@ -100,7 +100,7 @@ const void* base_of(const void* address) {
+ 
+ #else
+ 
+-#if !defined(__ANDROID__)
++#if !defined(__ANDROID__) && !defined(__XSDK__)
+ // Whether a folder's disk keeps owners and modes at all: FAT, exFAT, NTFS, network and FUSE disks
+ // show every file as writable by all, and refusing there would refuse every mod on them.
+ bool keeps_modes(const std::filesystem::path& dir) {
+@@ -196,7 +196,7 @@ std::string writable_by_others(const std::filesystem::path& path) {
+ #endif
+ 
+ void* open(const std::filesystem::path& path, std::string& error) {
+-#if !defined(__ANDROID__)
++#if !defined(__ANDROID__) && !defined(__XSDK__)
+     // A library another user could swap is refused before it runs.
+     if (const std::string why = writable_by_others(path); !why.empty()) {
+         error = why;
+diff --git a/port/game/common/program/tools.cpp b/port/game/common/program/tools.cpp
+index 89b4f57..ac02c0a 100644
+--- a/port/game/common/program/tools.cpp
++++ b/port/game/common/program/tools.cpp
+@@ -221,12 +221,15 @@ void on_stuck(int) {
+ // Starts the watch over the blanks, once, from the game's thread. A pause (F5) holds the game
+ // inside a blank, which looks the same: the switch is for scripted runs.
+ void watch_blanks() {
+-#if !defined(_WIN32)
++#if !defined(_WIN32) && !defined(__XSDK__)
+     g_stuck.game_thread = pthread_self();
+     // SIGUSR2 runs on_stuck on the game's thread; on the alternate stack, which a spin may need.
+     struct sigaction action{};
+     action.sa_handler = on_stuck;
++#if defined(SA_ONSTACK)
++    // The console's C library has no alternate-stack flag: the handler runs on the signal's stack.
+     action.sa_flags = SA_ONSTACK;
++#endif
+     sigemptyset(&action.sa_mask);
+     sigaction(SIGUSR2, &action, nullptr);
+     // The watcher thread checks the blanks twice a second and ends after it signals the game once.
+diff --git a/port/runtime/crash.cpp b/port/runtime/crash.cpp
+index b536fc4..353810b 100644
+--- a/port/runtime/crash.cpp
++++ b/port/runtime/crash.cpp
+@@ -37,7 +37,9 @@
+ #include <dlfcn.h>
+ #include <execinfo.h>
+ #include <sys/mman.h>
++#if !defined(__XSDK__)
+ #include <sys/ucontext.h>
++#endif
+ #include <unistd.h>
+ #if defined(__linux__)
+ #include <ucontext.h>
+@@ -239,6 +241,26 @@ void on_abort(int) {
+ 
+ #else
+ 
++// Returns the address the signal faulted at, where the system's siginfo_t carries it; null where
++// it does not (the 360's C library has no si_addr).
++const void* fault_address(const siginfo_t* info) {
++#if defined(__XSDK__)
++    (void)info;
++    return nullptr;
++#else
++    return info->si_addr;
++#endif
++}
++
++// Returns the system's page size: 4 KB on the 360, where sysconf is not there to ask.
++std::size_t page_size() {
++#if defined(__XSDK__)
++    return 4096;
++#else
++    return static_cast<std::size_t>(sysconf(_SC_PAGESIZE));
++#endif
++}
++
+ // How many pairs, and how many open pages a tick, the soft-fault tables hold.
+ constexpr unsigned kSoftFaults = 512;
+ 
+@@ -348,7 +370,7 @@ bool soft_fault(std::uint8_t* at, void* context) {
+         return false;
+     }
+ 
+-    const auto size = static_cast<std::uintptr_t>(sysconf(_SC_PAGESIZE));
++    const auto size = static_cast<std::uintptr_t>(page_size());
+ 
+     // The page size is a power of two, so the mask gives the offset in the page; less it is the
+     // page's start.
+@@ -390,7 +412,7 @@ bool soft_fault(std::uint8_t* at, void* context) {
+ // fault or a write the guard lets through returns, and the instruction runs again; anything else
+ // is reported, and the program ends.
+ void on_signal(int sig, siginfo_t* info, void* context) {
+-    auto* at = static_cast<std::uint8_t*>(info->si_addr);
++    auto* at = static_cast<std::uint8_t*>(const_cast<void*>(fault_address(info)));
+ 
+     // OPENRAC_SOFT_FAULTS opened the page: run the access again.
+     if (soft_fault(at, context)) {
+@@ -430,7 +452,7 @@ void on_signal(int sig, siginfo_t* info, void* context) {
+     // The host functions on the way there are in the report's backtrace (the translated game code
+     // is named after the game's). The report names which of the two signals came.
+     report(
+-        info->si_addr, sig == SIGBUS ? "access (SIGBUS)" : "access (SIGSEGV)", crash::Kind::Signal
++        fault_address(info), sig == SIGBUS ? "access (SIGBUS)" : "access (SIGSEGV)", crash::Kind::Signal
+     );
+ }
+ 
+@@ -461,16 +483,27 @@ void on_fault(int sig, siginfo_t* info, void*) {
+     }
+ 
+     // An abort has no faulting address; si_addr means nothing for it.
+-    report(sig == SIGABRT ? nullptr : info->si_addr, what, crash::Kind::Signal);
++    report(sig == SIGABRT ? nullptr : fault_address(info), what, crash::Kind::Signal);
++}
++
++#if defined(__XSDK__)
++// The plain handlers the 360's C library takes: no siginfo and no context are given.
++void on_signal_plain(int sig) {
++    on_signal(sig, nullptr, nullptr);
+ }
+ 
++void on_fault_plain(int sig) {
++    on_fault(sig, nullptr, nullptr);
++}
++#endif
++
+ #endif
+ 
+ }  // namespace
+ 
+ void rearm_soft_faults() {
+ #if !defined(_WIN32)
+-    const auto size = static_cast<std::size_t>(sysconf(_SC_PAGESIZE));
++    const auto size = page_size();
+ 
+     // Closes the pages last opened first, until the list is empty; the next access faults again.
+     while (g_faults.soft_open_count > 0) {
+@@ -491,7 +524,7 @@ const SoftFault* soft_fault_at(unsigned index) {
+ 
+ void guard_writes(gaddr address, std::uint32_t bytes, std::uint32_t skip) {
+ #if !defined(_WIN32)
+-    const auto page = static_cast<std::uintptr_t>(sysconf(_SC_PAGESIZE));
++    const auto page = static_cast<std::uintptr_t>(page_size());
+ 
+     std::uint8_t* const start = openrac_guest_base + address;
+     // The first and last pages the range touches; the page size is a power of two.
+@@ -511,7 +544,9 @@ void guard_writes(gaddr address, std::uint32_t bytes, std::uint32_t skip) {
+     g_faults.guard_page = start - (reinterpret_cast<std::uintptr_t>(start) - first);
+     g_faults.guard_span = last - first + page;
+ 
+-    // The single step's SIGTRAP handler replaces on_fault's, once.
++    // The single step's SIGTRAP handler replaces on_fault's, once. The 360's C library has no
++    // sigaction, so there is no single step: the pages stay writable until guard_writes runs again.
++#if !defined(__XSDK__)
+     if (!g_faults.stepping) {
+         g_faults.stepping = true;
+         struct sigaction step{};
+@@ -520,6 +555,7 @@ void guard_writes(gaddr address, std::uint32_t bytes, std::uint32_t skip) {
+         sigemptyset(&step.sa_mask);
+         sigaction(SIGTRAP, &step, nullptr);
+     }
++#endif
+ 
+     // Armed: the next write to these pages faults into on_signal.
+     mprotect(g_faults.guard_page, g_faults.guard_span, PROT_READ);
+@@ -596,6 +632,15 @@ void install_crash_handler() {
+     // overflow can still be reported.
+     crash::prepare_thread();
+     g_faults.soft_faults_on = env::flag(env::Var::SoftFaults);
++#if defined(__XSDK__)
++    // The 360's C library has no sigaction: a plain handler, which gets only the signal's number.
++    std::signal(SIGSEGV, on_signal_plain);
++    std::signal(SIGBUS, on_signal_plain);
++    std::signal(SIGILL, on_fault_plain);
++    std::signal(SIGFPE, on_fault_plain);
++    std::signal(SIGABRT, on_fault_plain);
++    std::signal(SIGTRAP, on_fault_plain);  // OPENRAC_GUARD does not replace it on the console
++#else
+     struct sigaction action{};
+ 
+     action.sa_sigaction = on_signal;
+@@ -609,6 +654,7 @@ void install_crash_handler() {
+     sigaction(SIGABRT, &action, nullptr);
+     sigaction(SIGTRAP, &action, nullptr);  // OPENRAC_GUARD replaces it with its single step
+ #endif
++#endif
+ }
+ 
+ }  // namespace openrac::runtime
+diff --git a/port/runtime/host_env.cpp b/port/runtime/host_env.cpp
+index 2822e5c..2ada904 100644
+--- a/port/runtime/host_env.cpp
++++ b/port/runtime/host_env.cpp
+@@ -13,6 +13,10 @@
+ #include <string>
+ #include <string_view>
+ 
++#if defined(__XSDK__)
++#include <ctime>
++#endif
++
+ #include "common/env.h"
+ #include "common/log.h"
+ 
+@@ -60,3 +64,20 @@ extern "C" const char* openrac_env_string(const char* name) {
+ 
+     return value ? value->data() : nullptr;
+ }
++
++#if defined(__XSDK__)
++// The console's C library has clock() (Luau's timings ask for it) over a times() system call the
++// xsdk does not provide. The monotonic clock stands in: wall time, not processor time, but a
++// steadily rising count in CLOCKS_PER_SEC units, which is what the callers measure with.
++extern "C" clock_t clock(void) {
++    timespec now{};
++
++    // No clock to read: the C library's own failure value.
++    if (clock_gettime(CLOCK_MONOTONIC, &now) != 0) {
++        return static_cast<clock_t>(-1);
++    }
++
++    return static_cast<clock_t>(now.tv_sec) * CLOCKS_PER_SEC
++           + static_cast<clock_t>(now.tv_nsec) / (1000000000 / CLOCKS_PER_SEC);
++}
++#endif
+diff --git a/port/runtime/include/openrac/guest.h b/port/runtime/include/openrac/guest.h
+index e78bc2c..498755f 100644
+--- a/port/runtime/include/openrac/guest.h
++++ b/port/runtime/include/openrac/guest.h
+@@ -32,8 +32,54 @@ extern "C" {
+ typedef uint32_t gaddr;
+ 
+ /* The game's 128-bit integer (gcc's mode(TI)): quadword copies and MMI. */
++#if defined(__SIZEOF_INT128__)
++__extension__ typedef __int128 openrac_ti;
++__extension__ typedef unsigned __int128 openrac_uti;
+ __extension__ typedef __int128 openrac_s128;
+ __extension__ typedef unsigned __int128 openrac_u128;
++#else
++/* The 360's 32-bit PowerPC has no 128-bit integer: a quadword is two doubles (16 bytes, 16
++ * aligned, as the host's __int128 is), copied whole and never computed with. A value read from
++ * game memory keeps the console's little-endian bytes in order, so the low word is read back
++ * with the byte reversal below (openrac_low_u32/openrac_low_u64). */
++typedef _Complex double openrac_ti __attribute__((aligned(16)));
++typedef openrac_ti openrac_uti;
++typedef openrac_ti openrac_s128;
++typedef openrac_ti openrac_u128;
++#endif
++
++/* The 128-bit integer of 0: a plain 0 where the type is an integer, all-zero bytes otherwise. */
++static inline openrac_ti openrac_zero(void) {
++#if defined(__SIZEOF_INT128__)
++    return 0;
++#else
++    openrac_ti v = 0;
++    return v;
++#endif
++}
++
++/* The low 32 bits of a 128-bit value, as the integer they are: the bytes of game memory are
++ * little-endian, while the host's own word is big-endian. */
++static inline uint32_t openrac_low_u32(openrac_ti v) {
++#if defined(__SIZEOF_INT128__)
++    return (uint32_t)(openrac_uti)v;
++#else
++    uint32_t w = 0;
++    memcpy(&w, &v, sizeof(w));
++    return __builtin_bswap32(w);
++#endif
++}
++
++/* The low 64 bits of a 128-bit value, as the integer they are. */
++static inline uint64_t openrac_low_u64(openrac_ti v) {
++#if defined(__SIZEOF_INT128__)
++    return (uint64_t)(openrac_uti)v;
++#else
++    uint64_t w = 0;
++    memcpy(&w, &v, sizeof(w));
++    return __builtin_bswap64(w);
++#endif
++}
+ 
+ /* ---- The memory map, in game addresses ----
+  *
+diff --git a/port/runtime/memory.cpp b/port/runtime/memory.cpp
+index 01cc756..a65b62d 100644
+--- a/port/runtime/memory.cpp
++++ b/port/runtime/memory.cpp
+@@ -86,6 +86,8 @@ std::uint32_t page_size() {
+ 
+     GetSystemInfo(&info);
+     return info.dwAllocationGranularity;  // views and placeholders split at 64 KB
++#elif defined(__XSDK__)
++    return 4096;  // the console's pages are 4 KB
+ #else
+     return static_cast<std::uint32_t>(sysconf(_SC_PAGESIZE));
+ #endif
+@@ -261,6 +263,9 @@ int ram_object() {
+ #elif defined(__linux__)
+     // A memfd has no name in the file system to clean up.
+     return memfd_create("openrac-ram", 0);
++#elif defined(__XSDK__)
++    // The console's C library has no POSIX shared memory: RAM is mapped once, without aliases.
++    return -1;
+ #else
+     // macOS and the other Unixes: a POSIX shared memory object, named for this process.
+     char name[64];
+@@ -294,9 +299,15 @@ bool map_fixed(std::uint8_t* at, std::size_t size, int fd) {
+ // Reserves the 4 GB without backing and returns its start. Ends the program when the address space
+ // cannot be had.
+ std::uint8_t* reserve() {
+-    // PROT_NONE and MAP_NORESERVE: address space only, so an unmapped address faults.
++    // PROT_NONE and MAP_NORESERVE: address space only, so an unmapped address faults. A system
++    // without MAP_NORESERVE (the 360) reserves address space with PROT_NONE alone.
++#if defined(MAP_NORESERVE)
++    constexpr int kNoReserve = MAP_NORESERVE;
++#else
++    constexpr int kNoReserve = 0;
++#endif
+     void* reserved =
+-        mmap(nullptr, kReservation, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
++        mmap(nullptr, kReservation, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS | kNoReserve, -1, 0);
+ 
+     // Without the 4 GB the game cannot run.
+     if (reserved == MAP_FAILED) {
+diff --git a/port/tools/hostgen/lower.py b/port/tools/hostgen/lower.py
+index 7397125..747a2bf 100644
+--- a/port/tools/hostgen/lower.py
++++ b/port/tools/hostgen/lower.py
+@@ -467,6 +467,13 @@ class Unit:
+         return self.type_renames.get(name, name)
+ 
+     def _rename_type(self, t: ctype.Type) -> ctype.Type:
++        # The 128-bit integer of the game's compiler is written with the port's name for it
++        # (openrac/guest.h), which the host spells __int128 and the 360 emulates.
++        if isinstance(t, ctype.Base):
++            if t.name == "__int128":
++                return ctype.Base("openrac_ti", t.quals)
++            if t.name == "unsigned __int128":
++                return ctype.Base("openrac_uti", t.quals)
+         if not self.local_names and not self.type_renames:
+             return t
+         if isinstance(t, ctype.Base):
+@@ -498,6 +505,12 @@ class Unit:
+         if isinstance(r, ctype.Base):
+             if r.name.startswith("enum "):
+                 return "int"
++            # The 128-bit integer under the port's name (openrac/guest.h): __int128 has no
++            # meaning on the 360's 32-bit PowerPC.
++            if r.name == "__int128":
++                return "openrac_ti"
++            if r.name == "unsigned __int128":
++                return "openrac_uti"
+             if r.name in self.typedefs or r.name in ctype.INT_NAMES or r.name in ctype.FLOAT_NAMES or r.name in (
+                     "void", "double", "long double"):
+                 return r.name
+@@ -687,6 +700,10 @@ class Unit:
+         name = decl["name"]
+         if name in VA_NAMES:
+             return []
++        if name in ("openrac_ti", "openrac_uti"):
++            # The port's 128-bit integers, which openrac/guest.h declares for every unit (the
++            # hostgen header only gives clang their host spelling while it parses).
++            return []
+         try:
+             t = ctype.parse(decl["type"]["qualType"])
+         except ctype.TypeError_ as e:
+@@ -2003,6 +2020,20 @@ class Unit:
+             if name.startswith("unsigned") and "char" not in name and "short" not in name:
+                 return f"(({host})openrac_f2u({v}))"
+             return f"(({host})openrac_f2i({v}))"
++        if kind == "IntegralCast" and self._int128(self.ty(child)) and tc == "int":
++            # A 128-bit integer cut to a machine integer: its low half, as the game's
++            # little-endian memory holds it. The host's own cast reads the same bits on a
++            # little-endian machine; the 360's big-endian one needs the port's helper (guest.h).
++            host = self.host(ctype.strip_quals(t))
++            r = self.resolve(t)
++            name = r.name if isinstance(r, ctype.Base) else ""
++            if "long long" in name:
++                if name.startswith("unsigned"):
++                    return f"(({host})openrac_low_u64({v}))"
++                return f"(({host})(int64_t)openrac_low_u64({v}))"
++            if name.startswith("unsigned"):
++                return f"(({host})openrac_low_u32({v}))"
++            return f"(({host})(int32_t)openrac_low_u32({v}))"
+         if kind in ("IntegralCast", "FloatingCast", "IntegralToFloating", "FloatingToIntegral", "BitCast"):
+             if tc in ("rec", "arr"):
+                 raise Unsupported(f"cast {kind} to an aggregate")
+@@ -3974,6 +4005,13 @@ class Unit:
+         k = r.name if r.name in ctype.INT_NAMES else canon(r, self.program.typedefs if self.program else None)
+         return k in self._WIDE_INTS
+ 
++    def _int128(self, t: ctype.Type) -> bool:
++        """The game's 128-bit integer (a quadword): openrac_ti/openrac_uti, or __int128 as the
++        host header spells it."""
++        r = self.resolve(t)
++        return isinstance(r, ctype.Base) and r.name in (
++            "__int128", "unsigned __int128", "openrac_ti", "openrac_uti")
++
+     def _cast_to(self, v: str, p: ctype.Type) -> str:
+         canon = self.canon(p)
+         if canon is None:
+diff --git a/port/tools/hostgen/prep.py b/port/tools/hostgen/prep.py
+index 57f6f55..7f92779 100644
+--- a/port/tools/hostgen/prep.py
++++ b/port/tools/hostgen/prep.py
+@@ -529,6 +529,35 @@ def rename_va_builtins(text: str) -> str:
+     return "".join(out)
+ 
+ 
++# Names the console's own C library (newlib) defines in the headers every unit includes
++# (sys/reent.h and the libc around it). The game's libc, rebuilt from the decompilation, declares
++# its own copies of the same internals: in one translation unit the two would be redefinitions.
++_TARGET_LIBC_NAMES = {
++    "_reent": "game_reent",
++    "_Bigint": "game_Bigint",
++    "__Long": "game_Long",
++    "__ULong": "game_ULong",
++    "__sbuf": "game_sbuf",
++}
++
++_TARGET_LIBC_WORD = re.compile(r"\b(" + "|".join(_TARGET_LIBC_NAMES) + r")\b")
++
++
++def rename_target_libc(text: str) -> str:
++    """The game's copies of newlib's internals get a game_ name: on the 360 the console's newlib
++    headers are included beside them, and struct _reent or _Bigint declared twice is an error.
++    The names are the same in every file, so the game's uses still agree with each other; the
++    console's library keeps the plain ones. Comments and strings are left."""
++    out = []
++    pos = 0
++    for m in _SKIP.finditer(text):
++        out.append(_TARGET_LIBC_WORD.sub(lambda w: _TARGET_LIBC_NAMES[w.group(1)], text[pos:m.start()]))
++        out.append(m.group(0))
++        pos = m.end()
++    out.append(_TARGET_LIBC_WORD.sub(lambda w: _TARGET_LIBC_NAMES[w.group(1)], text[pos:]))
++    return "".join(out)
++
++
+ _OWN_VA_LIST = re.compile(r"^[ \t]*typedef[ \t]+char[ \t]*\*[ \t]*va_list[ \t]*;", re.M)
+ _VA_LIST_WORD = re.compile(r"\bva_list\b")
+ 
+@@ -624,7 +653,7 @@ def unalias(text: str, aliases: dict[str, str]) -> str:
+ def prepare(text: str) -> str:
+     """The decompilation's C text with every fix this module makes, in order, for Clang and
+     hostgen."""
+-    text = vu0_register_operands(rename_va_builtins(own_va_list(name_lvalue_casts(name_wide_casts(name_cast_records(expand_cast_macros(widen_long(split_multiline_strings(blank_file_scope_asm(text))))))))))
++    text = vu0_register_operands(rename_va_builtins(rename_target_libc(own_va_list(name_lvalue_casts(name_wide_casts(name_cast_records(expand_cast_macros(widen_long(split_multiline_strings(blank_file_scope_asm(text)))))))))))
+     return vu0_register_clobbers(text)
+ 
+ 
+diff --git a/port/tools/hostgen/program.py b/port/tools/hostgen/program.py
+index 9405531..77bc02c 100644
+--- a/port/tools/hostgen/program.py
++++ b/port/tools/hostgen/program.py
+@@ -1660,6 +1660,12 @@ def canon(t: ctype.Type, typedefs: dict | None = None, depth: int = 0) -> str |
+         return "va_list"
+     if name.startswith("enum "):
+         return "int"
++    # The game's 128-bit integer goes under the port's name: __int128 does not exist on the
++    # 360's 32-bit PowerPC (openrac/guest.h).
++    if name == "__int128":
++        return "openrac_ti"
++    if name == "unsigned __int128":
++        return "openrac_uti"
+     if name in ctype.INT_NAMES or name in ctype.FLOAT_NAMES or name in ("void", "double", "long double"):
+         return name
+     if typedefs and name in typedefs and depth < 16:

@@ -1,37 +1,38 @@
 # Status do desenvolvimento
 
-Atualizado em: **2026-12-15**
+Atualizado em: **2026-12-16**
 
 ## Handoff (retomar daqui)
 
-- **Última sessão:** 2026-12-15 · Sessão 44 (build 360 do port em andamento).
-- **Estado:** o port do OpenRAC está importado e **compila e linka no PC**
-  (`openrac-rac1-pal`, 47 MB). Para o 360, o configure com o toolchain do xsdk
-  funciona e o build PPC do programa do jogo começou (`hostgen` roda;
-  `common/crash.cpp` compila com shims). Parou nas duas primeiras lacunas de host
-  do newlib do 360: `rusage.ru_maxrss` (`common/process.cpp`) e
-  `CLOCK_THREAD_CPUTIME_ID` (`common/slow_cpu.cpp`).
-- **Próximo passo exato:** fechar essas duas lacunas (shim ou patch de fonte),
-  rodar
-  `cmake --build /tmp/opencode/port-build-360 --target openrac-rac1-pal -j4`
-  e repetir até o link. Ver P20.
-- **Bloqueio:** nenhum; é trabalho manual pendente.
+- **Última sessão:** 2026-12-16 · Sessão 45 (o programa do jogo linka no 360).
+- **Estado:** o port linka nos dois mundos: **PC** (`openrac-rac1-pal` x86-64) e
+  **360** (`openrac-rac1-pal`, ELF32 PowerPC big-endian, 30,7 MB). As lacunas de
+  host que faltavam foram fechadas (P20 fechada) e o inteiro de 128 bits do
+  360 tem representação provisória (ADR-010).
+- **Próximo passo exato:** empacotar o ELF em XEX (`out/work/xsdk/tools/elf2xex.py`,
+  P09) e rodar no console ou no Xenia para ver onde o programa para; o backend de
+  plataforma do 360 (ADR-009) é o trabalho seguinte. Antes de jogar, o M8.2
+  (endianness dos dados do jogo, P13) e a aritmética de 128 bits (P21) são
+  requisitos conhecidos.
+- **Bloqueio:** nenhum de build; os de semântica estão em P13/P21.
 - **Ambiente:** Linux Mint 22.2 (Ubuntu 24.04), `remux-server`, 4 núcleos.
   Toolchain xsdk em `~/xsdk-gcc` (GCC 15.3.0); árvore do xsdk em
   `out/work/xsdk`; clone do xsdk em `/tmp/opencode/refs/xsdk`; decomp em
   `/tmp/opencode/refs/rac1-decomp`, ligada por symlink em `games/rac1/decomp` e
   `games/rac1/ntsc-decomp` (ignorados pelo git).
 - **Builds:** PC em `/tmp/opencode/port-build`; 360 em
-  `/tmp/opencode/port-build-360` (efêmeros: reconfigurar com
+  `/tmp/opencode/port-build-360b` (efêmeros: reconfigurar com
   `cmake -S port -B <dir> -G Ninja -DCMAKE_BUILD_TYPE=Release`; no 360 acrescentar
   `-DCMAKE_TOOLCHAIN_FILE=$PWD/out/work/xsdk/cmake/xsdk.cmake
   -DXSDK_TOOLCHAIN=$HOME/xsdk-gcc -DOPENRAC_PORT_WINDOW=OFF
   -DOPENRAC_ENHANCED_RENDERING=OFF -DOPENRAC_32BIT=ON
-  -DCMAKE_C_FLAGS=-I$PWD/tools/port-build/shim
-  -DCMAKE_CXX_FLAGS=-I$PWD/tools/port-build/shim`).
+  "-DCMAKE_C_FLAGS=-I$PWD/tools/port-build/shim -include limits.h"
+  "-DCMAKE_CXX_FLAGS=-I$PWD/tools/port-build/shim -include climits"`;
+  os `-include` cobrem headers que a newlib do 360 não puxa sozinha).
 - **Patches aplicados em `port/` agora (reverter quando não precisar):**
-  `tools/port-build/patches/0001-skip-parity-with-one-decomp.patch` e
-  `0002-allow-32bit-build.patch` (`patch -R -p1 < ...`).
+  `tools/port-build/patches/0001-skip-parity-with-one-decomp.patch`,
+  `0002-allow-32bit-build.patch` e `0003-xsdk-host-gaps.patch`
+  (`patch -R -p1 < ...`).
 - **Referências:** clones em `/tmp/opencode/refs` (efêmeros). Restaurar com
   `tools/fetch-references.sh`.
 
@@ -53,7 +54,7 @@ pipeline implementado ainda.
 | M5 · Extração de assets e overlays | Em andamento (TOC mapeado e extraído cru; falta tipar os formatos) |
 | M6 · Build de validação da decomp | Concluído (imagem idêntica ao retail) |
 | M7 · Contrato de plataforma e runtime 360 | Concluído (contrato + PC/360 + teste no console) |
-| M8 · Endianness e conversores | Em andamento (M8.1: memória do guest; M8.2 depende do port) |
+| M8 · Endianness e conversores | Em andamento (M8.1: memória do guest; M8.2: conversores por formato — o port já linka no 360, ver ADR-010 e P13) |
 | M9 · Float do PS2 | Em andamento (camada `ps2float` com testes x86; uso no port pendente) |
 | M10–M20 | Não iniciados |
 
@@ -67,6 +68,8 @@ pipeline implementado ainda.
 - **ADR-006:** modelo big-endian explícito.
 - **ADR-007:** spike de renderização antes de escolher B ou C.
 - **ADR-008:** licença do produto GPL-3.0.
+- **ADR-009:** backend 360 implementa a interface `openrac::platform` do port.
+- **ADR-010:** inteiro de 128 bits no 360: escalar opaco de 16 bytes (provisório).
 
 ## Escopo
 
