@@ -1151,3 +1151,11 @@ Rodar no console o XEX com o runtime de 32 bits (janelas) e ler o log.
 
 ### Pendência
 - O parser do banco têm mais campos LE lidos nativamente; o próximo log dirá se o banco carrega ou onde a leitura para.
+
+## 2026-12-16 · Sessão 61 — Campos do grain do banco de som
+
+### O que foi feito
+- `grain_field` (sound_bank.cpp) aplica `from_le` nos campos do tone/lfo/child: no PPC o `sample_offset` saía trocado (`0x180100` em vez de `0x11801`) e a amostra era recusada.
+
+### Resultado
+- Build 360 e PC linkam; `default.xex` reempacotado.

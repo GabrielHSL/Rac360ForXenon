@@ -634,6 +634,20 @@ index aa5c255..041ec1d 100644
  static_assert(sizeof(SoundDef) == 0x20);
  
  // One moby class's sounds.
+diff --git a/port/assets/sound/sound_bank.cpp b/port/assets/sound/sound_bank.cpp
+index 9a803ea..d87a817 100644
+--- a/port/assets/sound/sound_bank.cpp
++++ b/port/assets/sound/sound_bank.cpp
+@@ -124,7 +124,8 @@ T grain_field(const std::array<u8, 32>& data, std::size_t offset) {
+     T value;
+ 
+     std::memcpy(&value, data.data() + offset, sizeof(T));
+-    return value;
++    // The bank's fields are little-endian; the host may not be.
++    return from_le(value);
+ }
+ 
+ // Reads the header of the SBlk block `block`. Throws when its version is not 1 to 3.
 diff --git a/port/common/crash.cpp b/port/common/crash.cpp
 index 8826ef3..f3b4ff4 100644
 --- a/port/common/crash.cpp
