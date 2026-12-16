@@ -64,9 +64,12 @@ console e é o que permite comparar saída.
    (`port/renderer/shaders/*.vert/.frag/.glsl/.comp`) são traduzidos para
    microcódigo Xenos em tempo de build e carregados no runtime
    (`xsdk_shader_load`); `glCreateShader`/`glCompileShader` viram uma tabela
-   fonte → par Xenos, sem compilador no console. O `glslang` do toolchain
-   (`XSDK_GLSLANG`) é a ferramenta disponível; quanto da tradução GLSL → Xenos
-   o xsdk cobre é TBD e é o primeiro ponto a investigar.
+   fonte → par Xenos, sem compilador no console. O xsdk tem o
+   pipeline: `tools/build_shaders.py` leva cada `.vert`/`.frag` a SPIR-V pelo
+   `glslang` e o compilador `xost` (`libxsc.so`) do xsdk o traduz para microcódigo
+   Xenos (S08). Ou seja, a tradução GLSL → Xenos é do próprio xsdk; o nosso
+   trabalho é rodar esse pipeline nos 25 shaders do port e ligar a tabela
+   fonte → par Xenos no `openrac::gl`.
 3. **Primeiro shader do GS** traduzido (triângulo texturizado do mundo).
 4. **Título desenha** (menus) e depois **um nível**, comparando com o build x86.
 5. **Medir fps** e otimizar (VU1, batches, eDRAM).
