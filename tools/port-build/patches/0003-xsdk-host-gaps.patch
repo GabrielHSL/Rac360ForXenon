@@ -165,6 +165,25 @@ index 3070088..2f6283c 100644
      // A library another user could swap is refused before it runs.
      if (const std::string why = writable_by_others(path); !why.empty()) {
          error = why;
+diff --git a/port/game/common/program/options.cpp b/port/game/common/program/options.cpp
+index db4b385..609b594 100644
+--- a/port/game/common/program/options.cpp
++++ b/port/game/common/program/options.cpp
+@@ -408,6 +408,14 @@ void find_data(Options& o) {
+         return;
+     }
+ 
++#if defined(__XSDK__)
++    // The console has no shell or launcher to set the variable: the files the extractor wrote sit
++    // in `data` beside the .xex (the working folder there is the .xex's own drive, game:\).
++    if (std::getenv("OPENRAC_DATA") == nullptr) {
++        setenv("OPENRAC_DATA", "data", 1);
++    }
++#endif
++
+     // The variable is set, so its folder is the data folder.
+     if (const std::optional<std::string_view> data = env::value(env::Var::Data)) {
+         o.data = *data;
 diff --git a/port/game/common/program/tools.cpp b/port/game/common/program/tools.cpp
 index 89b4f57..ac02c0a 100644
 --- a/port/game/common/program/tools.cpp
