@@ -1107,3 +1107,14 @@ Rodar no console o XEX com o runtime de 32 bits (janelas) e ler o log.
 
 ### Pendência
 - Testar no console (P22): a mensagem dos level programs deve sumir.
+
+## 2026-12-16 · Sessão 57 — Caminho do kernel normalizado
+
+### O que foi feito
+- O boot anterior ficou em tela preta porque `kernel_path` (xsdk_file.c) deixava o componente "."
+  do caminho POSIX (`./iso_data/...` → `game:\.\iso_data\...`), e o kernel não o aceita: todas as
+  leituras de disco falhavam (`cannot open ./iso_data/rac1/SYSTEM.CNF`).
+- `kernel_path` agora tira "." e resolve "..", testado no host para os caminhos reais.
+
+### Resultado
+- Build 360 linka; `default.xex` reempacotado.
