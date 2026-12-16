@@ -9,12 +9,12 @@ Atualizado em: **2026-12-16**
   **360** (`openrac-rac1-pal`, ELF32 PowerPC big-endian, 30,7 MB). As lacunas de
   host que faltavam foram fechadas (P20 fechada) e o inteiro de 128 bits do
   360 tem representação provisória (ADR-010).
-- **Próximo passo exato:** o XEX já existe (`out/work/xex/openrac-rac1-pal.xex`,
-  e a pasta de teste `out/work/xex/openrac-boot/` com `default.xex` e o
-  LEIA-ME). Rodar no console RGH/JTAG e devolver o log: o programa para cedo
-  enquanto não houver a pasta de dados do jogo. Depois: montar `iso_data/rac1` +
-  `sectors.tsv` com `tools/extractor.py` (pede ~5 GB livres; o host tem 6,9 GB
-  com o ISO de 4,2 GB) e seguir o backend de plataforma do 360 (ADR-009).
+- **Próximo passo exato:** a pasta de jogo está pronta em
+  `out/work/game-packages/OpenRAC - Ratchet & Clank (PAL)/` (`default.xex` na
+  raiz + `iso_data/rac1`, sem ISO). Copiar para o console RGH/JTAG, rodar no
+  Aurora (ou pelo `default.xex`) e devolver o `xsdk_test.log`: o programa para
+  cedo enquanto não houver backend de plataforma do 360. Depois: seguir o
+  backend (ADR-009).
 - **Bloqueio:** nenhum de build; os de semântica estão em P13/P21.
 - **Ambiente:** Linux Mint 22.2 (Ubuntu 24.04), `remux-server`, 4 núcleos.
   Toolchain xsdk em `~/xsdk-gcc` (GCC 15.3.0); árvore do xsdk em
