@@ -1052,3 +1052,18 @@ Rodar no console o XEX com o runtime de 32 bits (janelas) e ler o log.
 
 ### Próximo
 - Backend de plataforma do 360 (P23).
+
+## 2026-12-16 · Sessão 53 — Backend 360: input do console no jogo
+
+### O que foi feito
+- `openrac_game_pad` ganhou o caminho `__XSDK__`: lê `rac::platform::read_pad` (XAM no
+  `platform/src/xbox360/input.cpp`) e monta o relatório DualShock do jogo (botões
+  ativos em baixo, sticks 0x80 no repouso, eixo y invertido em relação ao XInput).
+- `input.cpp` do `platform/` passa a compilar no `openrac_runtime` quando o alvo é o
+  xsdk (`if(XSDK)` no CMake do port), com `platform/include` no include path.
+
+### Resultado
+- Build 360 linka; `default.xex` reempacotado.
+
+### Pendência
+- P23 segue: display (vídeo), áudio e relógio do backend; o renderer é M10.
