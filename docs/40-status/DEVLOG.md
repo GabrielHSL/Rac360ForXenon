@@ -1022,3 +1022,21 @@ Rodar no console o XEX com o runtime de 32 bits (janelas) e ler o log.
 - P23: backend de plataforma (display/entrada/áudio) — o jogo roda headless, sem desenhar.
 - P22: investigar o loop de `video mode` e o caminho do memory card no console.
 - P25: os 166 `memcpy` guest<->host do C à mão.
+
+## 2026-12-16 · Sessão 51 — M8.2: C à mão em oito lotes
+
+### O que foi feito
+- 166 `memcpy` entre memória do guest e host triados por arquivo, em oito lotes:
+  kernel.c, guest.cpp, world/hero_grab, render_native/vector/strips,
+  collision_check/collision/hand/play, graph/vu0/pad/mc/frame/moby_snapshot,
+  menus/vsync/game_host, partículas/efeito/frame_list_owner.
+- 76 convertidos para os helpers tipados (words, floats, matrizes, structs campo
+  a campo); 90 mantidos por serem cópias de bytes/quadwords/opacos.
+- Helpers de float (`openrac_ld_floats`/`openrac_st_floats`) no guest.h.
+
+### Resultado
+- Build 360 e PC linkam em todos os lotes; testes do runtime no PC 5/5.
+- `default.xex` reempacotado com a rodada inteira.
+
+### Pendência
+- Teste no console (P22); 3 pontos de `openrac_guest_base` direto e P24 seguem.

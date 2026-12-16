@@ -830,8 +830,21 @@ index c54e06e..d99b447 100644
      }
  }
  
+diff --git a/port/game/common/include/openrac/frame.h b/port/game/common/include/openrac/frame.h
+index cdec849..ce85137 100644
+--- a/port/game/common/include/openrac/frame.h
++++ b/port/game/common/include/openrac/frame.h
+@@ -136,7 +136,7 @@ static inline void openrac_frame_anchor_at(gaddr cursor) {
+ 
+     gaddr at;
+ 
+-    memcpy(&at, G(cursor), sizeof(at));
++    at = openrac_ld_u32(G(cursor));
+     openrac_frame_anchor(openrac_frame_ram_cursor(at));
+ }
+ 
 diff --git a/port/game/common/lib/graph.c b/port/game/common/lib/graph.c
-index f5976bf..45efb44 100644
+index f5976bf..9d967b6 100644
 --- a/port/game/common/lib/graph.c
 +++ b/port/game/common/lib/graph.c
 @@ -37,7 +37,7 @@ void openrac_lib__GetGsDxDyOffset(int mode, gaddr dx1, gaddr dy1, gaddr dx2, gad
@@ -843,6 +856,50 @@ index f5976bf..45efb44 100644
              }
          }
      }
+@@ -333,29 +333,29 @@ void openrac_lib_sceDmaSend(gaddr channel, gaddr tag) {
+ 
+     uint32_t tadr;
+ 
+-    memcpy(&tadr, G(channel + 0x30u), sizeof tadr);
++    tadr = openrac_ld_u32(G(channel + 0x30u));
+ 
+     /* An all-ones TADR is left as it is; any other takes the chain's start. */
+     if (tadr != 0xFFFFFFFFu) {
+-        memcpy(G(channel + 0x30u), &tag, sizeof tag);
++        openrac_st_u32(G(channel + 0x30u), tag);
+     }
+ 
+     const uint32_t qwc = 0;
+ 
+-    memcpy(G(channel + 0x20u), &qwc, sizeof qwc);
++    openrac_st_u32(G(channel + 0x20u), qwc);
+ 
+     uint32_t chcr;
+ 
+-    memcpy(&chcr, G(channel), sizeof chcr);
++    chcr = openrac_ld_u32(G(channel));
+     chcr = (chcr & ~0xCu) | 0x105u;
+-    memcpy(G(channel), &chcr, sizeof chcr);
++    openrac_st_u32(G(channel), chcr);
+ 
+     openrac_game_dma_send(channel, tag);
+ 
+     /* The renderer has consumed the chain synchronously. Clear the start
+      * bit before notifying the game so polling and completion callbacks both
+      * observe an idle channel. Keep any fields changed during the hand-off. */
+-    memcpy(&chcr, G(channel), sizeof chcr);
++    chcr = openrac_ld_u32(G(channel));
+     chcr &= ~0x100u;
+ 
+     /* The DMAC channel number from its register block: 0x10008000 is VIF0
+@@ -370,6 +370,6 @@ void openrac_lib_sceDmaSend(gaddr channel, gaddr tag) {
+         chcr = (chcr & ~0x03FF0000u) | 0x02010000u;
+     }
+ 
+-    memcpy(G(channel), &chcr, sizeof chcr);
++    openrac_st_u32(G(channel), chcr);
+     openrac_game_run_dmac_handlers(channel_id);
+ }
 diff --git a/port/game/common/lib/hud_edges.h b/port/game/common/lib/hud_edges.h
 index ef7ea41..31da4d7 100644
 --- a/port/game/common/lib/hud_edges.h
@@ -873,7 +930,7 @@ index ef7ea41..31da4d7 100644
      }
  }
 diff --git a/port/game/common/lib/kernel.c b/port/game/common/lib/kernel.c
-index d110a63..cb6195a 100644
+index d110a63..48e8f64 100644
 --- a/port/game/common/lib/kernel.c
 +++ b/port/game/common/lib/kernel.c
 @@ -256,7 +256,7 @@ int openrac_lib_CreateSema(gaddr params) { /* CreateSema: {count, max_count, ini
@@ -885,8 +942,133 @@ index d110a63..cb6195a 100644
              return i + 1;
          }
      }
+@@ -325,8 +325,11 @@ unsigned int openrac_lib_sceSifSetDma(gaddr transfers, int count) { /* sceSifSet
+ 
+     /* Each 16-byte transfer record is copied on its own. */
+     for (i = 0; i < count; i++) {
++        const gaddr record = transfers + (gaddr)i * 16u;
+         uint32_t t[4];
+-        memcpy(t, G(transfers + (gaddr)i * 16u), 16);
++        for (int k = 0; k < 4; ++k) {
++            t[k] = openrac_ld_u32((const void*)G(record + (gaddr)k * 4u));
++        }
+ 
+         /* A transfer that would reach past the IOP's memory is dropped whole. */
+         if (t[1] < IOP_BYTES && t[2] <= IOP_BYTES - t[1]) {
+@@ -504,7 +507,7 @@ int openrac_lib_sceSifBindRpc(gaddr client, unsigned int number, int mode) { /*
+         }
+     }
+ 
+-    memcpy(G(client + 0x24u), &one, 4);
++    openrac_st_u32((void*)G(client + 0x24u), one);
+     return 0;
+ }
+ 
+@@ -528,10 +531,10 @@ int openrac_lib_sceSifCallRpc(
+     if (trace_sif() && sif_rpc_calls++ < 32) {
+         uint32_t client_word_14, client_word_18, client_word_1c, client_server;
+         char caller[160];
+-        memcpy(&client_word_14, G(client + 0x14u), 4);
+-        memcpy(&client_word_18, G(client + 0x18u), 4);
+-        memcpy(&client_word_1c, G(client + 0x1cu), 4);
+-        memcpy(&client_server, G(client + 0x24u), 4);
++        client_word_14 = openrac_ld_u32((const void*)G(client + 0x14u));
++        client_word_18 = openrac_ld_u32((const void*)G(client + 0x18u));
++        client_word_1c = openrac_ld_u32((const void*)G(client + 0x1cu));
++        client_server = openrac_ld_u32((const void*)G(client + 0x24u));
+         openrac_host_caller(1, caller, sizeof caller);
+         fprintf(
+             stderr,
+@@ -563,7 +566,7 @@ int openrac_lib_sceSifCallRpc(
+      * The table above only says which server a bound client is for (it holds
+      * RPC_CLIENTS of them); a call replayed on its own, without the binds
+      * before it, still sees the binding. */
+-    memcpy(&bound, G(client + 0x24u), 4);
++    bound = openrac_ld_u32((const void*)G(client + 0x24u));
+ 
+     /* An unbound client fails the call, so the game does not wait for an answer. */
+     if (bound == 0) {
+@@ -589,17 +592,16 @@ int openrac_lib_sceSifCallRpc(
+ 
+         /* Function 2 answers where the stash lies in the IOP's memory (assumed). */
+         if (number == 2 && rsize >= 8) {
+-            memcpy(G(receive), &base, 4);
+-            memcpy(G(receive + 4u), &bytes, 4);
++            openrac_st_u32((void*)G(receive), base);
++            openrac_st_u32((void*)G(receive + 4u), bytes);
+ 
+             /* The weapons' banks, then a word no game reads, when the buffer has them. */
+             if (rsize >= 16) {
+-                memcpy(G(receive + 8u), &weapon_banks, 4);
+-                memcpy(G(receive + 12u), &unused, 4);
++                openrac_st_u32((void*)G(receive + 8u), weapon_banks);
++                openrac_st_u32((void*)G(receive + 12u), unused);
+             }
+         } else if (number == 1 && rsize > 0) {
+-            uint32_t from;
+-            memcpy(&from, G(send), 4);
++            const uint32_t from = openrac_ld_u32((const void*)G(send));
+ 
+             /* A read past the IOP's memory leaves the receive buffer as it was. */
+             if (from < IOP_BYTES && (uint32_t)rsize <= IOP_BYTES - from) {
+@@ -778,7 +780,9 @@ int openrac_lib_ReferThreadStatus(int id, gaddr info) { /* ReferThreadStatus */
+ 
+     /* A null record pointer gets nothing written. */
+     if (info != 0) {
+-        memcpy(G(info), status, sizeof status);
++        for (unsigned i = 0; i < sizeof status / sizeof status[0]; ++i) {
++            openrac_st_u32((void*)G(info + (gaddr)i * 4u), status[i]);
++        }
+     }
+ 
+     return id;
+@@ -850,7 +854,7 @@ void openrac_lib_SetOsdConfigParam(gaddr config) { /* SetOsdConfigParam */
+ 
+     /* A null pointer sets nothing. */
+     if (config != 0) {
+-        memcpy(&osd_config, G(config), 4);
++        osd_config = openrac_ld_u32((const void*)G(config));
+         osd_config_set = 1;
+     }
+ }
+@@ -859,8 +863,8 @@ void openrac_lib_GetOsdConfigParam(gaddr config) { /* GetOsdConfigParam */
+ 
+     /* A null pointer gets nothing written. */
+     if (config != 0) {
+-        uint32_t word = osd_config_word();
+-        memcpy(G(config), &word, 4);
++        const uint32_t word = osd_config_word();
++        openrac_st_u32((void*)G(config), word);
+     }
+ }
+ 
+@@ -951,12 +955,12 @@ void openrac_lib_SetVSyncFlag(gaddr flag, gaddr csr) { /* SetVSyncFlag */
+ 
+     /* The status register is written only when the game asked for it. */
+     if (csr != 0) {
+-        memcpy(G(csr), &status, 8);
++        openrac_st_u64((void*)G(csr), status);
+     }
+ 
+     /* The flag the game spins on is set, as the blank has come. */
+     if (flag != 0) {
+-        memcpy(G(flag), &one, 4);
++        openrac_st_u32((void*)G(flag), one);
+     }
+ }
+ 
+@@ -1011,8 +1015,7 @@ int openrac_lib_Deci2Call(int function, gaddr args) { /* Deci2Call */
+ 
+     /* Only kputs has somewhere to go; the rest fail as without the debug link. */
+     if (function == 16 && args != 0) {
+-        uint32_t text;
+-        memcpy(&text, G(args), 4);
++        const uint32_t text = openrac_ld_u32((const void*)G(args));
+ 
+         /* A null string writes nothing. */
+         if (text != 0) {
 diff --git a/port/game/common/lib/mc.c b/port/game/common/lib/mc.c
-index 8c5fd01..2962f5c 100644
+index 8c5fd01..7f0b1be 100644
 --- a/port/game/common/lib/mc.c
 +++ b/port/game/common/lib/mc.c
 @@ -146,8 +146,8 @@ static int finish(int cmd, int result) {
@@ -921,7 +1103,27 @@ index 8c5fd01..2962f5c 100644
      }
  
      return finish(MC_GET_INFO, MC_OK);
-@@ -1905,20 +1905,20 @@ int openrac_lib_sceMcSync(int mode, gaddr cmd, gaddr result) {
+@@ -1808,7 +1808,18 @@ int openrac_lib_sceMcGetDir(
+ 
+     /* Entries go into the game's table until it is full or the listing ends. */
+     while (n < max && listing_next < listing_count) {
+-        memcpy(G(table + (gaddr)n * sizeof(mc_entry)), &listing[listing_next++], sizeof(mc_entry));
++        const mc_entry entry = listing[listing_next++];
++        const gaddr at = table + (gaddr)n * sizeof(mc_entry);
++
++        /* The console's fields are little-endian; the two date blocks and the name are bytes. */
++        memcpy(G(at), entry.created, sizeof entry.created);
++        memcpy(G(at + 8u), entry.modified, sizeof entry.modified);
++        openrac_st_u32(G(at + 0x10u), entry.size);
++        openrac_st_u16(G(at + 0x14u), entry.attributes);
++        openrac_st_u16(G(at + 0x16u), entry.reserved1);
++        openrac_st_u32(G(at + 0x18u), entry.reserved2);
++        openrac_st_u32(G(at + 0x1Cu), entry.pda);
++        memcpy(G(at + 0x20u), entry.name, sizeof entry.name);
+         n++;
+     }
+ 
+@@ -1905,20 +1916,20 @@ int openrac_lib_sceMcSync(int mode, gaddr cmd, gaddr result) {
      /* With the library's state in game memory, the result is read from there. */
      if (state_command != 0) {
          /* No command word: no command has finished. */
@@ -946,7 +1148,7 @@ index 8c5fd01..2962f5c 100644
          }
  
          return 1;
-@@ -1933,12 +1933,12 @@ int openrac_lib_sceMcSync(int mode, gaddr cmd, gaddr result) {
+@@ -1933,12 +1944,12 @@ int openrac_lib_sceMcSync(int mode, gaddr cmd, gaddr result) {
  
      /* The game may leave out the command it does not want. */
      if (cmd != 0) {
@@ -961,8 +1163,33 @@ index 8c5fd01..2962f5c 100644
      }
  
      return 1;
+diff --git a/port/game/common/lib/moby_snapshot.cpp b/port/game/common/lib/moby_snapshot.cpp
+index 059ce17..2f8b6df 100644
+--- a/port/game/common/lib/moby_snapshot.cpp
++++ b/port/game/common/lib/moby_snapshot.cpp
+@@ -23,10 +23,18 @@ constexpr std::uint32_t kMaxJoints = 0x70;  // the scratchpad's records
+ // Returns the `T` at game address `address`, read byte by byte so any alignment works.
+ template <typename T>
+ T at(gaddr address) {
++    const void* const from = G(openrac_guest_ram_address(address));
+     T value{};
+ 
+-    std::memcpy(&value, G(openrac_guest_ram_address(address)), sizeof(T));
+-    return value;
++    std::memcpy(&value, from, sizeof(T));
++    // A word is little-endian in the game's memory; a byte is itself.
++    if constexpr (sizeof(T) == 4 && std::is_same_v<T, float>) {
++        return openrac_ld_f32(from);
++    } else if constexpr (sizeof(T) == 4 && std::is_integral_v<T>) {
++        return static_cast<T>(openrac_ld_u32(from));
++    } else {
++        return value;
++    }
+ }
+ 
+ // Returns the keyframe at game address `address`, or nothing when it is out of RAM or does not
 diff --git a/port/game/common/lib/pad.c b/port/game/common/lib/pad.c
-index 6485210..b7ce080 100644
+index 6485210..eacf9c5 100644
 --- a/port/game/common/lib/pad.c
 +++ b/port/game/common/lib/pad.c
 @@ -35,7 +35,7 @@ int openrac_lib_scePad2Init(int mode) {
@@ -972,6 +1199,15 @@ index 6485210..b7ce080 100644
 -    const int port = params != 0 ? GREF(int, params + 4) : 0;
 +    const int port = params != 0 ? openrac_ld_s32((const void*)G(params + 4)) : 0;
      return port >= 0 && port < 2 ? port : 0;
+ }
+ 
+@@ -87,7 +87,7 @@ int openrac_lib_scePad2Read(int socket, gaddr data) { /* scePad2Read */
+ int openrac_lib_scePad2GetButtonProfile(int socket, gaddr profile) { /* scePad2GetButtonProfile */
+     uint32_t all = 0xFFFFFFFFu;
+     (void)socket;
+-    __builtin_memcpy(G(profile), &all, 4);
++    openrac_st_u32(G(profile), all);
+     return 4;
  }
  
 diff --git a/port/game/common/lib/ui_quad.h b/port/game/common/lib/ui_quad.h
@@ -1014,11 +1250,45 @@ index c236aa3..9931958 100644
  
      return 1;
  }
+diff --git a/port/game/common/lib/vu0.c b/port/game/common/lib/vu0.c
+index bc99651..f6ddcf3 100644
+--- a/port/game/common/lib/vu0.c
++++ b/port/game/common/lib/vu0.c
+@@ -27,7 +27,7 @@ static void rotate(gaddr out, gaddr in, int axis, float angle) {
+     r[b][a] = -s;
+     r[b][b] = c;
+     float m[4][4], result[4][4];
+-    memcpy(m, G(in), sizeof m);
++    openrac_ld_floats(&m[0][0], in, 16);
+ 
+     /* Each row of m times the rotation, as v' = v r. */
+     for (int i = 0; i < 4; i++) {
+@@ -38,7 +38,7 @@ static void rotate(gaddr out, gaddr in, int axis, float angle) {
+         }
+     }
+ 
+-    memcpy(G(out), result, sizeof result);
++    openrac_st_floats(out, &result[0][0], 16);
+ }
+ 
+ void openrac_lib_sceVu0RotMatrixZ(gaddr m0, gaddr m1, float rz) {
 diff --git a/port/game/common/lib/wide_view_lists.h b/port/game/common/lib/wide_view_lists.h
-index 9ff3949..46710bd 100644
+index 9ff3949..7df903d 100644
 --- a/port/game/common/lib/wide_view_lists.h
 +++ b/port/game/common/lib/wide_view_lists.h
-@@ -51,9 +51,9 @@ static void wide_put(wide_opened* o, gaddr at, float value) {
+@@ -39,10 +39,7 @@ typedef struct {
+ 
+ /* Reads the float at `at` in game memory. */
+ static float wide_get(gaddr at) {
+-    float f;
+-
+-    memcpy(&f, G(at), 4);
+-    return f;
++    return openrac_ld_f32(G(at));
+ }
+ 
+ /* Sets the float at `at` in game memory to `value`, and keeps the word it held in `o`. */
+@@ -51,9 +48,9 @@ static void wide_put(wide_opened* o, gaddr at, float value) {
  
      memcpy(&bits, &value, 4);
      o->at[o->count] = at;
@@ -1030,7 +1300,7 @@ index 9ff3949..46710bd 100644
      o->count++;
  }
  
-@@ -62,8 +62,8 @@ static void wide_close_view(const wide_opened* o) {
+@@ -62,8 +59,8 @@ static void wide_close_view(const wide_opened* o) {
      /* The words go back last first, so a word opened twice ends as it was before the first. */
      for (int i = o->count - 1; i >= 0; i--) {
          /* A word the game changed since keeps the game's value. */
@@ -1041,7 +1311,7 @@ index 9ff3949..46710bd 100644
          }
      }
  }
-@@ -114,7 +114,7 @@ static int wide_still_open(const wide_opened* o) {
+@@ -114,7 +111,7 @@ static int wide_still_open(const wide_opened* o) {
      /* One word the game has changed since means the view is not the opened one any more. */
      for (int i = 0; i < o->count; i++) {
          /* This word no longer holds what it was set to. */
@@ -1199,7 +1469,7 @@ index a4c2309..6168c46 100644
      // Only pages this module copied are a mod's; any other page is the game'g_state.
      for (int i = 0; i < g_state.made; ++i) {
 diff --git a/port/game/common/mod_scripts.cpp b/port/game/common/mod_scripts.cpp
-index f232768..321c289 100644
+index f232768..a1f4a2e 100644
 --- a/port/game/common/mod_scripts.cpp
 +++ b/port/game/common/mod_scripts.cpp
 @@ -325,7 +325,7 @@ void check_address(lua_State* lua, std::uint64_t address, std::size_t size) {
@@ -1220,12 +1490,14 @@ index f232768..321c289 100644
  
      // A float is stored as its bits; the integer path would cut it to a whole number.
      if (kind == OPENRAC_SV_F32) {
-@@ -606,7 +606,7 @@ int api_pvars(lua_State* lua) {
+@@ -604,9 +604,7 @@ int api_pvars(lua_State* lua) {
+     for (int i = 0; i < m->class_count; ++i) {
+         // The moby's class is this entry: its pvars are read through the moby's pvars pointer.
          if (m->classes[i].number == number) {
-             std::uint32_t base = 0;
- 
+-            std::uint32_t base = 0;
+-
 -            std::memcpy(&base, openrac_guest_base + moby + m->pvars_offset, 4);
-+            std::memcpy(&base, G(moby + m->pvars_offset), 4);
++            const std::uint32_t base = openrac_ld_u32(G(moby + m->pvars_offset));
              auto* p = static_cast<Pvars*>(lua_newuserdata(lua, sizeof(Pvars)));
  
              *p = {&m->classes[i], base};
@@ -2066,7 +2338,7 @@ index 401bdeb..a64cd87 100644
  }
  
 diff --git a/port/game/common/program/game_host.cpp b/port/game/common/program/game_host.cpp
-index 3a996f3..408fdd0 100644
+index 3a996f3..d0472da 100644
 --- a/port/game/common/program/game_host.cpp
 +++ b/port/game/common/program/game_host.cpp
 @@ -100,7 +100,7 @@ namespace {
@@ -2078,6 +2350,15 @@ index 3a996f3..408fdd0 100644
  }
  
  #ifdef OPENRAC_FRONTEND
+@@ -901,7 +901,7 @@ void openrac_game_moby_chain(gaddr moby, gaddr marks) {
+         for (std::size_t j = 0; j < count; ++j) {
+             // A joint not marked keeps what the game wrote.
+             if (mark[j] != 0) {
+-                std::memcpy(G(0x70000000u + static_cast<gaddr>(j) * 0x40), pose[j].data(), 0x40);
++                openrac_st_floats(0x70000000u + static_cast<gaddr>(j) * 0x40, &pose[j][0][0], 16);
+             }
+         }
+ #else
 diff --git a/port/game/common/program/options.cpp b/port/game/common/program/options.cpp
 index db4b385..b9c1b89 100644
 --- a/port/game/common/program/options.cpp
@@ -2120,7 +2401,7 @@ index 89b4f57..ac02c0a 100644
      sigaction(SIGUSR2, &action, nullptr);
      // The watcher thread checks the blanks twice a second and ends after it signals the game once.
 diff --git a/port/game/common/program/vsync.cpp b/port/game/common/program/vsync.cpp
-index 8ce8c10..0fb59cb 100644
+index 8ce8c10..5956cc3 100644
 --- a/port/game/common/program/vsync.cpp
 +++ b/port/game/common/program/vsync.cpp
 @@ -117,7 +117,7 @@ void crash_test() {
@@ -2132,6 +2413,15 @@ index 8ce8c10..0fb59cb 100644
      } else if (k == "host") {
          // Address 16 of the host is never mapped.
          // NOLINTNEXTLINE(performance-no-int-to-ptr): the test needs a host address that is never mapped
+@@ -234,7 +234,7 @@ void apply_writes() {
+             && now < static_cast<std::int64_t>(frame + length)) {
+             const std::uint32_t word = static_cast<std::uint32_t>(value);
+ 
+-            std::memcpy(G(static_cast<gaddr>(address)), &word, 4);
++            openrac_st_u32(G(static_cast<gaddr>(address)), word);
+         }
+ 
+         // The next entry follows a comma; with none, the script is done.
 @@ -345,8 +345,9 @@ void keep_sixty_hz() {
      const openrac_front_end* fe = openrac_game_front_end;
  
@@ -2153,6 +2443,15 @@ index 8ce8c10..0fb59cb 100644
      unsigned long n = count;
  
      // Two words, 8 bytes, a lane; the shift by 29 mixes the high bits down.
+@@ -664,7 +665,7 @@ void watch_entry(const char* at, std::string& line) {
+         const gaddr at_word = static_cast<gaddr>(address + 4 * i);
+         const gaddr from = watched_address(kind, at_word);
+ 
+-        std::memcpy(&w, G(from), 4);
++        w = openrac_ld_u32(G(from));
+         float f = 0.0f;
+ 
+         std::memcpy(&f, &w, 4);
 diff --git a/port/game/rac1/host/boot.c b/port/game/rac1/host/boot.c
 index 495ee8f..8f0f034 100644
 --- a/port/game/rac1/host/boot.c
@@ -2571,7 +2870,7 @@ index c1ed67e..fbc2a6a 100644
      /* No camera up gives no view to start from, so the show is refused. */
      if (camera == 0) {
 diff --git a/port/game/rac1/host/collision.c b/port/game/rac1/host/collision.c
-index ecff9b8..05d344d 100644
+index ecff9b8..f7dc5a9 100644
 --- a/port/game/rac1/host/collision.c
 +++ b/port/game/rac1/host/collision.c
 @@ -87,11 +87,11 @@ static const Ctx BOOT =
@@ -3235,7 +3534,7 @@ index ecff9b8..05d344d 100644
  
      /* A shape outside the world, or with no size, has no hit. */
      if (!volume_new(&vol, centre, radius, height, capsule, collision_has_extended_tree(mesh))) {
-@@ -2735,7 +2735,7 @@ static void note(
+@@ -2735,13 +2735,15 @@ static void note(
      n->entry = entry;
      n->flags = fl;
      n->ignore = ignore;
@@ -3244,7 +3543,36 @@ index ecff9b8..05d344d 100644
      n->tmpl = tmpl;
      n->result = (uint32_t)r;
      n->out = x->out;
-@@ -2833,7 +2833,7 @@ static int host_line(gaddr a0, gaddr a1, int a2, int a3, int a4) {
+     memcpy(n->a, a, sizeof n->a);
+     memcpy(n->b, b, sizeof n->b);
+-    memcpy(n->output, G(x->out + 0x18), sizeof n->output);
++    for (unsigned i = 0; i < sizeof n->output / sizeof n->output[0]; ++i) {
++        n->output[i] = openrac_ld_u32(G(x->out + 0x18 + 4u * i));
++    }
+ }
+ 
+ /* Notes a line query (entry point `entry`) for the watch, while one is on. */
+@@ -2754,8 +2756,8 @@ static void note_line(
+     }
+ 
+     float a[3], b[3];
+-    memcpy(a, G(pa), sizeof a);
+-    memcpy(b, G(pb), sizeof b);
++    openrac_ld_floats(a, pa, 3);
++    openrac_ld_floats(b, pb, 3);
+     note(entry, x, a, b, (uint32_t)fl, (gaddr)ignore, (gaddr)tmpl, r);
+ }
+ 
+@@ -2779,7 +2781,7 @@ static void note_volume(
+     float a[3];
+     const float b[3] = {radius, height, 0.0f};
+ 
+-    memcpy(a, G(centre), sizeof a);
++    openrac_ld_floats(a, centre, 3);
+     note(entry, x, a, b, (uint32_t)fl, ignore, 0, r);
+ }
+ 
+@@ -2833,7 +2835,7 @@ static int host_line(gaddr a0, gaddr a1, int a2, int a3, int a4) {
   * game sees no query: no stamp, no CollOutput, no hit record, and the vector registers as they
   * were. */
  int rac1_level_line(const float from[3], const float to[3], int* blocked) {
@@ -3253,7 +3581,7 @@ index ecff9b8..05d344d 100644
  
      /* Outside a level, or a level with no tree: nothing to test. */
      if (mesh == 0) {
-@@ -2895,7 +2895,7 @@ int rac1_collision_line(
+@@ -2895,7 +2897,7 @@ int rac1_collision_line(
      uint32_t* moby
  ) {
      /* Outside a level, or a level with no tree: no hit. */
@@ -3262,7 +3590,7 @@ index ecff9b8..05d344d 100644
          return 0;
      }
  
-@@ -2908,7 +2908,7 @@ int rac1_collision_line(
+@@ -2908,7 +2910,7 @@ int rac1_collision_line(
  
      fesetround(FE_TOWARDZERO);
      /* The part of the line inside the world's box, a little within its sides. */
@@ -3271,7 +3599,7 @@ index ecff9b8..05d344d 100644
      const float margin = 1.0f / 64.0f;
      float t0 = 0.0f, t1 = 1.0f;
  
-@@ -2964,7 +2964,7 @@ int rac1_collision_line(
+@@ -2964,7 +2966,7 @@ int rac1_collision_line(
  
      /* A query with a stamp, inside the world's box. */
      if (stamp >= 0 && in_world_lo(a, b)
@@ -3280,7 +3608,7 @@ index ecff9b8..05d344d 100644
          const V3 a1024 = vmuls(a, K1024);
          const V3 b1024 = vmuls(b, K1024);
          const int n = line_cell_list(a1024, b1024);
-@@ -2978,7 +2978,7 @@ int rac1_collision_line(
+@@ -2978,7 +2980,7 @@ int rac1_collision_line(
  
              /* The level's faces, when asked for. */
              if (level) {
@@ -3289,7 +3617,7 @@ index ecff9b8..05d344d 100644
              }
  
              /* The mobys, when asked for, after the faces so the nearer hit wins. */
-@@ -3106,18 +3106,18 @@ static int host_sphere_mobys(float a0, gaddr a1, int a2, gaddr a3, gaddr a4) {
+@@ -3106,18 +3108,18 @@ static int host_sphere_mobys(float a0, gaddr a1, int a2, gaddr a3, gaddr a4) {
  
                  /* Each moby in the cell. */
                  for (int li = 0; li < count; ++li) {
@@ -3311,7 +3639,7 @@ index ecff9b8..05d344d 100644
                      const V3 e = vsub(bs, c);
                      const V3 sq = vmul(e, e);
  
-@@ -3126,7 +3126,7 @@ static int host_sphere_mobys(float a0, gaddr a1, int a2, gaddr a3, gaddr a4) {
+@@ -3126,7 +3128,7 @@ static int host_sphere_mobys(float a0, gaddr a1, int a2, gaddr a3, gaddr a4) {
                          continue;
                      }
  
@@ -3320,7 +3648,7 @@ index ecff9b8..05d344d 100644
                      MobyColl mc;
  
                      moby_coll(m, fl, &mc);
-@@ -3192,22 +3192,22 @@ static int host_sphere_mobys(float a0, gaddr a1, int a2, gaddr a3, gaddr a4) {
+@@ -3192,22 +3194,22 @@ static int host_sphere_mobys(float a0, gaddr a1, int a2, gaddr a3, gaddr a4) {
  
                      /* A touched moby goes on the list. */
                      if (hit) {
@@ -3351,7 +3679,7 @@ index ecff9b8..05d344d 100644
  
          /* With a hit template, each listed moby that takes hits gets a hit record. */
          if (a4 != 0) {
-@@ -3226,12 +3226,12 @@ static int host_sphere_mobys(float a0, gaddr a1, int a2, gaddr a3, gaddr a4) {
+@@ -3226,12 +3228,12 @@ static int host_sphere_mobys(float a0, gaddr a1, int a2, gaddr a3, gaddr a4) {
                      "[debug] hit sphere r %.2f at %.2f %.2f %.2f flags %#x damage %.2f by class "
                      "%d: %d listed",
                      (double)a0,
@@ -3370,7 +3698,7 @@ index ecff9b8..05d344d 100644
                      (int)((cursor - x->list) >> 2)
                  );
  
-@@ -3240,8 +3240,8 @@ static int host_sphere_mobys(float a0, gaddr a1, int a2, gaddr a3, gaddr a4) {
+@@ -3240,8 +3242,8 @@ static int host_sphere_mobys(float a0, gaddr a1, int a2, gaddr a3, gaddr a4) {
                      fprintf(
                          stderr,
                          " %d%s",
@@ -3381,7 +3709,7 @@ index ecff9b8..05d344d 100644
                      );
                  }
  
-@@ -3250,10 +3250,10 @@ static int host_sphere_mobys(float a0, gaddr a1, int a2, gaddr a3, gaddr a4) {
+@@ -3250,10 +3252,10 @@ static int host_sphere_mobys(float a0, gaddr a1, int a2, gaddr a3, gaddr a4) {
  
              /* A hit record for each listed moby. */
              for (gaddr at = x->list; at != cursor; at += 4) {
@@ -3394,7 +3722,7 @@ index ecff9b8..05d344d 100644
                      continue;
                  }
  
-@@ -3264,23 +3264,23 @@ static int host_sphere_mobys(float a0, gaddr a1, int a2, gaddr a3, gaddr a4) {
+@@ -3264,23 +3266,23 @@ static int host_sphere_mobys(float a0, gaddr a1, int a2, gaddr a3, gaddr a4) {
                      const gaddr rec = x->hits + (gaddr)old * 64;
  
                      /* That record is still this moby's and carries more damage: it stays. */
@@ -3427,7 +3755,7 @@ index ecff9b8..05d344d 100644
                  note_hit(m);
              }
          }
-@@ -3301,7 +3301,7 @@ static int host_hero_groups(float a0, gaddr a1) {
+@@ -3301,7 +3303,7 @@ static int host_hero_groups(float a0, gaddr a1) {
  
      fesetround(FE_TOWARDZERO);
      const Ctx* x = level_ctx();
@@ -3436,7 +3764,7 @@ index ecff9b8..05d344d 100644
      int result = 0;
  
      /* A level with no hero-collision section has nothing to test. */
-@@ -3325,13 +3325,13 @@ static int host_hero_groups(float a0, gaddr a1) {
+@@ -3325,13 +3327,13 @@ static int host_hero_groups(float a0, gaddr a1) {
          Best best;
  
          best_start(&best);
@@ -3453,7 +3781,7 @@ index ecff9b8..05d344d 100644
              const V3 dd = vsub(s, c64);
              const V3 sq = vmul(dd, dd);
              const float v = fadd(fadd(fsub(sq.v[1], fmul(rr, rr)), sq.v[0]), sq.v[2]);
-@@ -3342,12 +3342,12 @@ static int host_hero_groups(float a0, gaddr a1) {
+@@ -3342,12 +3344,12 @@ static int host_hero_groups(float a0, gaddr a1) {
                  continue;
              }
  
@@ -3469,7 +3797,7 @@ index ecff9b8..05d344d 100644
  
              /* Decode the group's vertices, 2048 at most, and note where each lies against the
               * box. */
-@@ -3355,7 +3355,7 @@ static int host_hero_groups(float a0, gaddr a1) {
+@@ -3355,7 +3357,7 @@ static int host_hero_groups(float a0, gaddr a1) {
                  const gaddr vp = data + 8 * (gaddr)i;
  
                  const int16_t hv[3] =
@@ -3478,7 +3806,7 @@ index ecff9b8..05d344d 100644
                  uint32_t code = 0;
  
                  /* One outcode byte per axis: bit 0 below the box, bit 1 above it. */
-@@ -3366,7 +3366,7 @@ static int host_hero_groups(float a0, gaddr a1) {
+@@ -3366,7 +3368,7 @@ static int host_hero_groups(float a0, gaddr a1) {
                      code |= (uint32_t)(below | (above << 1)) << (8 * k);
                  }
  
@@ -3487,7 +3815,7 @@ index ecff9b8..05d344d 100644
                  g_verts[i].code = code;
              }
  
-@@ -3647,7 +3647,7 @@ static void sink_triangle(TriangleSink* s, const float p[3][3], uint32_t type, i
+@@ -3647,7 +3649,7 @@ static void sink_triangle(TriangleSink* s, const float p[3][3], uint32_t type, i
  /* A cell's vertex as decode_vertices reads it (x << 6, y << 6, z << 4, in 1/1024 of a unit from
   * the cell's centre), in world units. */
  static void cell_vertex(const Cell* c, int i, const float centre[3], float out[3]) {
@@ -3496,7 +3824,7 @@ index ecff9b8..05d344d 100644
  
      const int32_t f[3] =
          {((int32_t)(w << 22)) >> 22, ((int32_t)(w << 12)) >> 22, ((int32_t)w) >> 20};
-@@ -3769,7 +3769,7 @@ static void moby_triangles(const Ctx* x, TriangleSink* s) {
+@@ -3769,7 +3771,7 @@ static void moby_triangles(const Ctx* x, TriangleSink* s) {
  
              /* Each moby of the cell, until the slot buffer is full. */
              for (int i = 0; i < count && n < (int)(sizeof slots / sizeof slots[0]); ++i) {
@@ -3505,7 +3833,7 @@ index ecff9b8..05d344d 100644
              }
          }
      }
-@@ -3786,7 +3786,7 @@ static void moby_triangles(const Ctx* x, TriangleSink* s) {
+@@ -3786,7 +3788,7 @@ static void moby_triangles(const Ctx* x, TriangleSink* s) {
          const gaddr m = moby_at(x, slots[i]);
  
          /* A deleted moby, one with no collision blob, or a broken sphere. */
@@ -3514,7 +3842,7 @@ index ecff9b8..05d344d 100644
              continue;
          }
          /* Its bounding sphere (+0, radius +0xC) against the box. The sphere is in the kernels'
-@@ -3795,14 +3795,14 @@ static void moby_triangles(const Ctx* x, TriangleSink* s) {
+@@ -3795,14 +3797,14 @@ static void moby_triangles(const Ctx* x, TriangleSink* s) {
  
          /* The squared distance from the bounding sphere's centre to the box. */
          for (int k = 0; k < 3; ++k) {
@@ -3531,7 +3859,7 @@ index ecff9b8..05d344d 100644
  
          /* The bounding sphere misses the box. */
          if (d2 > radius * radius) {
-@@ -3825,20 +3825,20 @@ static void moby_triangles(const Ctx* x, TriangleSink* s) {
+@@ -3825,20 +3827,20 @@ static void moby_triangles(const Ctx* x, TriangleSink* s) {
          for (int r = 0; r < 3; ++r) {
              /* Lane k of row r. */
              for (int k = 0; k < 3; ++k) {
@@ -3557,7 +3885,7 @@ index ecff9b8..05d344d 100644
              };
              const uint32_t ty = U8(f + (mc.extended_indices ? 6u : 3u));
  
-@@ -3855,7 +3855,7 @@ static void moby_triangles(const Ctx* x, TriangleSink* s) {
+@@ -3855,7 +3857,7 @@ static void moby_triangles(const Ctx* x, TriangleSink* s) {
                  }
  
                  const gaddr v = mc.verts + 8 * (gaddr)vi[c];
@@ -3566,7 +3894,7 @@ index ecff9b8..05d344d 100644
  
                  /* Rotate and scale the vertex, then add the moby's position. */
                  for (int k = 0; k < 3; ++k) {
-@@ -3897,7 +3897,7 @@ int rac1_collision_triangles(const float lo[3], const float hi[3], void* out, in
+@@ -3897,7 +3899,7 @@ int rac1_collision_triangles(const float lo[3], const float hi[3], void* out, in
      s.max = out != NULL && max > 0 ? max : 0;
      s.count = 0;
      const Ctx* x = level_ctx();
@@ -3575,7 +3903,7 @@ index ecff9b8..05d344d 100644
  
      /* A level with no tree has no cell triangles. */
      if (mesh != 0) {
-@@ -3905,7 +3905,7 @@ int rac1_collision_triangles(const float lo[3], const float hi[3], void* out, in
+@@ -3905,7 +3907,7 @@ int rac1_collision_triangles(const float lo[3], const float hi[3], void* out, in
      }
  
      /* A level with no moby array has no moby triangles. */
@@ -3955,7 +4283,7 @@ index beb400a..dcad0c0 100644
      }
  
 diff --git a/port/game/rac1/host/effect_quad.c b/port/game/rac1/host/effect_quad.c
-index 7b4144e..1924a40 100644
+index 7b4144e..5f7e817 100644
 --- a/port/game/rac1/host/effect_quad.c
 +++ b/port/game/rac1/host/effect_quad.c
 @@ -29,7 +29,7 @@ void openrac_skip_ocean_quad(int skip) {
@@ -3967,6 +4295,15 @@ index 7b4144e..1924a40 100644
          OPENRAC_DATA(RAC1_ADDR(0x0018D140u)),
          pixels,
          clut
+@@ -93,7 +93,7 @@ void func_001F7EF8(gaddr a0, int a1, int a2) {
+     if (a1 != 0) {
+         float m[16];
+ 
+-        memcpy(m, G((gaddr)a1), sizeof(m));
++        openrac_ld_floats(m, (gaddr)a1, 16);
+ 
+         /* Each corner through the matrix. */
+         for (int k = 0; k < 4; ++k) {
 diff --git a/port/game/rac1/host/figure_items.c b/port/game/rac1/host/figure_items.c
 index edcde69..4da5ef8 100644
 --- a/port/game/rac1/host/figure_items.c
@@ -5055,6 +5392,19 @@ index 0820e31..ca0ea0f 100644
                  b->moby = m;
                  break;
              }
+diff --git a/port/game/rac1/host/frame_list_owner.h b/port/game/rac1/host/frame_list_owner.h
+index dc136cb..41bbff4 100644
+--- a/port/game/rac1/host/frame_list_owner.h
++++ b/port/game/rac1/host/frame_list_owner.h
+@@ -17,7 +17,7 @@ static inline void rac1_frame_list_rebuilt(void (*rebuild)(void), gaddr cursor)
+     rebuild();
+     gaddr root;
+ 
+-    memcpy(&root, G(cursor), sizeof(root));
++    root = openrac_ld_u32(G(cursor));
+     openrac_frame_list_begin(root);
+ }
+ 
 diff --git a/port/game/rac1/host/front_end.c b/port/game/rac1/host/front_end.c
 index ef4261b..06f4c26 100644
 --- a/port/game/rac1/host/front_end.c
@@ -5086,9 +5436,21 @@ index ef4261b..06f4c26 100644
  
  /* HeroAttachState is resident and uses the same slot layout in PAL and NTSC
 diff --git a/port/game/rac1/host/hand.c b/port/game/rac1/host/hand.c
-index 5a9b265..d430261 100644
+index 5a9b265..3c43404 100644
 --- a/port/game/rac1/host/hand.c
 +++ b/port/game/rac1/host/hand.c
+@@ -179,9 +179,9 @@ int func_0023B670(int a0, int a1, int a2, gaddr a3, int a4) {
+ void func_00235118(void) {
+     uint32_t fences;
+ 
+-    memcpy(&fences, G(OPENRAC_DATA(RAC1_ADDR(0x00160FE0u))), 4);
++    fences = openrac_ld_u32(G(OPENRAC_DATA(RAC1_ADDR(0x00160FE0u))));
+     fences &= ~0x1Fu;
+-    memcpy(G(OPENRAC_DATA(RAC1_ADDR(0x00160FE0u))), &fences, 4);
++    openrac_st_u32(G(OPENRAC_DATA(RAC1_ADDR(0x00160FE0u))), fences);
+ }
+ 
+ /*
 @@ -217,15 +217,15 @@ int func_0012DDC0(void) {
      } callbacks[0x100];
  
@@ -5147,6 +5509,20 @@ index 5a9b265..d430261 100644
  
          /* A command that runs past the bytes used ends the batch. */
          if (at + 4u + size > used) {
+@@ -312,10 +318,10 @@ void game_D_0023B578(gaddr moby) {
+         float v;
+         float zero = 0.0f, result;
+ 
+-        memcpy(&v, G(moby + 0x58u), 4);
++        v = openrac_ld_f32(G(moby + 0x58u));
+         result = zero < v ? zero : 1.0f;
+-        memcpy(G(moby + 0x54u), &result, 4);
+-        memcpy(G(moby + 0x58u), &zero, 4);
++        openrac_st_f32(G(moby + 0x54u), result);
++        openrac_st_f32(G(moby + 0x58u), zero);
+     }
+ 
+     func_0023B5D0(moby);
 diff --git a/port/game/rac1/host/hero_anim_guard.c b/port/game/rac1/host/hero_anim_guard.c
 index ae70949..86c3f6c 100644
 --- a/port/game/rac1/host/hero_anim_guard.c
@@ -5227,7 +5603,7 @@ index 052e492..4e8142b 100644
      }
  
 diff --git a/port/game/rac1/host/hero_grab.c b/port/game/rac1/host/hero_grab.c
-index e13cf91..64604fc 100644
+index e13cf91..3143465 100644
 --- a/port/game/rac1/host/hero_grab.c
 +++ b/port/game/rac1/host/hero_grab.c
 @@ -130,10 +130,10 @@ void rac1_hero_guard_killed(void) {
@@ -5262,13 +5638,15 @@ index e13cf91..64604fc 100644
  }
  
  int rac1_hero_guard_read(
-@@ -158,9 +158,9 @@ int rac1_hero_guard_read(
+@@ -157,10 +157,10 @@ int rac1_hero_guard_read(
+         return 0;
      }
  
-     memcpy(position, G(HERO_POSITION), 3 * sizeof(float));
+-    memcpy(position, G(HERO_POSITION), 3 * sizeof(float));
 -    *yaw = GREF(float, HERO_ROTATION + 8u);
 -    *state = GREF(int32_t, HERO_STATE);
 -    *health = GREF(int32_t, HERO_HEALTH);
++    openrac_ld_floats(position, HERO_POSITION, 3);
 +    *yaw = openrac_ld_f32((const void*)G(HERO_ROTATION + 8u));
 +    *state = openrac_ld_s32((const void*)G(HERO_STATE));
 +    *health = openrac_ld_s32((const void*)G(HERO_HEALTH));
@@ -5336,6 +5714,15 @@ index e13cf91..64604fc 100644
 +        ({ int32_t v_ = ( -1); openrac_st_s32((void*)G(openrac_ld_u32((const void*)G(HERO_MOBY)) + MOBY_KILL_WORD), v_); v_; });
          GREF(uint8_t, HERO_CAMERA_STOPPED) = 1;
      }
+ 
+@@ -340,7 +340,7 @@ static void hold(void) {
+     float was[3];
+     float at[3];
+ 
+-    memcpy(was, G(HERO_POSITION), sizeof was);
++    openrac_ld_floats(was, HERO_POSITION, 3);
+     memcpy(at, was, sizeof at);
+     grab_step(at, grab.wanted);
  
 @@ -348,16 +348,16 @@ static void hold(void) {
      for (unsigned c = 0; c < 3; ++c) {
@@ -6662,7 +7049,7 @@ index 31144ba..58b7fc9 100644
      }
  
 diff --git a/port/game/rac1/host/particles.c b/port/game/rac1/host/particles.c
-index 2692ae1..055ffa4 100644
+index 2692ae1..585fa4d 100644
 --- a/port/game/rac1/host/particles.c
 +++ b/port/game/rac1/host/particles.c
 @@ -63,7 +63,7 @@ typedef gaddr (*SpawnShrinkFn)(
@@ -6674,8 +7061,17 @@ index 2692ae1..055ffa4 100644
  }
  
  /* Copies three floats into a guest static of four words (the fourth is w). */
+@@ -72,7 +72,7 @@ static gaddr particle_stage(uint64_t site, const float v[3], float w) {
+     const gaddr at = openrac_guest_static_site(16, site, &fresh);
+     const float words[4] = {v[0], v[1], v[2], w};
+ 
+-    memcpy(G(at), words, sizeof words);
++    openrac_st_floats(at, words, 4);
+ 
+     return at;
+ }
 diff --git a/port/game/rac1/host/play.c b/port/game/rac1/host/play.c
-index aab94f9..d881409 100644
+index aab94f9..244d1ff 100644
 --- a/port/game/rac1/host/play.c
 +++ b/port/game/rac1/host/play.c
 @@ -169,7 +169,7 @@ static int level_loaded(void) {
@@ -7185,8 +7581,18 @@ index aab94f9..d881409 100644
  
      return 1;
  }
+@@ -930,7 +930,8 @@ static uint32_t save_capture(uint8_t* out, uint32_t size) {
+     func_0020BA00(room);
+     int32_t parts[2];
+ 
+-    memcpy(parts, G(room), sizeof parts);
++    parts[0] = openrac_ld_s32(G(room));
++    parts[1] = openrac_ld_s32(G(room + 4u));
+     const uint64_t total =
+         (uint64_t)SAVE_HEADER + (uint64_t)parts[0] + SAVE_LEVEL_PARTS * (uint64_t)parts[1];
+ 
 diff --git a/port/game/rac1/host/render_native.c b/port/game/rac1/host/render_native.c
-index a1d248e..7436519 100644
+index a1d248e..53e71a5 100644
 --- a/port/game/rac1/host/render_native.c
 +++ b/port/game/rac1/host/render_native.c
 @@ -34,18 +34,18 @@ void func_00204340(gaddr a0, gaddr a1, gaddr a2, gaddr a3, int a4) {
@@ -7213,6 +7619,32 @@ index a1d248e..7436519 100644
  
      *(uint32_t*)(cls + 0x18) = 0;
      *(uint16_t*)(cls + 0x16) = 0;
+@@ -116,12 +116,12 @@ void func_00212578(int a0, int a1) {
+  */
+ static void mark_drawn_mobys(gaddr first, int count) {
+     float cam[3], rows[12], view[12];
+-    memcpy(cam, G(OPENRAC_DATA(RAC1_ADDR(0x00187180u))), sizeof(cam));
++    openrac_ld_floats(cam, OPENRAC_DATA(RAC1_ADDR(0x00187180u)), 3);
+     /* The camera's rotation as MobyProc loads it (lqc2 of gCamera's first three rows, 0x187040):
+      * BuildViewMatrices makes them from the forward, side and up rows (z, x, y) of 0x187390, or
+      * from the camera's angles, column by column: forward is column 2, side and up columns 0 and 1
+      * negated. Read back so, they are those rows bit for bit, whichever way the frame made them. */
+-    memcpy(view, G(OPENRAC_DATA(RAC1_ADDR(0x00187040u))), sizeof(view));
++    openrac_ld_floats(view, OPENRAC_DATA(RAC1_ADDR(0x00187040u)), 12);
+ 
+     /* Column c of the view's rotation gives entry c of the forward, side and up rows. */
+     for (int c = 0; c < 3; ++c) {
+@@ -132,8 +132,8 @@ static void mark_drawn_mobys(gaddr first, int count) {
+ 
+     rows[3] = rows[7] = rows[11] = 0.0f;
+     float tx, ty;
+-    memcpy(&tx, G(OPENRAC_DATA(RAC1_ADDR(0x0018CE00u)) + 0xB0), 4);
+-    memcpy(&ty, G(OPENRAC_DATA(RAC1_ADDR(0x0018CE00u)) + 0xB4), 4);
++    tx = openrac_ld_f32(G(OPENRAC_DATA(RAC1_ADDR(0x0018CE00u)) + 0xB0));
++    ty = openrac_ld_f32(G(OPENRAC_DATA(RAC1_ADDR(0x0018CE00u)) + 0xB4));
+ 
+     /* A tangent no view could have (not yet set, or garbage) falls back to the game's usual one
+      * (assumed). */
 @@ -159,7 +159,7 @@ static void mark_drawn_mobys(gaddr first, int count) {
  
      ty *= opened;
@@ -7233,6 +7665,24 @@ index a1d248e..7436519 100644
      const gaddr table = OPENRAC_LDATA(0, RAC1_LADDR(00, 0x001B1C00u)) + 0x200;
  
      // Under the top of game memory: 32 MiB, or more for a level mounted in expanded memory, whose
+@@ -295,7 +295,7 @@ void func_00218B10(void) {
+ 
+         uint64_t entry;
+ 
+-        memcpy(&entry, G(table + (gaddr)r[2] * 8), 8);
++        entry = openrac_ld_u64(G(table + (gaddr)r[2] * 8));
+         openrac_game_particle(r, (uint32_t)(entry >> 32) >> 4, (uint32_t)entry >> 4, 5, 0);
+     }
+ }
+@@ -361,7 +361,7 @@ void func_0022B8F8(gaddr a0) {
+ void func_0022C9A8(int shell) {
+     float m[16];
+ 
+-    memcpy(m, G(OPENRAC_DATA(RAC1_ADDR(0x001D9A70u))), sizeof(m));
++    openrac_ld_floats(m, OPENRAC_DATA(RAC1_ADDR(0x001D9A70u)), 16);
+     openrac_game_sky_shell(shell, m);
+     func_0022C9A8__game(shell);
+ }
 @@ -391,16 +391,16 @@ static int sky_ram_span(gaddr at, uint32_t bytes) {
   */
  void func_0022CEB8(void) {
@@ -7254,6 +7704,15 @@ index a1d248e..7436519 100644
  
      /* The records and texture table must be there, and the records inside game memory. */
      if (records == 0 || textures == 0 || !sky_ram_span(records, count * 0x20u)) {
+@@ -432,7 +432,7 @@ void func_0022CEB8(void) {
+ 
+         uint64_t tex0;
+ 
+-        memcpy(&tex0, G(texture), sizeof(tex0));
++        tex0 = openrac_ld_u64(G(texture));
+         openrac_game_sky_sprite(r, tex0);
+     }
+ }
 diff --git a/port/game/rac1/host/render_panel.c b/port/game/rac1/host/render_panel.c
 index c17f391..0a95998 100644
 --- a/port/game/rac1/host/render_panel.c
@@ -8135,7 +8594,7 @@ index 99b03da..50a0b70 100644
      func_001FB498();
      func_001FB530();
 diff --git a/port/game/rac1/host/strips.c b/port/game/rac1/host/strips.c
-index 71a7ba6..ee3e5b2 100644
+index 71a7ba6..85dcc5d 100644
 --- a/port/game/rac1/host/strips.c
 +++ b/port/game/rac1/host/strips.c
 @@ -39,7 +39,7 @@
@@ -8168,9 +8627,18 @@ index 71a7ba6..ee3e5b2 100644
      out->width = (uint16_t)(1u << log2_width);
      out->height = (uint16_t)(1u << log2_height);
      out->bits = 8;
-@@ -98,9 +98,9 @@ static void fog_line(openrac_frame_strip_desc* d) {
-     memcpy(&f[2], G(VIEW_CONTEXT + 0x22Cu), 4);
-     memcpy(&f[3], G(VIEW_CONTEXT + 0x228u), 4);
+@@ -93,14 +93,14 @@ static void pass_material(openrac_material* m, uint8_t fix) {
+ static void fog_line(openrac_frame_strip_desc* d) {
+     float f[4];
+ 
+-    memcpy(&f[0], G(VIEW_CONTEXT + 0x210u), 4);
+-    memcpy(&f[1], G(VIEW_CONTEXT + 0x1ACu), 4);
+-    memcpy(&f[2], G(VIEW_CONTEXT + 0x22Cu), 4);
+-    memcpy(&f[3], G(VIEW_CONTEXT + 0x228u), 4);
++    f[0] = openrac_ld_f32(G(VIEW_CONTEXT + 0x210u));
++    f[1] = openrac_ld_f32(G(VIEW_CONTEXT + 0x1ACu));
++    f[2] = openrac_ld_f32(G(VIEW_CONTEXT + 0x22Cu));
++    f[3] = openrac_ld_f32(G(VIEW_CONTEXT + 0x228u));
      memcpy(d->fog, f, sizeof f);
 -    d->fog_colour = (GREF(uint32_t, VIEW_CONTEXT + 0x23Cu) & 0xFFu)
 -                    | (GREF(uint32_t, VIEW_CONTEXT + 0x240u) & 0xFFu) << 8
@@ -8770,6 +9238,65 @@ index f494e4f..95cc331 100644
 -    return GREF(float, RAC1_ADDR(0x0015EE70u)) * x; /* gp-0x7E90 */
 +    return openrac_ld_f32((const void*)G(RAC1_ADDR(0x0015EE70u))) * x; /* gp-0x7E90 */
  }
+diff --git a/port/game/rac1/host/vector.c b/port/game/rac1/host/vector.c
+index ca1fa86..c4d7947 100644
+--- a/port/game/rac1/host/vector.c
++++ b/port/game/rac1/host/vector.c
+@@ -18,12 +18,12 @@
+ void func_001252C0(gaddr out, gaddr v) {
+     float in[3];
+ 
+-    memcpy(in, G(v), sizeof in);
++    openrac_ld_floats(in, v, 3);
+     const float len = sqrtf((in[0] * in[0] + in[1] * in[1]) + in[2] * in[2]);
+     const float q = len == 0.0f ? FLT_MAX : 1.0f / len;
+     const float r[4] = {in[0] * q, in[1] * q, in[2] * q, 0.0f};
+ 
+-    memcpy(G(out), r, sizeof r);
++    openrac_st_floats(out, r, 4);
+ }
+ 
+ /* sceVu0ScaleVector (func_00125328, an entry inside the library object at 0x125300): out = v * s,
+@@ -33,10 +33,10 @@ void func_001252C0(gaddr out, gaddr v) {
+ void func_00125328(gaddr out, gaddr v, float s) {
+     float in[4];
+ 
+-    memcpy(in, G(v), sizeof in);
++    openrac_ld_floats(in, v, 4);
+     const float r[4] = {in[0] * s, in[1] * s, in[2] * s, in[3] * s};
+ 
+-    memcpy(G(out), r, sizeof r);
++    openrac_st_floats(out, r, 4);
+ }
+ #endif
+ 
+@@ -62,7 +62,7 @@ void func_00125358(gaddr m) {
+          0.0f,
+          0.0f,
+          1.0f};
+-    memcpy(G(m), unit, sizeof unit);
++    openrac_st_floats(m, unit, 16);
+ }
+ #endif
+ 
+@@ -85,14 +85,14 @@ void func_L00_0025C710(gaddr out, gaddr a, gaddr b, float t) {
+     float vb[4];
+     float r[4];
+ 
+-    memcpy(va, G(a), sizeof(va));
+-    memcpy(vb, G(b), sizeof(vb));
++    openrac_ld_floats(va, a, 4);
++    openrac_ld_floats(vb, b, 4);
+ 
+     /* Each of the four floats. */
+     for (int i = 0; i < 4; ++i) {
+         r[i] = func_L00_0025C700(va[i], vb[i], t);
+     }
+ 
+-    memcpy(G(out), r, sizeof(r));
++    openrac_st_floats(out, r, 4);
+ }
+ #endif
 diff --git a/port/game/rac1/host/water.c b/port/game/rac1/host/water.c
 index 27ef873..a0d9544 100644
 --- a/port/game/rac1/host/water.c
@@ -8889,7 +9416,7 @@ index b9c27cb..cba8459 100644
          rac1_effect_quad_id = arg != 0 && (arg & 0xFF) == 0 ? arg + 1 : 0;
  
 diff --git a/port/game/rac1/host/world.c b/port/game/rac1/host/world.c
-index c8d4750..83173ef 100644
+index c8d4750..e5b9556 100644
 --- a/port/game/rac1/host/world.c
 +++ b/port/game/rac1/host/world.c
 @@ -158,13 +158,13 @@ static int in_level(void) {
@@ -9237,6 +9764,15 @@ index c8d4750..83173ef 100644
  
      /* No eyes, no vars, or a trigger in state 0 (assumed: not yet set up): nothing to move. */
      if (eyes_count == 0 || vars == 0 || GREF(uint8_t, moby + MOBY_STATE) == 0) {
+@@ -891,7 +891,7 @@ static void trigger_sees_the_party(gaddr moby) {
+     const gaddr own = use_camera ? TRIGGER_CAMERA : HERO + 0x80u;
+     float place[3];
+ 
+-    memcpy(place, G(own), sizeof place);
++    openrac_ld_floats(place, own, 3);
+ 
+     /* This game's own place is inside: the trigger sees it already. */
+     if (in_trigger_zone(moby, vars, place)) {
 @@ -945,7 +945,7 @@ int rac1_moby_gate(gaddr moby, int phase) {
      rac1_metal_detect(moby);
  
@@ -9324,7 +9860,21 @@ index c8d4750..83173ef 100644
  
      /* The level is drawn only under the pause menu, with the level's camera up. */
      if (pause_menu && live_picture && (first || swapped)) {
-@@ -1350,7 +1350,7 @@ int rac1_world_moby_run(int32_t slot, openrac_game_moby_run* out) {
+@@ -1314,9 +1314,11 @@ int rac1_world_camera_position(float out[3]) {
+ 
+     /* Under the pause menu the level's camera is the one kept. */
+     if (!main_context() && level_view.load == rac1_moby_generation()) {
+-        memcpy(out, level_view.camera + 0x140, 3 * sizeof(float));
++        for (unsigned i = 0; i < 3; ++i) {
++            out[i] = openrac_ld_f32(level_view.camera + 0x140 + 4u * i);
++        }
+     } else {
+-        memcpy(out, G(OPENRAC_DATA(CAMERA_POSITION)), 3 * sizeof(float));
++        openrac_ld_floats(out, OPENRAC_DATA(CAMERA_POSITION), 3);
+     }
+ 
+     return 1;
+@@ -1350,7 +1352,7 @@ int rac1_world_moby_run(int32_t slot, openrac_game_moby_run* out) {
          memcpy(out->level_camera, level_view.camera + 0x140, sizeof out->level_camera);
      }
  
@@ -9333,7 +9883,7 @@ index c8d4750..83173ef 100644
      /* 0 the level's mobys, 1 the pause menu's. */
      out->context = main_context() ? 0 : 1;
      const gaddr base = array_base();
-@@ -1368,13 +1368,13 @@ int rac1_world_moby_run(int32_t slot, openrac_game_moby_run* out) {
+@@ -1368,13 +1370,13 @@ int rac1_world_moby_run(int32_t slot, openrac_game_moby_run* out) {
      }
  
      out->update_dist = GREF(uint8_t, m + MOBY_DIST);
@@ -9548,6 +10098,81 @@ index b536fc4..fefb129 100644
  }
  
  }  // namespace openrac::runtime
+diff --git a/port/runtime/guest.cpp b/port/runtime/guest.cpp
+index 760d1a8..2681e2a 100644
+--- a/port/runtime/guest.cpp
++++ b/port/runtime/guest.cpp
+@@ -1035,7 +1035,7 @@ std::uint32_t code_word(gaddr at) {
+     if (at >= g_foreign_code.low && at + 4 <= g_foreign_code.high) {
+         std::memcpy(&w, g_foreign_code.image + (at - g_foreign_code.low), 4);
+     } else {
+-        std::memcpy(&w, G(at), 4);
++        w = openrac_ld_u32(G(at));
+     }
+ 
+     return w;
+@@ -1126,7 +1126,10 @@ openrac_host_fn leaf_function(gaddr address) {
+ 
+     std::array<std::uint32_t, 2> w{};
+ 
+-    std::memcpy(w.data(), G(address), sizeof(w));
++    // The console's words are little-endian.
++    w[0] = openrac_ld_u32(G(address));
++    w[1] = openrac_ld_u32(G(address + 4));
++
+     const bool returns_zero =
+         w[1] == 0 || w[1] == 0x0000102Du || w[1] == 0x00001025u || w[1] == 0x00001021u;
+ 
+@@ -4563,10 +4566,11 @@ std::uint32_t loaded_word(const ForeignProgram& p, const ForeignFrame& f, gaddr
+ 
+     // The loaded program's bytes under the foreign data are in the saved copy.
+     if (at >= p.low && at + 4 <= p.data_high) {
+-        std::memcpy(&w, f.saved.data() + (at - p.low), 4);
++        // The saved copy holds the console's little-endian bytes too.
++        w = openrac_ld_u32(f.saved.data() + (at - p.low));
+     } else {
+         // Elsewhere the loaded program's word is in memory.
+-        std::memcpy(&w, G(at), 4);
++        w = openrac_ld_u32(G(at));
+     }
+ 
+     return w;
+@@ -4602,7 +4606,7 @@ void carry_words_in(
+ 
+             const std::uint32_t w = became[n];
+ 
+-            std::memcpy(G(b.from + k), &w, 4);
++            openrac_st_u32(G(b.from + k), w);
+             f.entered.push_back(w);
+         }
+     }
+@@ -4634,7 +4638,7 @@ void carry_words_back(ForeignProgram& p, ForeignFrame& f, const LevelMap& there)
+         for (std::uint32_t k = 0; k < b.size; k += 4, ++n) {
+             std::uint32_t w = 0;
+ 
+-            std::memcpy(&w, G(b.from + k), 4);
++            w = openrac_ld_u32(G(b.from + k));
+ 
+             // The word is as it was carried in: the foreign code did not change it.
+             if (n < f.entered.size() && w == f.entered[n]) {
+@@ -4649,7 +4653,7 @@ void carry_words_back(ForeignProgram& p, ForeignFrame& f, const LevelMap& there)
+                 std::memcpy(f.saved.data() + (at - p.low), &moved, 4);
+             } else {
+                 // Elsewhere it goes straight into memory.
+-                std::memcpy(G(at), &moved, 4);
++                openrac_st_u32(G(at), moved);
+             }
+         }
+     }
+@@ -4811,7 +4815,7 @@ void openrac_guest_foreign_set(gaddr address, uint32_t value) {
+         return;
+     }
+ 
+-    std::memcpy(G(address), &value, 4);
++    openrac_st_u32(G(address), value);
+     // A carried word: what it was carried in as becomes this, so leave carries none of it back.
+     const std::vector<ForeignBlock>& blocks = p.blocks[f.loaded];
+     const std::vector<std::size_t>& first = p.first_words[f.loaded];
 diff --git a/port/runtime/host_env.cpp b/port/runtime/host_env.cpp
 index 2822e5c..2ada904 100644
 --- a/port/runtime/host_env.cpp
@@ -9585,7 +10210,7 @@ index 2822e5c..2ada904 100644
 +}
 +#endif
 diff --git a/port/runtime/include/openrac/guest.h b/port/runtime/include/openrac/guest.h
-index e78bc2c..31c70fe 100644
+index e78bc2c..f736b1f 100644
 --- a/port/runtime/include/openrac/guest.h
 +++ b/port/runtime/include/openrac/guest.h
 @@ -32,8 +32,54 @@ extern "C" {
@@ -9679,7 +10304,7 @@ index e78bc2c..31c70fe 100644
  
  /* The host compiler does not know that RAM and its uncached aliases are the
   * same memory: a write through one alias and a read through another in the
-@@ -205,6 +275,103 @@ static inline gaddr openrac_guest_ram_address(gaddr address) {
+@@ -205,6 +275,116 @@ static inline gaddr openrac_guest_ram_address(gaddr address) {
   * hands to the hardware, which the port reads after the call). */
  #define GBARRIER() __asm__ __volatile__("" : : : "memory")
  
@@ -9778,6 +10403,19 @@ index e78bc2c..31c70fe 100644
 +    uint64_t bits;
 +    memcpy(&bits, &v, sizeof bits);
 +    openrac_st_u64(p, bits);
++}
++
++/* Copies COUNT floats between game memory and the host, each converted. */
++static inline void openrac_ld_floats(float* out, gaddr at, unsigned count) {
++    for (unsigned i = 0; i < count; ++i) {
++        out[i] = openrac_ld_f32((const void*)G(at + 4u * i));
++    }
++}
++
++static inline void openrac_st_floats(gaddr at, const float* in, unsigned count) {
++    for (unsigned i = 0; i < count; ++i) {
++        openrac_st_f32((void*)G(at + 4u * i), in[i]);
++    }
 +}
 +
  /* ---- Locals whose address is taken ----
