@@ -1119,3 +1119,12 @@ Rodar no console o XEX com o runtime de 32 bits (janelas) e ler o log.
 ### Resultado
 - Build 360 linka; `default.xex` reempacotado.
 - 2ª causa da tela preta: `NtCreateFile` com `root_directory = 0` não resolve `game:`; o kernel procura os drives em `OB_DOS_DEVICES` (0xFFFFFFFD), como o `path.c` do xsdk. Corrigido em `xsdk_file.c`.
+
+## 2026-12-16 · Sessão 58 — Memory card sem ruído
+
+### O que foi feito
+- `mc.c`: o `mkdir` da pasta do primeiro card só roda quando ela falta (o xsdk loga a colisão a cada consulta do jogo).
+
+### Resultado
+- Boot no console: imagem no display, 0 erros de leitura de disco, level program carregado, sem crash.
+- Build 360 e PC linkam; `default.xex` reempacotado.

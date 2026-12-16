@@ -1161,7 +1161,7 @@ index d110a63..48e8f64 100644
          /* A null string writes nothing. */
          if (text != 0) {
 diff --git a/port/game/common/lib/mc.c b/port/game/common/lib/mc.c
-index 8c5fd01..7f0b1be 100644
+index 8c5fd01..19895f0 100644
 --- a/port/game/common/lib/mc.c
 +++ b/port/game/common/lib/mc.c
 @@ -146,8 +146,8 @@ static int finish(int cmd, int result) {
@@ -1175,7 +1175,21 @@ index 8c5fd01..7f0b1be 100644
          return 0;
      }
  
-@@ -496,17 +496,17 @@ int openrac_lib_sceMcGetInfo(int port, int slot, gaddr type, gaddr free_clusters
+@@ -472,9 +472,10 @@ static int card_present(int port) {
+         return 0;
+     }
+ 
+-    /* The first card is always inserted, so its folder is made when it is missing. */
+-    if (port == 0) {
+-        make_dir(path); /* the first card is always inserted */
++    /* The first card is always inserted, so its folder is made when it is missing (made again,
++     * the console's mkdir logs the collision every time it is asked). */
++    if (port == 0 && stat(path, &st) != 0) {
++        make_dir(path);
+     }
+ 
+     return stat(path, &st) == 0;
+@@ -496,17 +497,17 @@ int openrac_lib_sceMcGetInfo(int port, int slot, gaddr type, gaddr free_clusters
  
      /* The game may leave out the outputs it does not want. */
      if (type != 0) {
@@ -1196,7 +1210,7 @@ index 8c5fd01..7f0b1be 100644
      }
  
      return finish(MC_GET_INFO, MC_OK);
-@@ -1808,7 +1808,18 @@ int openrac_lib_sceMcGetDir(
+@@ -1808,7 +1809,18 @@ int openrac_lib_sceMcGetDir(
  
      /* Entries go into the game's table until it is full or the listing ends. */
      while (n < max && listing_next < listing_count) {
@@ -1216,7 +1230,7 @@ index 8c5fd01..7f0b1be 100644
          n++;
      }
  
-@@ -1905,20 +1916,20 @@ int openrac_lib_sceMcSync(int mode, gaddr cmd, gaddr result) {
+@@ -1905,20 +1917,20 @@ int openrac_lib_sceMcSync(int mode, gaddr cmd, gaddr result) {
      /* With the library's state in game memory, the result is read from there. */
      if (state_command != 0) {
          /* No command word: no command has finished. */
@@ -1241,7 +1255,7 @@ index 8c5fd01..7f0b1be 100644
          }
  
          return 1;
-@@ -1933,12 +1944,12 @@ int openrac_lib_sceMcSync(int mode, gaddr cmd, gaddr result) {
+@@ -1933,12 +1945,12 @@ int openrac_lib_sceMcSync(int mode, gaddr cmd, gaddr result) {
  
      /* The game may leave out the command it does not want. */
      if (cmd != 0) {
