@@ -9,11 +9,12 @@ Atualizado em: **2026-12-16**
   **360** (`openrac-rac1-pal`, ELF32 PowerPC big-endian, 30,7 MB). As lacunas de
   host que faltavam foram fechadas (P20 fechada) e o inteiro de 128 bits do
   360 tem representação provisória (ADR-010).
-- **Próximo passo exato:** empacotar o ELF em XEX (`out/work/xsdk/tools/elf2xex.py`,
-  P09) e rodar no console ou no Xenia para ver onde o programa para; o backend de
-  plataforma do 360 (ADR-009) é o trabalho seguinte. Antes de jogar, o M8.2
-  (endianness dos dados do jogo, P13) e a aritmética de 128 bits (P21) são
-  requisitos conhecidos.
+- **Próximo passo exato:** o XEX já existe (`out/work/xex/openrac-rac1-pal.xex`,
+  e a pasta de teste `out/work/xex/openrac-boot/` com `default.xex` e o
+  LEIA-ME). Rodar no console RGH/JTAG e devolver o log: o programa para cedo
+  enquanto não houver a pasta de dados do jogo. Depois: montar `iso_data/rac1` +
+  `sectors.tsv` com `tools/extractor.py` (pede ~5 GB livres; o host tem 6,9 GB
+  com o ISO de 4,2 GB) e seguir o backend de plataforma do 360 (ADR-009).
 - **Bloqueio:** nenhum de build; os de semântica estão em P13/P21.
 - **Ambiente:** Linux Mint 22.2 (Ubuntu 24.04), `remux-server`, 4 núcleos.
   Toolchain xsdk em `~/xsdk-gcc` (GCC 15.3.0); árvore do xsdk em

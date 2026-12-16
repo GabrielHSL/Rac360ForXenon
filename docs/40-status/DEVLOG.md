@@ -885,6 +885,9 @@ Retomar do handoff da sessão 44 e fechar as lacunas de host até `openrac-rac1-
 - **360:** `openrac-rac1-pal` linkou: ELF32 PowerPC big-endian, 30,7 MB
   (`/tmp/opencode/port-build-360b`).
 - **PC:** o build de referência continua linkando (677 arestas, x86-64).
+- **XEX:** `out/work/xsdk/tools/elf2xex.py` empacotou o ELF em XEX2
+  (`out/work/xex/openrac-rac1-pal.xex`, 15,5 MB) e a pasta de teste
+  `out/work/xex/openrac-boot/` está pronta para o console.
 - Testes do hostgen: 291 + 32 OK.
 
 ### Descobertas
