@@ -1,6 +1,6 @@
 # ADR-011 · Modelo de endianness: memória fiel ao PS2 com swap por acesso
 
-- **Status:** Proposto (núcleo implementado; prova de boot pendente)
+- **Status:** Aceito (2026-12-16)
 - **Data:** 2026-12-16
 - **Relacionado:** ADR-006, P13, P25; `docs/10-arquitetura/ENDIANNESS-M8.md`
 

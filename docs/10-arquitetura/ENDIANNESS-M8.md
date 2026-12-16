@@ -101,6 +101,9 @@ Os `GREF` por tipo: `float` 31.987, `int` 15.540, `f32` 8.911, `gaddr` 7.915,
 - Os 2.009 tipos distintos confirmam que a conversão por formato do modelo B é
   trabalho aberto e arriscado; o modelo A troca isso por helpers por largura
   (8/16/32/64/128), que o PPC já tem em instrução (`lwbrx`/`stwbrx`).
+- O modelo A também toca o C escrito à mão: 1.388 usos de `GREF` em
+  rac1+common+runtime (3.173 com rac2/rac3), mecanizáveis por um script de AST
+  (clang), mas trabalho real. No modelo B esse C fica intocado.
 - O custo do modelo A é por acesso: precisa ser medido no console antes de
   fechar (mesmo método do P19).
 
