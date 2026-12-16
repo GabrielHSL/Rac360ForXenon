@@ -1067,3 +1067,14 @@ Rodar no console o XEX com o runtime de 32 bits (janelas) e ler o log.
 
 ### Pendência
 - P23 segue: display (vídeo), áudio e relógio do backend; o renderer é M10.
+
+## 2026-12-16 · Sessão 54 — Backend 360: display
+
+### O que foi feito
+- `vsync.cpp`: no 360, o primeiro blank abre o `rac::platform::Display` e cada tick limpa um frame
+  e o apresenta (não bloqueante, `begin(0)`, para o pacing continuar sendo o do port).
+- `video.cpp` e `time.cpp` do `platform/src/xbox360` entram no runtime quando o alvo é o xsdk.
+
+### Resultado
+- Build 360 linka; `default.xex` reempacotado. A tela deve sair do preto para uma cor que muda
+  lentamente, provando o caminho de vídeo.

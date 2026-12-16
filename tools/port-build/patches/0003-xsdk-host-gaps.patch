@@ -2338,19 +2338,19 @@ index 401bdeb..a64cd87 100644
  }
  
 diff --git a/port/game/common/program/game_host.cpp b/port/game/common/program/game_host.cpp
-index 3a996f3..e8db997 100644
+index 3a996f3..f9f018b 100644
 --- a/port/game/common/program/game_host.cpp
 +++ b/port/game/common/program/game_host.cpp
-@@ -56,6 +56,9 @@
- #include "renderer/textures/texture.h"
+@@ -57,6 +57,9 @@
  #include "scene/moby_pose.h"
  #include "settings.h"
+ #endif
 +#if defined(__XSDK__)
 +#include "rac/platform/input.h"
 +#endif
- #endif
  
  #ifndef OPENRAC_FRONTEND
+ // A headless game has no enhanced simulation to replace the original water.
 @@ -100,7 +103,7 @@ namespace {
  // The game memory at `address` as a `T`, the address G (openrac/guest.h) gives, typed.
  template <typename T>
@@ -2458,10 +2458,28 @@ index 89b4f57..ac02c0a 100644
      sigaction(SIGUSR2, &action, nullptr);
      // The watcher thread checks the blanks twice a second and ends after it signals the game once.
 diff --git a/port/game/common/program/vsync.cpp b/port/game/common/program/vsync.cpp
-index 8ce8c10..5956cc3 100644
+index 8ce8c10..2d47beb 100644
 --- a/port/game/common/program/vsync.cpp
 +++ b/port/game/common/program/vsync.cpp
-@@ -117,7 +117,7 @@ void crash_test() {
+@@ -17,6 +17,7 @@
+ #include <cstdlib>
+ #include <cstring>
+ #include <format>
++#include <memory>
+ #include <optional>
+ #include <span>
+ #include <string>
+@@ -34,6 +35,9 @@
+ #include "openrac/guest.h"
+ #include "openrac/memory.h"
+ #include "openrac/sound_engine.h"
++#if defined(__XSDK__)
++#include "rac/platform/video.h"
++#endif
+ #include "program/control.h"
+ #include "program/moby_states.h"
+ #include "program/program.h"
+@@ -117,7 +121,7 @@ void crash_test() {
      // Each kind fails in its own way; an unknown kind does nothing.
      if (k == "segv") {
          // 0x0F000000 is past the game's memory, so the access is not mapped (assumed).
@@ -2470,7 +2488,7 @@ index 8ce8c10..5956cc3 100644
      } else if (k == "host") {
          // Address 16 of the host is never mapped.
          // NOLINTNEXTLINE(performance-no-int-to-ptr): the test needs a host address that is never mapped
-@@ -234,7 +234,7 @@ void apply_writes() {
+@@ -234,7 +238,7 @@ void apply_writes() {
              && now < static_cast<std::int64_t>(frame + length)) {
              const std::uint32_t word = static_cast<std::uint32_t>(value);
  
@@ -2479,7 +2497,44 @@ index 8ce8c10..5956cc3 100644
          }
  
          // The next entry follows a comma; with none, the script is done.
-@@ -345,8 +345,9 @@ void keep_sixty_hz() {
+@@ -243,6 +247,36 @@ void apply_writes() {
+     }
+ }
+ 
++#if defined(__XSDK__)
++// The console's display, opened at the first blank: each tick clears a frame and shows it at the
++// display's rate. The game's drawing is the renderer's (M10); until then a cleared frame proves
++// the video path and gives the console something to show.
++std::unique_ptr<rac::platform::Display> g_display;
++bool g_display_tried;
++
++// Shows a cleared frame, or nothing when the display or a free front buffer is missing (never
++// waiting: the tick's own pacing stays the port's).
++void present_blank() {
++    if (!g_display_tried) {
++        g_display_tried = true;
++        std::string error;
++        g_display = rac::platform::Display::open(error);
++        if (g_display == nullptr) {
++            log::warn("display: {}", error);
++            return;
++        }
++    }
++    if (g_display == nullptr) {
++        return;
++    }
++    if (rac::platform::Frame frame = g_display->begin(0); frame.valid()) {
++        // A dark blue that changes slowly, so a shown frame differs from a black screen.
++        frame.clear(0xFF000000u | ((static_cast<std::uint32_t>(g_frame) & 0xFFu) << 8));
++        g_display->present();
++    }
++}
++#endif
++
+ // When the game's work for the next tick began: the end of the wait before it (the clock's epoch
+ // before the first).
+ // NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables): kept between calls of end_game_tick, a free function of program.h, as g_next_frame is
+@@ -345,8 +379,9 @@ void keep_sixty_hz() {
      const openrac_front_end* fe = openrac_game_front_end;
  
      // Only a game with the choice has it set back, and only when it reads 50 Hz.
@@ -2491,7 +2546,7 @@ index 8ce8c10..5956cc3 100644
      }
  }
  
-@@ -605,7 +606,7 @@ const TickSwitches& tick_switches() {
+@@ -605,7 +640,7 @@ const TickSwitches& tick_switches() {
  // The start value and the multiplier are FNV-1a's 64-bit ones (documented).
  std::uint64_t hash_words(unsigned long address, unsigned long count) {
      std::uint64_t hash = 0xcbf29ce484222325ull;
@@ -2500,7 +2555,7 @@ index 8ce8c10..5956cc3 100644
      unsigned long n = count;
  
      // Two words, 8 bytes, a lane; the shift by 29 mixes the high bits down.
-@@ -664,7 +665,7 @@ void watch_entry(const char* at, std::string& line) {
+@@ -664,7 +699,7 @@ void watch_entry(const char* at, std::string& line) {
          const gaddr at_word = static_cast<gaddr>(address + 4 * i);
          const gaddr from = watched_address(kind, at_word);
  
@@ -2509,6 +2564,16 @@ index 8ce8c10..5956cc3 100644
          float f = 0.0f;
  
          std::memcpy(&f, &w, 4);
+@@ -888,6 +923,9 @@ int end_game_tick() {
+ #endif
+ 
+     yield_tick();
++#if defined(__XSDK__)
++    present_blank();
++#endif
+     const TickPicture picture = take_picture();
+     const Resume resume{};
+ 
 diff --git a/port/game/rac1/host/boot.c b/port/game/rac1/host/boot.c
 index 495ee8f..8f0f034 100644
 --- a/port/game/rac1/host/boot.c
