@@ -1,6 +1,6 @@
 # ADR-007 · Renderização GS → Xenos: spike antes da decisão
 
-- **Status:** Aceito
+- **Status:** Aceito · decisão do caminho: **C** (2026-12-16, ver o fim)
 - **Aprovado em:** 2026-12-15
 - **Data:** 2026-12-15
 - **Relacionado:** R02, ADR-004, ADR-005
@@ -42,3 +42,9 @@ com partes do renderer de alto nível (B) migradas onde ganharem desempenho.
 - Emular GS completo em software: pesado demais no PPE.
 - Só alto nível: risco de não caber na Xenos/GPU do xsdk.
 - Só gravação/replay: pode limitar efeitos e exigir muitos shaders.
+
+## Decisão do caminho (2026-12-16)
+
+O usuário escolheu o **caminho C** (gravar lotes do GS e redesenhar), a seguir
+integralmente. O plano de implementação e o inventário do que existe estão em
+[../10-arquitetura/RENDERER-360.md](../10-arquitetura/RENDERER-360.md).

@@ -1,0 +1,61 @@
+# Renderer do 360 pelo caminho C (replay do GS)
+
+- **Status:** em implementação (primeira fatia)
+- **Data:** 2026-12-16
+- **Relacionado:** ADR-007 (decisão C), ADR-009, P23
+
+## O que já existe
+
+- O port interpreta os pacotes GIF/GS em `port/renderer/direct/` (7.107 linhas só em
+  `direct.cpp`/`direct.h`/`gs.h`/`draw_state.h`): estado do GS, texturas, vértices e a
+  montagem dos draw calls.
+- Todo o desenho chama o GL por um único ponto: o namespace `openrac::gl`
+  (`port/renderer/gl/gl.h`, 478 linhas), que declara só o que o renderer usa (~100
+  entry points) com os nomes e constantes do GL. `direct.cpp` faz 139 chamadas
+  `gl*`.
+- O port tem backend OpenGL e Vulkan no PC; no 360 não há nenhum dos dois.
+- O display do 360 já funciona (`rac::platform::Display`, validado no console).
+
+## Onde o backend C do 360 se encaixa
+
+O caminho C tem duas metades:
+
+1. **Gravar os lotes do GS** (já existe: o interpretador direto produz draws com
+   estado e vértices).
+2. **Redesenhar na Xenos**: implementar o desenho por trás da interface que o
+   renderer usa e traduzir o estado GS para a GPU do xsdk (`xsdk/gpu.h`,
+   comandos por anel; ou `vulkan4xenon`, que é Vulkan 1.0 sobre ela).
+
+O encaixe preferido é `openrac::gl`: uma implementação do namespace para o
+360, sem tocar no interpretador. Isso mantém o mesmo código de jogo no PC e no
+console e é o que permite comparar saída.
+
+## Dificuldades medidas
+
+- **Shaders**: o renderer compila GLSL em tempo de execução
+  (`renderer_shaders.h`); a Xenos precisa de microcódigo de vertex/pixel shader
+  equivalente. É a parte mais cara: cada shader do port vira um par de shaders
+  Xenos.
+- **Texturas**: formatos PS2 (paletizados, swizzled) → formatos Xenos; o port já
+  converte para GL, então a conversão em si existe, falta o upload na Xenos.
+- **Framebuffer/feedback**: o renderer lê o framebuffer de volta
+  (`glCopyTexSubImage2D`, `glReadPixels`); a Xenos com resolve explícito exige o
+  caminho inverso.
+- **Desempenho**: o PPE também roda o jogo; o desenho precisa sair da CPU.
+
+## Plano por fatias
+
+1. **Prova de desenho na Xenos dentro do port**: um triângulo de tela cheia com
+   uma textura e um pixel shader mínimo, apresentado pelo `Display`. Valida o
+   upload de textura, o vertex/pixel shader e o comando de draw pelo código do
+   port. (A xsdk já tem exemplos e shaders.)
+2. **Implementação de `openrac::gl` para o 360**: as funções de estado
+   (glEnable/glDepthFunc/glBlendFunc...), depois texturas e buffers, por fim
+   `glDrawArrays`.
+3. **Primeiro shader do GS** traduzido (triângulo texturizado do mundo).
+4. **Título desenha** (menus) e depois **um nível**, comparando com o build x86.
+5. **Medir fps** e otimizar (VU1, batches, eDRAM).
+
+## Critério de saída
+
+O mesmo do ADR-007: um nível do R&C1 desenhado corretamente, ≥ 30 fps estáveis.
