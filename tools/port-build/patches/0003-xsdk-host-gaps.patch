@@ -165,6 +165,50 @@ index 3070088..2f6283c 100644
      // A library another user could swap is refused before it runs.
      if (const std::string why = writable_by_others(path); !why.empty()) {
          error = why;
+diff --git a/port/game/common/mod_scripts.cpp b/port/game/common/mod_scripts.cpp
+index f232768..321c289 100644
+--- a/port/game/common/mod_scripts.cpp
++++ b/port/game/common/mod_scripts.cpp
+@@ -325,7 +325,7 @@ void check_address(lua_State* lua, std::uint64_t address, std::size_t size) {
+ // Pushes the value of `kind` at game address `address`, raising an error past game RAM.
+ void push_memory(lua_State* lua, std::uint8_t kind, std::uint32_t address) {
+     check_address(lua, address, kind_size(kind));
+-    const std::uint8_t* p = openrac_guest_base + address;
++    const std::uint8_t* p = static_cast<const std::uint8_t*>(G(address));
+ 
+     // Each kind is read at its own width and sign, little-endian as the console stores it.
+     switch (kind) {
+@@ -378,7 +378,7 @@ void push_memory(lua_State* lua, std::uint8_t kind, std::uint32_t address) {
+ // Writes `value` as `kind` at game address `address`, raising an error past game RAM.
+ void write_memory(lua_State* lua, std::uint8_t kind, std::uint32_t address, double value) {
+     check_address(lua, address, kind_size(kind));
+-    std::uint8_t* p = openrac_guest_base + address;
++    std::uint8_t* p = static_cast<std::uint8_t*>(G(address));
+ 
+     // A float is stored as its bits; the integer path would cut it to a whole number.
+     if (kind == OPENRAC_SV_F32) {
+@@ -606,7 +606,7 @@ int api_pvars(lua_State* lua) {
+         if (m->classes[i].number == number) {
+             std::uint32_t base = 0;
+ 
+-            std::memcpy(&base, openrac_guest_base + moby + m->pvars_offset, 4);
++            std::memcpy(&base, G(moby + m->pvars_offset), 4);
+             auto* p = static_cast<Pvars*>(lua_newuserdata(lua, sizeof(Pvars)));
+ 
+             *p = {&m->classes[i], base};
+diff --git a/port/game/common/program/game_host.cpp b/port/game/common/program/game_host.cpp
+index 3a996f3..408fdd0 100644
+--- a/port/game/common/program/game_host.cpp
++++ b/port/game/common/program/game_host.cpp
+@@ -100,7 +100,7 @@ namespace {
+ // The game memory at `address` as a `T`, the address G (openrac/guest.h) gives, typed.
+ template <typename T>
+ T* guest_at(gaddr address) {
+-    return reinterpret_cast<T*>(openrac_guest_base + address);
++    return static_cast<T*>(G(address));
+ }
+ 
+ #ifdef OPENRAC_FRONTEND
 diff --git a/port/game/common/program/options.cpp b/port/game/common/program/options.cpp
 index db4b385..b9c1b89 100644
 --- a/port/game/common/program/options.cpp
@@ -206,6 +250,40 @@ index 89b4f57..ac02c0a 100644
      sigemptyset(&action.sa_mask);
      sigaction(SIGUSR2, &action, nullptr);
      // The watcher thread checks the blanks twice a second and ends after it signals the game once.
+diff --git a/port/game/common/program/vsync.cpp b/port/game/common/program/vsync.cpp
+index 8ce8c10..0fb59cb 100644
+--- a/port/game/common/program/vsync.cpp
++++ b/port/game/common/program/vsync.cpp
+@@ -117,7 +117,7 @@ void crash_test() {
+     // Each kind fails in its own way; an unknown kind does nothing.
+     if (k == "segv") {
+         // 0x0F000000 is past the game's memory, so the access is not mapped (assumed).
+-        *reinterpret_cast<volatile std::uint32_t*>(openrac_guest_base + gaddr{0x0F000000u}) = 1;
++        *static_cast<volatile std::uint32_t*>(G(gaddr{0x0F000000u})) = 1;
+     } else if (k == "host") {
+         // Address 16 of the host is never mapped.
+         // NOLINTNEXTLINE(performance-no-int-to-ptr): the test needs a host address that is never mapped
+@@ -345,8 +345,9 @@ void keep_sixty_hz() {
+     const openrac_front_end* fe = openrac_game_front_end;
+ 
+     // Only a game with the choice has it set back, and only when it reads 50 Hz.
+-    if (fe != nullptr && fe->video_mode != 0 && openrac_guest_base[fe->video_mode] != 0) {
+-        openrac_guest_base[fe->video_mode] = 0;
++    if (fe != nullptr && fe->video_mode != 0
++        && static_cast<const std::uint8_t*>(G(fe->video_mode))[0] != 0) {
++        static_cast<std::uint8_t*>(G(fe->video_mode))[0] = 0;
+     }
+ }
+ 
+@@ -605,7 +606,7 @@ const TickSwitches& tick_switches() {
+ // The start value and the multiplier are FNV-1a's 64-bit ones (documented).
+ std::uint64_t hash_words(unsigned long address, unsigned long count) {
+     std::uint64_t hash = 0xcbf29ce484222325ull;
+-    const std::uint8_t* lane = openrac_guest_base + static_cast<gaddr>(address);
++    const std::uint8_t* lane = static_cast<const std::uint8_t*>(G(static_cast<gaddr>(address)));
+     unsigned long n = count;
+ 
+     // Two words, 8 bytes, a lane; the shift by 29 mixes the high bits down.
 diff --git a/port/runtime/crash.cpp b/port/runtime/crash.cpp
 index b536fc4..353810b 100644
 --- a/port/runtime/crash.cpp
@@ -393,7 +471,7 @@ index 2822e5c..2ada904 100644
 +}
 +#endif
 diff --git a/port/runtime/include/openrac/guest.h b/port/runtime/include/openrac/guest.h
-index e78bc2c..498755f 100644
+index e78bc2c..e0f0449 100644
 --- a/port/runtime/include/openrac/guest.h
 +++ b/port/runtime/include/openrac/guest.h
 @@ -32,8 +32,54 @@ extern "C" {
@@ -451,8 +529,44 @@ index e78bc2c..498755f 100644
  
  /* ---- The memory map, in game addresses ----
   *
+@@ -192,11 +238,35 @@ static inline gaddr openrac_guest_ram_address(gaddr address) {
+ }
+ 
+ /* The host pointer for a game address, and an lvalue of type T there. */
++#if defined(OPENRAC_32BIT)
++/* A 32-bit host has no 4 GB of address space: the runtime maps the guest's regions in windows and
++ * translates through them (tools/port-build/src/guest_windows.c), refusing an address outside
++ * them. Main RAM is most accesses, so it is the one compare inlined; the rest goes out of line. */
++int openrac_guest_map(uint32_t base, uint32_t size, void* host);
++void* openrac_guest_translate_slow(gaddr address);
++gaddr openrac_guest_address(const void* pointer);
++void openrac_guest_unmap_all(void);
++extern uint8_t* openrac_guest_ram;
++
++static inline void* openrac_guest_translate(gaddr address) {
++    if (address < openrac_guest_ram_size) {
++        return openrac_guest_ram + address;
++    }
++    return openrac_guest_translate_slow(address);
++}
++
++#define G(a) (openrac_guest_translate((gaddr)(a)))
++#define GREF(T, a) (*(T*)G(a))
++
++/* The game address of a host pointer into game memory. */
++#define GADDR(p) (openrac_guest_address((const void*)(p)))
++#else
+ #define G(a) ((void*)(openrac_guest_base + (gaddr)(a)))
+ #define GREF(T, a) (*(T*)G(a))
+ 
+ /* The game address of a host pointer into game memory. */
+ #define GADDR(p) ((gaddr)((const uint8_t*)(p) - openrac_guest_base))
++#endif
+ 
+ /* The host compiler does not know that RAM and its uncached aliases are the
+  * same memory: a write through one alias and a read through another in the
 diff --git a/port/runtime/memory.cpp b/port/runtime/memory.cpp
-index 01cc756..a65b62d 100644
+index 01cc756..baf8706 100644
 --- a/port/runtime/memory.cpp
 +++ b/port/runtime/memory.cpp
 @@ -86,6 +86,8 @@ std::uint32_t page_size() {
@@ -464,7 +578,40 @@ index 01cc756..a65b62d 100644
  #else
      return static_cast<std::uint32_t>(sysconf(_SC_PAGESIZE));
  #endif
-@@ -261,6 +263,9 @@ int ram_object() {
+@@ -96,6 +98,21 @@ std::uint32_t round_up(std::uint32_t size, std::uint32_t page) {
+     return (size + page - 1) / page * page;
+ }
+ 
++// The host bytes of a game address. On a 32-bit host the regions are windows (tools/port-build/src/
++// guest_windows.c) and `base` is null; elsewhere the address is an offset into the one reservation.
++std::uint8_t* guest_at(std::uint8_t* base, gaddr address) {
++#if defined(OPENRAC_32BIT)
++    (void)base;
++    return static_cast<std::uint8_t*>(openrac_guest_translate(address));
++#else
++    return base + address;
++#endif
++}
++
++const std::uint8_t* guest_at(const std::uint8_t* base, gaddr address) {
++    return guest_at(const_cast<std::uint8_t*>(base), address);
++}
++
+ }  // namespace
+ 
+ #if defined(_WIN32)
+@@ -251,6 +268,10 @@ void Memory::map_all() {
+ 
+ namespace {
+ 
++// The 4 GB reservation and its mapping are the 64-bit host's; a 32-bit host
++// maps windows in map_all instead.
++#if !defined(OPENRAC_32BIT)
++
+ #if !defined(OPENRAC_IOS)
+ // Returns a descriptor of an anonymous shared memory object for main RAM, or -1 when none can be
+ // made. The caller sizes it, maps it and closes it.
+@@ -261,6 +282,9 @@ int ram_object() {
  #elif defined(__linux__)
      // A memfd has no name in the file system to clean up.
      return memfd_create("openrac-ram", 0);
@@ -474,7 +621,7 @@ index 01cc756..a65b62d 100644
  #else
      // macOS and the other Unixes: a POSIX shared memory object, named for this process.
      char name[64];
-@@ -294,9 +299,15 @@ bool map_fixed(std::uint8_t* at, std::size_t size, int fd) {
+@@ -294,9 +318,15 @@ bool map_fixed(std::uint8_t* at, std::size_t size, int fd) {
  // Reserves the 4 GB without backing and returns its start. Ends the program when the address space
  // cannot be had.
  std::uint8_t* reserve() {
@@ -492,6 +639,292 @@ index 01cc756..a65b62d 100644
  
      // Without the 4 GB the game cannot run.
      if (reserved == MAP_FAILED) {
+@@ -405,15 +435,38 @@ void map_plain_regions(std::uint8_t* base) {
+         }
+     }
+ }
++#endif  // !OPENRAC_32BIT
+ 
+ }  // namespace
+ 
+ // POSIX: reserves the 4 GB without backing and maps main RAM, its aliases where it can, and the
+ // plain regions into it. Ends the program when the memory cannot be had.
+ void Memory::map_all() {
++#if defined(OPENRAC_32BIT)
++    // A 32-bit host has no room for a 4 GB reservation: each region is a window onto host memory
++    // (guest.h), and main RAM's views share it.
++    m_base = nullptr;
++    m_aliases = true;
++    auto map = [](gaddr address, std::uint32_t size, std::uint8_t* host) {
++        if (host == nullptr || !openrac_guest_map(address, size, host)) {
++            log::fatalf("could not map game memory at {:#x}", address);
++        }
++    };
++    auto backing = [](std::uint32_t size) -> std::uint8_t* {
++        return static_cast<std::uint8_t*>(std::calloc(1, round_up(size, page_size())));
++    };
++    std::uint8_t* const ram = backing(m_ram_size);
++    map(GUEST_RAM, m_ram_size, ram);
++    map(GUEST_RAM_UNCACHED, m_ram_size, ram);
++    map(GUEST_RAM_UNCACHED_ACCEL, m_ram_size, ram);
++    for (const Region& r : kPlainRegions) {
++        map(r.address, r.size, backing(r.size));
++    }
++#else
+     m_base = reserve();
+     m_aliases = map_ram(m_base, m_ram_size);
+     map_plain_regions(m_base);
++#endif
+ }
+ 
+ #endif
+@@ -492,17 +545,17 @@ std::span<std::uint8_t> Memory::bytes(gaddr address, std::size_t size) {
+         log::fatalf("game memory {:#010x}+{:#x} is not mapped", address, size);
+     }
+ 
+-    return {m_base + address, size};
++    return {guest_at(m_base, address), size};
+ }
+ 
+ void Memory::clear() {
+-    std::memset(m_base + GUEST_RAM, 0, m_ram_size);
++    std::memset(guest_at(m_base, GUEST_RAM), 0, m_ram_size);
+ 
+     // Then the plain regions.
+     for (const Region& r : kPlainRegions) {
+         // A region kept out of snapshots (the port's worlds) keeps its contents too.
+         if (r.saved) {
+-            std::memset(m_base + r.address, 0, r.size);
++            std::memset(guest_at(m_base, r.address), 0, r.size);
+         }
+     }
+ 
+@@ -529,14 +582,14 @@ bool Memory::save_snapshot(std::span<std::uint8_t> out) const {
+ 
+     std::size_t at = 0;
+ 
+-    std::memcpy(out.data() + at, m_base + GUEST_RAM, m_ram_size);
++    std::memcpy(out.data() + at, guest_at(m_base, GUEST_RAM), m_ram_size);
+     at += m_ram_size;
+ 
+     // The saved regions follow main RAM in kPlainRegions' order.
+     for (const Region& r : kPlainRegions) {
+         // A region kept out of snapshots is skipped.
+         if (r.saved) {
+-            std::memcpy(out.data() + at, m_base + r.address, r.size);
++            std::memcpy(out.data() + at, guest_at(m_base, r.address), r.size);
+             at += r.size;
+         }
+     }
+@@ -596,18 +649,18 @@ Tails copy_tails(
+ 
+     // Each tail is copied out before the snapshot overwrites it.
+     if (!tails.strings.empty()) {
+-        std::memcpy(tails.strings.data(), base + saved.strings_end, tails.strings.size());
++        std::memcpy(tails.strings.data(), guest_at(base, saved.strings_end), tails.strings.size());
+     }
+ 
+     // The statics' tail, the same way.
+     if (!tails.statics.empty()) {
+-        std::memcpy(tails.statics.data(), base + saved.statics_end, tails.statics.size());
++        std::memcpy(tails.statics.data(), guest_at(base, saved.statics_end), tails.statics.size());
+     }
+ 
+     // The static sites' tail, the same way.
+     if (!tails.static_sites.empty()) {
+         std::memcpy(
+-            tails.static_sites.data(), base + current.static_sites_begin, tails.static_sites.size()
++            tails.static_sites.data(), guest_at(base, current.static_sites_begin), tails.static_sites.size()
+         );
+     }
+ 
+@@ -623,18 +676,18 @@ void zero_unallocated(
+ ) {
+     // The strings' space past this process's end.
+     if (saved.strings_end > current.strings_end) {
+-        std::memset(base + current.strings_end, 0, saved.strings_end - current.strings_end);
++        std::memset(guest_at(base, current.strings_end), 0, saved.strings_end - current.strings_end);
+     }
+ 
+     // The statics' space, the same way.
+     if (saved.statics_end > current.statics_end) {
+-        std::memset(base + current.statics_end, 0, saved.statics_end - current.statics_end);
++        std::memset(guest_at(base, current.statics_end), 0, saved.statics_end - current.statics_end);
+     }
+ 
+     // The static sites' space, the same way; they grow down.
+     if (saved.static_sites_begin < current.static_sites_begin) {
+         std::memset(
+-            base + saved.static_sites_begin,
++            guest_at(base, saved.static_sites_begin),
+             0,
+             current.static_sites_begin - saved.static_sites_begin
+         );
+@@ -646,14 +699,14 @@ void zero_unallocated(
+ void copy_regions_in(std::uint8_t* base, std::uint32_t ram_size, std::span<const std::uint8_t> in) {
+     std::size_t at = 0;
+ 
+-    std::memcpy(base + GUEST_RAM, in.data() + at, ram_size);
++    std::memcpy(guest_at(base, GUEST_RAM), in.data() + at, ram_size);
+     at += ram_size;
+ 
+     // Then the regions, in the same order.
+     for (const Region& r : kPlainRegions) {
+         // Only the regions save_snapshot wrote are read back.
+         if (r.saved) {
+-            std::memcpy(base + r.address, in.data() + at, r.size);
++            std::memcpy(guest_at(base, r.address), in.data() + at, r.size);
+             at += r.size;
+         }
+     }
+@@ -669,18 +722,18 @@ void put_tails_back(
+ ) {
+     // The strings' tail at the snapshot's end.
+     if (!tails.strings.empty()) {
+-        std::memcpy(base + saved.strings_end, tails.strings.data(), tails.strings.size());
++        std::memcpy(guest_at(base, saved.strings_end), tails.strings.data(), tails.strings.size());
+     }
+ 
+     // The statics' tail, the same way.
+     if (!tails.statics.empty()) {
+-        std::memcpy(base + saved.statics_end, tails.statics.data(), tails.statics.size());
++        std::memcpy(guest_at(base, saved.statics_end), tails.statics.data(), tails.statics.size());
+     }
+ 
+     // The static sites' tail, the same way.
+     if (!tails.static_sites.empty()) {
+         std::memcpy(
+-            base + current.static_sites_begin, tails.static_sites.data(), tails.static_sites.size()
++            guest_at(base, current.static_sites_begin), tails.static_sites.data(), tails.static_sites.size()
+         );
+     }
+ 
+@@ -688,7 +741,7 @@ void put_tails_back(
+     // put back above.
+     if (saved.static_sites_begin > current.static_sites_begin) {
+         std::memset(
+-            base + current.static_sites_begin,
++            guest_at(base, current.static_sites_begin),
+             0,
+             saved.static_sites_begin - current.static_sites_begin
+         );
+@@ -732,6 +785,18 @@ bool Memory::restore_snapshot(
+ }
+ 
+ bool Memory::contains(const void* host, gaddr* address) const {
++#if defined(OPENRAC_32BIT)
++    // The windows answer; 0 also means the first byte of main RAM, so the address is translated
++    // back to tell "not found" from it.
++    const gaddr window_address = openrac_guest_address(host);
++
++    if (openrac_guest_translate(window_address) != host) {
++        return false;
++    }
++
++    *address = window_address;
++    return true;
++#else
+     auto* p = static_cast<const std::uint8_t*>(host);
+ 
+     // Any address in the reservation stands for a game address, mapped or not.
+@@ -742,6 +807,7 @@ bool Memory::contains(const void* host, gaddr* address) const {
+     *address = static_cast<gaddr>(p - m_base);
+ 
+     return true;
++#endif
+ }
+ 
+ }  // namespace openrac::runtime
+diff --git a/port/tests/ee_ops_test.cpp b/port/tests/ee_ops_test.cpp
+index 8275408..ed05caf 100644
+--- a/port/tests/ee_ops_test.cpp
++++ b/port/tests/ee_ops_test.cpp
+@@ -613,7 +613,7 @@ void test_unknown_pmul_changes_nothing() {
+ 
+ // Returns the bytes at game address `address`, as G gives them.
+ std::uint8_t* guest_bytes(gaddr address) {
+-    return openrac_guest_base + address;
++    return static_cast<std::uint8_t*>(G(address));
+ }
+ 
+ // Fills the `count` bytes at game address `address` with `first`, `first + 1`, and so on.
+diff --git a/port/tests/expanded_memory_test.cpp b/port/tests/expanded_memory_test.cpp
+index b53754e..0a6cbd8 100644
+--- a/port/tests/expanded_memory_test.cpp
++++ b/port/tests/expanded_memory_test.cpp
+@@ -12,7 +12,7 @@ namespace {
+ 
+ // Returns the guest word at `address`, as GREF reads and writes it.
+ std::uint32_t& guest_word(gaddr address) {
+-    return *reinterpret_cast<std::uint32_t*>(openrac_guest_base + address);
++    return *static_cast<std::uint32_t*>(G(address));
+ }
+ 
+ }  // namespace
+diff --git a/port/tests/guest_split_test.cpp b/port/tests/guest_split_test.cpp
+index d85996c..d9ec25f 100644
+--- a/port/tests/guest_split_test.cpp
++++ b/port/tests/guest_split_test.cpp
+@@ -50,7 +50,7 @@ using openrac::runtime::Memory;
+ 
+ // Returns the host pointer for the game address `address`: guest.h's G, without its C casts.
+ void* guest_pointer(gaddr address) {
+-    return openrac_guest_base + address;
++    return G(address);
+ }
+ 
+ // Returns the game memory at `address` as a `T`: guest.h's GREF, without its C casts.
+diff --git a/port/tests/memory_elf_test.cpp b/port/tests/memory_elf_test.cpp
+index fed941a..1d120f5 100644
+--- a/port/tests/memory_elf_test.cpp
++++ b/port/tests/memory_elf_test.cpp
+@@ -42,13 +42,13 @@ using openrac::runtime::read_elf;
+ std::uint32_t word(gaddr address) {
+     std::uint32_t value = 0;
+ 
+-    std::memcpy(&value, openrac_guest_base + address, sizeof(value));
++    std::memcpy(&value, G(address), sizeof(value));
+     return value;
+ }
+ 
+ // Writes `value` to the word at game address `address`.
+ void set_word(gaddr address, std::uint32_t value) {
+-    std::memcpy(openrac_guest_base + address, &value, sizeof(value));
++    std::memcpy(G(address), &value, sizeof(value));
+ }
+ 
+ // ---- map_all ----
+@@ -208,7 +208,7 @@ openrac_guest_allocation_state allocation_state() {
+ 
+ // Returns true when each of the `count` bytes at game address `address` is `value`.
+ bool all_bytes(gaddr address, unsigned count, std::uint8_t value) {
+-    const auto* p = openrac_guest_base + address;
++    const auto* p = static_cast<const std::uint8_t*>(G(address));
+ 
+     // Byte by byte, so any one that differs shows.
+     for (unsigned i = 0; i < count; i++) {
+@@ -282,7 +282,7 @@ void test_restore_keeps_allocations_newer_than_the_snapshot() {
+ 
+     CHECK(memory.restore_snapshot(snapshot, saved));
+     CHECK(word(kRamWord) == 0xAABB'CCDDu);
+-    CHECK(std::strcmp(reinterpret_cast<const char*>(openrac_guest_base + string), kText) == 0);
++    CHECK(std::strcmp(reinterpret_cast<const char*>(G(string)), kText) == 0);
+     CHECK(all_bytes(block, 24, 0x5A));
+     CHECK(all_bytes(now.static_sites_begin, saved.static_sites_begin - now.static_sites_begin, 0));
+     CHECK(allocation_state().strings_end == now.strings_end);
+diff --git a/port/tests/runtime_test.cpp b/port/tests/runtime_test.cpp
+index 152f00b..071a678 100644
+--- a/port/tests/runtime_test.cpp
++++ b/port/tests/runtime_test.cpp
+@@ -59,7 +59,7 @@ void test_memory_map() {
+     CHECK(m.mapped(0x12000000, 0x100));  // GS privileged registers
+ 
+     GREF(std::uint32_t, 0x00137C80) = 0x12345678u;
+-    CHECK(*reinterpret_cast<std::uint32_t*>(m.base() + 0x00137C80) == 0x12345678u);
++    CHECK(*static_cast<std::uint32_t*>(G(0x00137C80)) == 0x12345678u);
+ 
+     // Uncached aliases exist only where the platform could map them.
+     if (m.has_aliases()) {
 diff --git a/port/tools/hostgen/lower.py b/port/tools/hostgen/lower.py
 index 7397125..747a2bf 100644
 --- a/port/tools/hostgen/lower.py

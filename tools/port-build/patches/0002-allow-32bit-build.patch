@@ -1,6 +1,8 @@
+diff --git a/port/CMakeLists.txt b/port/CMakeLists.txt
+index 00d911c..3c754ec 100644
 --- a/port/CMakeLists.txt
 +++ b/port/CMakeLists.txt
-@@ -48,8 +48,9 @@
+@@ -48,8 +48,13 @@ if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
    set(CMAKE_BUILD_TYPE RelWithDebInfo)
  endif()
  
@@ -9,6 +11,22 @@
 +option(OPENRAC_32BIT "Map game memory in windows on a 32-bit host" OFF)
 +if(NOT CMAKE_SIZEOF_VOID_P EQUAL 8 AND NOT OPENRAC_32BIT)
 +  message(FATAL_ERROR "The port is 64-bit only: game memory is a 4 GB reservation (set OPENRAC_32BIT to map it in windows).")
++endif()
++if(OPENRAC_32BIT)
++  # guest.h and memory.cpp take the window path (tools/port-build/src/guest_windows.c).
++  add_compile_definitions(OPENRAC_32BIT=1)
  endif()
  if(MSVC AND NOT CMAKE_C_COMPILER_ID MATCHES "Clang")
    message(FATAL_ERROR "Build the port with Clang (clang-cl on Windows): the guest contract "
+@@ -302,6 +307,11 @@ add_library(openrac_runtime STATIC
+   runtime/host_env.cpp
+   runtime/memory.cpp
+ )
++# A 32-bit host maps the guest's regions in windows (Rac360ForXenon's C, outside the port tree).
++if(OPENRAC_32BIT)
++  target_sources(openrac_runtime PRIVATE
++    "${CMAKE_CURRENT_SOURCE_DIR}/../tools/port-build/src/guest_windows.c")
++endif()
+ target_include_directories(openrac_runtime PUBLIC runtime/include)
+ target_link_libraries(openrac_runtime PUBLIC openrac_common)
+ if(WIN32)

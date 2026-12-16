@@ -4,17 +4,14 @@ Atualizado em: **2026-12-16**
 
 ## Handoff (retomar daqui)
 
-- **Última sessão:** 2026-12-16 · Sessão 45 (o programa do jogo linka no 360).
-- **Estado:** o port linka nos dois mundos: **PC** (`openrac-rac1-pal` x86-64) e
-  **360** (`openrac-rac1-pal`, ELF32 PowerPC big-endian, 30,7 MB). As lacunas de
-  host que faltavam foram fechadas (P20 fechada) e o inteiro de 128 bits do
-  360 tem representação provisória (ADR-010).
-- **Próximo passo exato:** a pasta de jogo está pronta em
-  `out/work/game-packages/OpenRAC - Ratchet & Clank (PAL)/` (`default.xex` na
-  raiz + `iso_data/rac1`, sem ISO). Copiar para o console RGH/JTAG, rodar no
-  Aurora (ou pelo `default.xex`) e devolver o `default.log`: o programa para
-  cedo enquanto não houver backend de plataforma do 360. Depois: seguir o
-  backend (ADR-009).
+- **Última sessão:** 2026-12-16 · Sessão 46 (primeiro boot no console; runtime de 32 bits integrado).
+- **Estado:** o port linka nos dois mundos e **roda no console até a memória**: o
+  primeiro boot inicializou o runtime e parou na reserva de 4 GB; o modelo de
+  janelas do P19 foi integrado ao runtime (`OPENRAC_32BIT`), o build 360 linka e
+  um novo `default.xex` está na pasta de jogo.
+- **Próximo passo exato:** copiar o novo `default.xex` (só ele muda) para o
+  console e rodar de novo: espera-se passar da reserva e mapear as regiões em
+  janelas. Devolver o `default.log`. Depois: backend de plataforma do 360 (P23).
 - **Bloqueio:** nenhum de build; os de semântica estão em P13/P21.
 - **Ambiente:** Linux Mint 22.2 (Ubuntu 24.04), `remux-server`, 4 núcleos.
   Toolchain xsdk em `~/xsdk-gcc` (GCC 15.3.0); árvore do xsdk em

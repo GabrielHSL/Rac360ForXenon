@@ -902,3 +902,38 @@ Retomar do handoff da sessão 44 e fechar as lacunas de host até `openrac-rac1-
 - P13 (M8.2): os leitores de assets ainda leem multibyte cru no big-endian.
 - P21: aritmética/ABI de 128 bits além de cópia e zero.
 - P09/P12: empacotar o ELF em XEX e montar a pasta de jogo.
+
+## 2026-12-16 · Sessão 46 — Primeiro boot no console e runtime de 32 bits integrado
+
+### Objetivo
+Rodar o port no console, ler o log e destravar o primeiro bloqueio real.
+
+### O que foi feito
+- Pasta de jogo montada no formato de jogo extraído do 360 (default.xex na raiz,
+  arquivos do jogo ao lado, sem ISO) em `out/work/game-packages/OpenRAC - Ratchet & Clank (PAL)/`,
+  com os arquivos do disco extraídos por `tools/extractor.py`.
+- Primeiro boot no console: o port achou os dados e inicializou (sessão, jogo,
+  sistema, CPU), parando em `could not reserve 4 GB of address space for game memory`.
+- Integração do modelo de janelas do P19 ao runtime de verdade: `tools/port-build/src/guest_windows.c`,
+  `G()`/`GADDR()` com janelas no `guest.h` (`OPENRAC_32BIT`), `memory.cpp` mapeando as
+  regiões em janelas e traduzindo todos os acessos, `OPENRAC_32BIT` como definição
+  de compilação, e os usos diretos de `openrac_guest_base + endereço` (vsync,
+  game_host, mod_scripts) trocados por `G()`.
+- `default.xex` reempacotado (25 MB).
+
+### Resultado
+- Build 360 com o runtime de 32 bits: `[706/706] Linking CXX executable openrac-rac1-pal`.
+- Build PC: linka; testes do runtime no PC 5/5 (`runtime`, `expanded_memory`,
+  `guest_split`, `ee_ops`, `memory_elf`).
+- Caminho de 32 bits no host (`/tmp/opencode/port-build-32`, x86-64 com `OPENRAC_32BIT=ON`):
+  `runtime`, `expanded_memory` e `ee_ops` passam; `guest_split` e `memory_elf` ainda
+  falham (o segundo testa falhas do modelo plano de 64 bits) - P24.
+
+### Descobertas
+- O novo default de pasta de dados no 360 funcionou: o programa encontra `iso_data/rac1`
+  ao lado do `.xex` (o log do primeiro boot ainda era do XEX antigo, com `setenv`).
+- O log do console fica em `default.log` ao lado do `.xex` (o xsdk nomeia pelo executável).
+
+### Pendências
+- P22: novo teste no console com o XEX de 32 bits.
+- P23: backend de plataforma do 360 (ADR-009).
