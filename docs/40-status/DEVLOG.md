@@ -826,3 +826,18 @@ Rodar o probe de novo no console e comparar os tempos (P19).
 
 ### Conclusão
 - A tradução checada é viável: 14/14 PASS no console e custo medido. O aceite final depende de quantos acessos o jogo faz por frame, que só se mede com o port rodando (P19 fechada como medida; otimização futura se precisar).
+
+## 2026-12-15 · Sessão 43 — O port do OpenRAC compila no PC (referência)
+
+### O que foi feito
+- Importados do clone pinado o restante da árvore que o build do port usa: `games/` (catálogo e tabelas), `sdk/` (headers do mod SDK) e `tools/` (hostgen e utilitários de build).
+- Marcador `STANDALONE` na raiz (o `tools/openrac_common/paths.py` o aceita como raiz de tooling).
+- `games/rac1/decomp` e `games/rac1/ntsc-decomp` por symlink local ao clone pinado da decomp (ignorados pelo git).
+- Patch local de paridade (`tools/port-build/patches/0001-skip-parity-with-one-decomp.patch`), aplicado só durante o build e revertido depois: o check exige as quatro versões do decomp.
+
+### Resultado
+- `openrac-rac1-pal` **compilou e linkou** no PC: `[1712/1712] Linking CXX executable openrac-rac1-pal` (47 MB), com SDL3, glslang/SPIRV-Tools, renderer e a plataforma do port.
+- `port/` ficou limpo depois (o patch de paridade foi revertido).
+
+### Próximo passo
+Configurar a mesma árvore com o toolchain do xsdk (`powerpc-xsdk-elf`) para o 360 e ver o que falta: o port é 64-bit e usa SDL3/OpenGL, que o 360 não tem.
