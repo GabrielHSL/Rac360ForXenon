@@ -9288,10 +9288,10 @@ index c8d4750..83173ef 100644
          sum += d * d;
      }
 diff --git a/port/runtime/crash.cpp b/port/runtime/crash.cpp
-index b536fc4..353810b 100644
+index b536fc4..fefb129 100644
 --- a/port/runtime/crash.cpp
 +++ b/port/runtime/crash.cpp
-@@ -37,7 +37,9 @@
+@@ -37,8 +37,13 @@
  #include <dlfcn.h>
  #include <execinfo.h>
  #include <sys/mman.h>
@@ -9299,9 +9299,13 @@ index b536fc4..353810b 100644
  #include <sys/ucontext.h>
 +#endif
  #include <unistd.h>
++#if defined(__XSDK__)
++#include <xsdk/kernel.h>
++#endif
  #if defined(__linux__)
  #include <ucontext.h>
-@@ -239,6 +241,26 @@ void on_abort(int) {
+ #endif
+@@ -239,6 +244,26 @@ void on_abort(int) {
  
  #else
  
@@ -9328,7 +9332,7 @@ index b536fc4..353810b 100644
  // How many pairs, and how many open pages a tick, the soft-fault tables hold.
  constexpr unsigned kSoftFaults = 512;
  
-@@ -348,7 +370,7 @@ bool soft_fault(std::uint8_t* at, void* context) {
+@@ -348,7 +373,7 @@ bool soft_fault(std::uint8_t* at, void* context) {
          return false;
      }
  
@@ -9337,7 +9341,7 @@ index b536fc4..353810b 100644
  
      // The page size is a power of two, so the mask gives the offset in the page; less it is the
      // page's start.
-@@ -390,7 +412,7 @@ bool soft_fault(std::uint8_t* at, void* context) {
+@@ -390,7 +415,7 @@ bool soft_fault(std::uint8_t* at, void* context) {
  // fault or a write the guard lets through returns, and the instruction runs again; anything else
  // is reported, and the program ends.
  void on_signal(int sig, siginfo_t* info, void* context) {
@@ -9346,7 +9350,7 @@ index b536fc4..353810b 100644
  
      // OPENRAC_SOFT_FAULTS opened the page: run the access again.
      if (soft_fault(at, context)) {
-@@ -430,7 +452,7 @@ void on_signal(int sig, siginfo_t* info, void* context) {
+@@ -430,7 +455,7 @@ void on_signal(int sig, siginfo_t* info, void* context) {
      // The host functions on the way there are in the report's backtrace (the translated game code
      // is named after the game's). The report names which of the two signals came.
      report(
@@ -9355,7 +9359,7 @@ index b536fc4..353810b 100644
      );
  }
  
-@@ -461,16 +483,27 @@ void on_fault(int sig, siginfo_t* info, void*) {
+@@ -461,16 +486,57 @@ void on_fault(int sig, siginfo_t* info, void*) {
      }
  
      // An abort has no faulting address; si_addr means nothing for it.
@@ -9367,10 +9371,40 @@ index b536fc4..353810b 100644
 +// The plain handlers the 360's C library takes: no siginfo and no context are given.
 +void on_signal_plain(int sig) {
 +    on_signal(sig, nullptr, nullptr);
- }
- 
++}
++
 +void on_fault_plain(int sig) {
 +    on_fault(sig, nullptr, nullptr);
+ }
+ 
++// The console's fault handler: the C library turns no CPU exception into a signal, but the kernel
++// takes a vectored exception handler (RtlSetVectoredExceptionHandler, ordinal 0x36D; xsdk's probe
++// found its arguments: r3 points to { exception record, register context } on the faulting
++// thread's stack, and the record and context follow Xenia's layouts). It logs the fault's code,
++// address, instruction and return address, then ends the title.
++int32_t on_xsdk_fault(uint32_t pointers, uint32_t, uint32_t, uint32_t) {
++    // A fault inside the handler passes on rather than loops.
++    static int in_handler = 0;
++
++    if (__atomic_exchange_n(&in_handler, 1, __ATOMIC_ACQUIRE)) {
++        return 0;  // EXCEPTION_CONTINUE_SEARCH
++    }
++
++    // The two words: the record and the context, then the fields read from each.
++    const auto word = [](uint32_t at) { return *reinterpret_cast<const uint32_t*>(at); };
++    const uint32_t record = word(pointers);
++    const uint32_t context = word(pointers + 4);
++    const uint32_t code = word(record);
++    const uint32_t fault_address = word(record + 12);
++    const uint32_t iar = word(context + 0x08);
++    const uint32_t lr = word(context + 0x0C);
++
++    crash::Text reason;
++
++    reason.str("fault ").hex(code, 8).str(" at ").hex(fault_address, 8)
++        .str(", instruction ").hex(iar, 8).str(", return ").hex(lr, 8);
++    crash::report(reason.c_str(), crash::Kind::Exception);
++    std::_Exit(3);
 +}
 +#endif
 +
@@ -9385,7 +9419,7 @@ index b536fc4..353810b 100644
  
      // Closes the pages last opened first, until the list is empty; the next access faults again.
      while (g_faults.soft_open_count > 0) {
-@@ -491,7 +524,7 @@ const SoftFault* soft_fault_at(unsigned index) {
+@@ -491,7 +557,7 @@ const SoftFault* soft_fault_at(unsigned index) {
  
  void guard_writes(gaddr address, std::uint32_t bytes, std::uint32_t skip) {
  #if !defined(_WIN32)
@@ -9394,7 +9428,7 @@ index b536fc4..353810b 100644
  
      std::uint8_t* const start = openrac_guest_base + address;
      // The first and last pages the range touches; the page size is a power of two.
-@@ -511,7 +544,9 @@ void guard_writes(gaddr address, std::uint32_t bytes, std::uint32_t skip) {
+@@ -511,7 +577,9 @@ void guard_writes(gaddr address, std::uint32_t bytes, std::uint32_t skip) {
      g_faults.guard_page = start - (reinterpret_cast<std::uintptr_t>(start) - first);
      g_faults.guard_span = last - first + page;
  
@@ -9405,7 +9439,7 @@ index b536fc4..353810b 100644
      if (!g_faults.stepping) {
          g_faults.stepping = true;
          struct sigaction step{};
-@@ -520,6 +555,7 @@ void guard_writes(gaddr address, std::uint32_t bytes, std::uint32_t skip) {
+@@ -520,6 +588,7 @@ void guard_writes(gaddr address, std::uint32_t bytes, std::uint32_t skip) {
          sigemptyset(&step.sa_mask);
          sigaction(SIGTRAP, &step, nullptr);
      }
@@ -9413,7 +9447,7 @@ index b536fc4..353810b 100644
  
      // Armed: the next write to these pages faults into on_signal.
      mprotect(g_faults.guard_page, g_faults.guard_span, PROT_READ);
-@@ -596,6 +632,15 @@ void install_crash_handler() {
+@@ -596,6 +665,30 @@ void install_crash_handler() {
      // overflow can still be reported.
      crash::prepare_thread();
      g_faults.soft_faults_on = env::flag(env::Var::SoftFaults);
@@ -9425,11 +9459,26 @@ index b536fc4..353810b 100644
 +    std::signal(SIGFPE, on_fault_plain);
 +    std::signal(SIGABRT, on_fault_plain);
 +    std::signal(SIGTRAP, on_fault_plain);  // OPENRAC_GUARD does not replace it on the console
++
++    // The kernel's exception hook: the faults no signal carries.
++    HANDLE kernel = 0;
++
++    if (XexGetModuleHandle("xboxkrnl.exe", &kernel) == 0 && kernel != 0) {
++        void* set = nullptr;
++
++        if (XexGetProcedureAddress(kernel, 0x36D, &set) >= 0 && set != nullptr) {
++            // Passed as both arguments: the probe found either form takes the handler.
++            const auto address = reinterpret_cast<uint32_t>(&on_xsdk_fault);
++            using SetHandler = uint32_t (*)(uint32_t, uint32_t);
++
++            (void)reinterpret_cast<SetHandler>(set)(address, address);
++        }
++    }
 +#else
      struct sigaction action{};
  
      action.sa_sigaction = on_signal;
-@@ -609,6 +654,7 @@ void install_crash_handler() {
+@@ -609,6 +702,7 @@ void install_crash_handler() {
      sigaction(SIGABRT, &action, nullptr);
      sigaction(SIGTRAP, &action, nullptr);  // OPENRAC_GUARD replaces it with its single step
  #endif
