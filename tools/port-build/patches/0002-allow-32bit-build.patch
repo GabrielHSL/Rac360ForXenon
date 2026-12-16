@@ -1,5 +1,5 @@
 diff --git a/port/CMakeLists.txt b/port/CMakeLists.txt
-index 00d911c..56d2cc5 100644
+index 00d911c..7dd6e3b 100644
 --- a/port/CMakeLists.txt
 +++ b/port/CMakeLists.txt
 @@ -48,8 +48,13 @@ if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
@@ -18,7 +18,7 @@ index 00d911c..56d2cc5 100644
  endif()
  if(MSVC AND NOT CMAKE_C_COMPILER_ID MATCHES "Clang")
    message(FATAL_ERROR "Build the port with Clang (clang-cl on Windows): the guest contract "
-@@ -302,6 +307,24 @@ add_library(openrac_runtime STATIC
+@@ -302,6 +307,25 @@ add_library(openrac_runtime STATIC
    runtime/host_env.cpp
    runtime/memory.cpp
  )
@@ -34,7 +34,8 @@ index 00d911c..56d2cc5 100644
 +    "${CMAKE_CURRENT_SOURCE_DIR}/../platform/src/xbox360/time.cpp"
 +    "${CMAKE_CURRENT_SOURCE_DIR}/../platform/src/xbox360/video.cpp"
 +    "${CMAKE_CURRENT_SOURCE_DIR}/../platform/src/xbox360/audio.cpp"
-+    "${CMAKE_CURRENT_SOURCE_DIR}/../tools/port-build/src/xsdk_audio.cpp")
++    "${CMAKE_CURRENT_SOURCE_DIR}/../tools/port-build/src/xsdk_audio.cpp"
++    "${CMAKE_CURRENT_SOURCE_DIR}/../tools/port-build/src/xsdk_file.c")
 +  # The mixer's header is the game layer's (the runtime itself does not include it).
 +  set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/../tools/port-build/src/xsdk_audio.cpp"
 +    PROPERTIES INCLUDE_DIRECTORIES "${CMAKE_CURRENT_SOURCE_DIR}/game/common/include")

@@ -1092,3 +1092,18 @@ Rodar no console o XEX com o runtime de 32 bits (janelas) e ler o log.
 
 ### Pendência
 - P23: falta o adaptador completo da janela do frontend (g_window), que depende do renderer (M10).
+
+## 2026-12-16 · Sessão 56 — Leitura dos lumps de 4 GB no 360
+
+### O que foi feito
+- Boot com display OK (1280x720 escalado para 1080p, contador de linha chegando a 720) e sem crash.
+- O log mostrou `cannot read 0x2434 bytes at 0xe617a000 of .../0001098.bin`: newlib do 360 tem
+  `off_t` de 32 bits, então `std::ifstream` não busca além de 2 GB nos lumps de ~4 GB.
+- `tools/port-build/src/xsdk_file.c`: leitura por `NtCreateFile`/`NtReadFile` com offset de 64 bits;
+  `sector_map.cpp` usa esses calls no 360 (`Open` guarda o handle do kernel).
+
+### Resultado
+- Build 360 linka; `default.xex` reempacotado.
+
+### Pendência
+- Testar no console (P22): a mensagem dos level programs deve sumir.

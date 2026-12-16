@@ -99,6 +99,99 @@ index 9993eb2..be1fef8 100644
      }
  
      // Appends `data`.
+diff --git a/port/assets/disc/sector_map.cpp b/port/assets/disc/sector_map.cpp
+index 51aa94d..984de28 100644
+--- a/port/assets/disc/sector_map.cpp
++++ b/port/assets/disc/sector_map.cpp
+@@ -12,6 +12,13 @@
+ #include <format>
+ #include <string>
+ 
++#if defined(__XSDK__)
++// The console's file calls at 64-bit offsets (tools/port-build/src/xsdk_file.c).
++extern "C" int openrac_file_open(const char* path, void** handle);
++extern "C" int openrac_file_read_at(void* handle, unsigned long long offset, void* buffer, unsigned size);
++extern "C" void openrac_file_close(void* handle);
++#endif
++
+ namespace openrac::assets::disc {
+ 
+ namespace {
+@@ -190,9 +197,24 @@ void SectorMap::read_run(std::size_t run, u64 at, std::span<u8> dst) const {
+         if (found == m_open.end()) {
+             // The file opened longest ago is closed to make room.
+             if (m_open.size() == kOpenFiles) {
++#if defined(__XSDK__)
++                openrac_file_close(m_open.begin()->file);
++#else
++                (void)m_open.begin();
++#endif
+                 m_open.erase(m_open.begin());
+             }
+ 
++#if defined(__XSDK__)
++            void* file = nullptr;
++
++            // A file the map names but the folder lacks is an error, not zeros.
++            if (openrac_file_open(r.file.string().c_str(), &file) != 0 || file == nullptr) {
++                throw IoError(std::format("cannot open {}", r.file.string()));
++            }
++
++            m_open.push_back({run, file});
++#else
+             auto file = std::make_unique<std::ifstream>(r.file, std::ios::binary);
+ 
+             // A file the map names but the folder lacks is an error, not zeros.
+@@ -201,9 +223,20 @@ void SectorMap::read_run(std::size_t run, u64 at, std::span<u8> dst) const {
+             }
+ 
+             m_open.push_back({run, std::move(file)});
++#endif
+             found = m_open.end() - 1;
+         }
+ 
++#if defined(__XSDK__)
++        // The console's read takes the 64-bit offset the lumps need.
++        if (openrac_file_read_at(found->file, at, dst.data(), static_cast<unsigned>(from_file)) != 0) {
++            throw IoError(
++                std::format(
++                    "cannot read {:#x} bytes at {:#x} of {}", from_file, at, r.file.string()
++                )
++            );
++        }
++#else
+         std::ifstream& file = *found->file;
+ 
+         file.clear();
+@@ -219,6 +252,7 @@ void SectorMap::read_run(std::size_t run, u64 at, std::span<u8> dst) const {
+                 )
+             );
+         }
++#endif
+     }
+ 
+     std::memset(dst.data() + from_file, 0, dst.size() - from_file);
+diff --git a/port/assets/disc/sector_map.h b/port/assets/disc/sector_map.h
+index 4f37929..b7d2729 100644
+--- a/port/assets/disc/sector_map.h
++++ b/port/assets/disc/sector_map.h
+@@ -80,8 +80,15 @@ public:
+ private:
+     // A file kept open, by its run: the last few read.
+     struct Open {
+-        std::size_t run = 0;                  // The run's index in `m_runs`.
++        std::size_t run = 0;  // The run's index in `m_runs`.
++#if defined(__XSDK__)
++        // Its file, the console's handle: the lumps are ~4 GB and off_t is 32-bit there. The
++        // handles of a map's open files are not closed when it ends (the disc lives as long as
++        // the program).
++        void* file = nullptr;
++#else
+         std::unique_ptr<std::ifstream> file;  // Its file, open for reading.
++#endif
+     };
+ 
+     // Returns the index of the run that holds `sector`, which must be inside the map.
 diff --git a/port/assets/disc/toc.h b/port/assets/disc/toc.h
 index 1dfb29e..0451030 100644
 --- a/port/assets/disc/toc.h
