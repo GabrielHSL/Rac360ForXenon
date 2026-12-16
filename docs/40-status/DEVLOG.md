@@ -1005,3 +1005,20 @@ Rodar no console o XEX com o runtime de 32 bits (janelas) e ler o log.
 - Records lidos em bloco e os poucos pontos de C host com `openrac_guest_base`
   direto: listados em `docs/10-arquitetura/ENDIANNESS-M8.md` (P13/P25).
 - Teste no console com este XEX (P22).
+
+## 2026-12-16 · Sessão 50 — O jogo roda no console sem crash (main loop)
+
+### O que foi feito
+- Corrigido o flush de som (`func_0012DDC0`, hand.c) que lia a fila com `memcpy` cru: 6 pontos agora usam os helpers LE (palavras, ponteiros, callbacks, header u16).
+- Corrigida a atribuição composta de ponteiro no gerado (`ResetGsRegisters`, `GREF(gaddr, ...) += n`), que escapava dos helpers.
+- Handler de exceção do kernel no 360 (`RtlSetVectoredExceptionHandler`, ordinal 0x36D) instalado no crash handler do port: registra código, endereço, IAR e LR no log.
+
+### Resultado
+- Console: o port **não crasha mais**; roda a main do jogo, lê o disco e entra no loop (log de 3.076 linhas, sem fault).
+- Mostra os modos de vídeo (512x512 → 512x448) e avisa `sound: no bank at sector 14527`.
+- `mkdir` do memory card falha (`0xC0000035`) em `game:\.local\share\openrac\memcard\SCES_509.16`.
+
+### Pendências
+- P23: backend de plataforma (display/entrada/áudio) — o jogo roda headless, sem desenhar.
+- P22: investigar o loop de `video mode` e o caminho do memory card no console.
+- P25: os 166 `memcpy` guest<->host do C à mão.
