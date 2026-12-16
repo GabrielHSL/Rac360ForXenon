@@ -1040,3 +1040,15 @@ Rodar no console o XEX com o runtime de 32 bits (janelas) e ler o log.
 
 ### Pendência
 - Teste no console (P22); 3 pontos de `openrac_guest_base` direto e P24 seguem.
+
+## 2026-12-16 · Sessão 52 — Boot sem crash e laço do memory card
+
+### Resultado
+- Console: o jogo roda sem fault com os oito lotes do M8.2; nenhum `video mode` repetido.
+- O log repete 413 vezes `mkdir: NtCreateFile(game:\.local\share\openrac\memcard\SCES_509.16)
+  failed: 0xC0000035` (colisão de nome: o caminho já existe). É o `mkdir` do xsdk, não do port;
+  o jogo consulta o card a cada frame.
+- Tela preta esperada: display headless (P23).
+
+### Próximo
+- Backend de plataforma do 360 (P23).
