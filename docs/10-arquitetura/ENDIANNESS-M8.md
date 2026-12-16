@@ -134,3 +134,7 @@ Os `GREF` por tipo: `float` 31.987, `int` 15.540, `f32` 8.911, `gaddr` 7.915,
   que cada um usa).
 - C host que recebe `openrac_guest_base` direto: `front_end.c` (hero
   attachments), `mods.cpp` (API de mods), `asm_part.h` (partes no Android).
+- **`memcpy` entre memória do guest e variáveis do host**: 166 sítios no
+  rac1+common+runtime (`memcpy(&word, G(a), 4)`, arrays de float, structs...).
+  Cada um precisa de conversão por tipo; o primeiro crash no console veio de um
+  deles (`func_0012DDC0` em `hand.c`, já corrigido). É a maior classe restante.
