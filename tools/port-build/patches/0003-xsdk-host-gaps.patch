@@ -1321,10 +1321,32 @@ index 9ff3949..7df903d 100644
          }
      }
 diff --git a/port/game/common/main.cpp b/port/game/common/main.cpp
-index e39d481..a4f3d98 100644
+index e39d481..5279507 100644
 --- a/port/game/common/main.cpp
 +++ b/port/game/common/main.cpp
-@@ -1376,6 +1376,13 @@ int play(bool mods_loaded) {
+@@ -58,6 +58,10 @@
+ #include "common/stats.h"
+ #include "common/system_info.h"
+ #include "mods.h"
++#if defined(__XSDK__)
++// The console's sound output over the platform contract (tools/port-build/src/xsdk_audio.cpp).
++extern "C" void openrac_xsdk_audio_start(void);
++#endif
+ #include "openrac/ee.h"
+ #include "openrac/elf.h"
+ #include "openrac/game_host.h"
+@@ -1356,6 +1360,10 @@ int play(bool mods_loaded) {
+     openrac_guest_set_level_programs(load_level_program);
+     openrac_guest_stop_on_missing(g_options.keep_going ? 0 : 1);
+     std::atexit(finish);
++#if defined(__XSDK__)
++    // The console's sound device, mixing the port's sound engine on its own thread.
++    openrac_xsdk_audio_start();
++#endif
+     const int ran = run_game();
+ 
+     // A game with no known main ran nothing; exit code 2 says so.
+@@ -1376,6 +1384,13 @@ int play(bool mods_loaded) {
  // Starts the program: reads the command line, loads the game and runs its main. 2 when this
  // game's main is not known; a level check or an interface export returns its own result.
  int main(int argc, char** argv) {

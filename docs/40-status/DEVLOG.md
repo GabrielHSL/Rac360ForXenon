@@ -1078,3 +1078,17 @@ Rodar no console o XEX com o runtime de 32 bits (janelas) e ler o log.
 ### Resultado
 - Build 360 linka; `default.xex` reempacotado. A tela deve sair do preto para uma cor que muda
   lentamente, provando o caminho de vídeo.
+
+## 2026-12-16 · Sessão 55 — Backend 360: áudio
+
+### O que foi feito
+- `tools/port-build/src/xsdk_audio.cpp`: thread de mixagem do port (`openrac_sound_render`, 512 frames)
+  enfileirando no `rac::platform::AudioOutput` do console (48 kHz estéreo s16), iniciada no play().
+- `audio.cpp` e `time.cpp` do `platform/src/xbox360` no runtime; o header do mixer vem da camada do jogo
+  por propriedade de arquivo-fonte no CMake.
+
+### Resultado
+- Build 360 linka; `default.xex` reempacotado.
+
+### Pendência
+- P23: falta o adaptador completo da janela do frontend (g_window), que depende do renderer (M10).
