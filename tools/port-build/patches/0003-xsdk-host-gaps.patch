@@ -471,7 +471,7 @@ index 2822e5c..2ada904 100644
 +}
 +#endif
 diff --git a/port/runtime/include/openrac/guest.h b/port/runtime/include/openrac/guest.h
-index e78bc2c..e0f0449 100644
+index e78bc2c..31c70fe 100644
 --- a/port/runtime/include/openrac/guest.h
 +++ b/port/runtime/include/openrac/guest.h
 @@ -32,8 +32,54 @@ extern "C" {
@@ -565,6 +565,110 @@ index e78bc2c..e0f0449 100644
  
  /* The host compiler does not know that RAM and its uncached aliases are the
   * same memory: a write through one alias and a read through another in the
+@@ -205,6 +275,103 @@ static inline gaddr openrac_guest_ram_address(gaddr address) {
+  * hands to the hardware, which the port reads after the call). */
+ #define GBARRIER() __asm__ __volatile__("" : : : "memory")
+ 
++/* ---- The host's byte order ----
++ *
++ * The game's memory is little-endian, as the PS2's was; the 360's PowerPC is big-endian. Every
++ * typed access to game memory goes through these helpers: they invert the bytes on a big-endian
++ * host and do nothing on a little-endian one (the PC). Copies of structs and quadwords are bytes
++ * and use none of them. */
++#if defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
++#define OPENRAC_BIG_ENDIAN_HOST 1
++#else
++#define OPENRAC_BIG_ENDIAN_HOST 0
++#endif
++
++#if OPENRAC_BIG_ENDIAN_HOST
++static inline uint16_t openrac_ld_u16(const void* p) {
++    uint16_t v;
++    memcpy(&v, p, sizeof v);
++    return __builtin_bswap16(v);
++}
++static inline uint32_t openrac_ld_u32(const void* p) {
++    uint32_t v;
++    memcpy(&v, p, sizeof v);
++    return __builtin_bswap32(v);
++}
++static inline uint64_t openrac_ld_u64(const void* p) {
++    uint64_t v;
++    memcpy(&v, p, sizeof v);
++    return __builtin_bswap64(v);
++}
++static inline void openrac_st_u16(void* p, uint16_t v) {
++    v = __builtin_bswap16(v);
++    memcpy(p, &v, sizeof v);
++}
++static inline void openrac_st_u32(void* p, uint32_t v) {
++    v = __builtin_bswap32(v);
++    memcpy(p, &v, sizeof v);
++}
++static inline void openrac_st_u64(void* p, uint64_t v) {
++    v = __builtin_bswap64(v);
++    memcpy(p, &v, sizeof v);
++}
++#else
++static inline uint16_t openrac_ld_u16(const void* p) {
++    uint16_t v;
++    memcpy(&v, p, sizeof v);
++    return v;
++}
++static inline uint32_t openrac_ld_u32(const void* p) {
++    uint32_t v;
++    memcpy(&v, p, sizeof v);
++    return v;
++}
++static inline uint64_t openrac_ld_u64(const void* p) {
++    uint64_t v;
++    memcpy(&v, p, sizeof v);
++    return v;
++}
++static inline void openrac_st_u16(void* p, uint16_t v) {
++    memcpy(p, &v, sizeof v);
++}
++static inline void openrac_st_u32(void* p, uint32_t v) {
++    memcpy(p, &v, sizeof v);
++}
++static inline void openrac_st_u64(void* p, uint64_t v) {
++    memcpy(p, &v, sizeof v);
++}
++#endif
++
++/* The signed and floating readings of the same words. */
++static inline int16_t openrac_ld_s16(const void* p) { return (int16_t)openrac_ld_u16(p); }
++static inline int32_t openrac_ld_s32(const void* p) { return (int32_t)openrac_ld_u32(p); }
++static inline int64_t openrac_ld_s64(const void* p) { return (int64_t)openrac_ld_u64(p); }
++static inline float openrac_ld_f32(const void* p) {
++    const uint32_t bits = openrac_ld_u32(p);
++    float v;
++    memcpy(&v, &bits, sizeof v);
++    return v;
++}
++static inline double openrac_ld_f64(const void* p) {
++    const uint64_t bits = openrac_ld_u64(p);
++    double v;
++    memcpy(&v, &bits, sizeof v);
++    return v;
++}
++static inline void openrac_st_s16(void* p, int16_t v) { openrac_st_u16(p, (uint16_t)v); }
++static inline void openrac_st_s32(void* p, int32_t v) { openrac_st_u32(p, (uint32_t)v); }
++static inline void openrac_st_s64(void* p, int64_t v) { openrac_st_u64(p, (uint64_t)v); }
++static inline void openrac_st_f32(void* p, float v) {
++    uint32_t bits;
++    memcpy(&bits, &v, sizeof bits);
++    openrac_st_u32(p, bits);
++}
++static inline void openrac_st_f64(void* p, double v) {
++    uint64_t bits;
++    memcpy(&bits, &v, sizeof bits);
++    openrac_st_u64(p, bits);
++}
++
+ /* ---- Locals whose address is taken ----
+  *
+  * On the console such a local lives on the stack in game memory, and the
 diff --git a/port/runtime/memory.cpp b/port/runtime/memory.cpp
 index 01cc756..baf8706 100644
 --- a/port/runtime/memory.cpp
@@ -926,7 +1030,7 @@ index 152f00b..071a678 100644
      // Uncached aliases exist only where the platform could map them.
      if (m.has_aliases()) {
 diff --git a/port/tools/hostgen/lower.py b/port/tools/hostgen/lower.py
-index 7397125..747a2bf 100644
+index 7397125..482de48 100644
 --- a/port/tools/hostgen/lower.py
 +++ b/port/tools/hostgen/lower.py
 @@ -467,6 +467,13 @@ class Unit:
@@ -956,7 +1060,66 @@ index 7397125..747a2bf 100644
              if r.name in self.typedefs or r.name in ctype.INT_NAMES or r.name in ctype.FLOAT_NAMES or r.name in (
                      "void", "double", "long double"):
                  return r.name
-@@ -687,6 +700,10 @@ class Unit:
+@@ -521,6 +534,58 @@ class Unit:
+             return f"(*({self.declare(t, '(*)')})G({addr}))"
+         return f"GREF({self.host(t)}, {addr})"
+ 
++    # How a scalar read from game memory is swapped on a big-endian host: the helper's name by the
++    # type's canonical form (openrac/guest.h). A byte, an aggregate or a quadword is copied as
++    # bytes, with no helper.
++    _SWAP_NAMES = {
++        "short": "s16", "unsigned short": "u16",
++        "int": "s32", "unsigned int": "u32", "gaddr": "u32",
++        "long long": "s64", "unsigned long long": "u64",
++        "float": "f32", "double": "f64",
++    }
++    # The C type each helper's value has, for a read-modify-write's temporary.
++    _SWAP_C_TYPES = {
++        "s16": "int16_t", "u16": "uint16_t", "s32": "int32_t", "u32": "uint32_t",
++        "s64": "int64_t", "u64": "uint64_t", "f32": "float", "f64": "double",
++    }
++
++    def _swap(self, t: ctype.Type) -> str | None:
++        """The endian helper for a scalar T read from game memory, or None for bytes. `long` is
++        left out: its width is the host's, not the game's."""
++        c = self.canon(ctype.strip_quals(t))
++        return self._SWAP_NAMES.get(c) if c is not None else None
++
++    def load(self, lv: LV, t: ctype.Type) -> str:
++        """The value of the guest lvalue LV as T, through the endian helper where T is a scalar."""
++        name = self._swap(t) if lv.addr is not None else None
++        if name is None:
++            return lv.text
++        return f"openrac_ld_{name}((const void*)G({lv.addr}))"
++
++    def store(self, lv: LV, t: ctype.Type, value: str) -> str | None:
++        """C that stores VALUE into the guest lvalue LV as T through the endian helper, or None
++        when T is bytes (the plain assignment is then the store)."""
++        name = self._swap(t) if lv.addr is not None else None
++        if name is None:
++            return None
++        # An assignment's value is the assigned one, kept: stores nest (w[3] = w[2] = 0).
++        ctype_name = self._SWAP_C_TYPES[name]
++        return (f"({{ {ctype_name} v_ = ({value}); openrac_st_{name}((void*)G({lv.addr}), v_); v_; }})")
++
++    def _rmw(self, lv: LV, t: ctype.Type, op: str, rhs: str, result: str = "new") -> str | None:
++        """C that reads the guest lvalue LV, applies OP with RHS and stores it back, once the
++        address is taken: the value after (result "new") or before ("old"), or None when T is
++        bytes. The helper's temporary has the helper's own C type."""
++        name = self._swap(t) if lv.addr is not None else None
++        if name is None:
++            return None
++        ctype_name = self._SWAP_C_TYPES[name]
++        load = f"openrac_ld_{name}((const void*)G(pa_))"
++        return (f"({{ gaddr pa_ = (gaddr)({lv.addr}); const {ctype_name} old_ = {load};"
++                f" const {ctype_name} new_ = (old_ {op} {rhs});"
++                f" openrac_st_{name}((void*)G(pa_), new_);"
++                f" {('old_' if result == 'old' else 'new_')}; }})")
++
+     # ---- Emission of the unit ----
+ 
+     def emit(self) -> str:
+@@ -687,6 +752,10 @@ class Unit:
          name = decl["name"]
          if name in VA_NAMES:
              return []
@@ -967,7 +1130,76 @@ index 7397125..747a2bf 100644
          try:
              t = ctype.parse(decl["type"]["qualType"])
          except ctype.TypeError_ as e:
-@@ -2003,6 +2020,20 @@ class Unit:
+@@ -1361,7 +1430,12 @@ class Unit:
+             src, dst = int(store.group(1)), int(store.group(2))
+             if (dst < len(outs) and "m" in cons["out"][dst] and len(outs) <= src < len(outs) + len(ins)
+                     and cons["in"][src - len(outs)].strip() == "r"):
+-                stored = f"({self.lv(outs[dst]).text} = {self.convert(ins[src - len(outs)], self.ty(outs[dst]))});"
++                lv_out = self.lv(outs[dst])
++                value = self.convert(ins[src - len(outs)], self.ty(outs[dst]))
++                if (st := self.store(lv_out, self.ty(outs[dst]), value)) is not None:
++                    stored = f"({st});"
++                else:
++                    stored = f"({lv_out.text} = {value});"
+                 return " ".join(["GBARRIER();", stored, *self._asm_tied(cons, outs, ins, skip=dst)])
+         call = self._asm_call(text, cons, _inner(n))
+         if call is not None:
+@@ -1600,7 +1674,12 @@ class Unit:
+                     return None
+                 if not len(outs) <= src < len(kids) or ins[src - len(outs)].strip() not in ("r", "d"):
+                     return None
+-                body.append(f"({self.lv(kids[dst]).text} = {self.convert(kids[src], self.ty(kids[dst]))});")
++                lv_kid = self.lv(kids[dst])
++                value = self.convert(kids[src], self.ty(kids[dst]))
++                if (st := self.store(lv_kid, self.ty(kids[dst]), value)) is not None:
++                    body.append(f"({st});")
++                else:
++                    body.append(f"({lv_kid.text} = {value});")
+             else:
+                 return None
+         return " ".join(["GBARRIER(); {", *values.values(), *body, "} GBARRIER();"])
+@@ -1616,7 +1695,12 @@ class Unit:
+             if not tied or tied[0] >= len(ins):
+                 self._asm_skipped([f"(output {k} without an input)"])
+                 continue
+-            stmts.append(f"({self.lv(o).text} = {self.convert(ins[tied[0]], self.ty(o))});")
++            lv_o = self.lv(o)
++            value = self.convert(ins[tied[0]], self.ty(o))
++            if (st := self.store(lv_o, self.ty(o), value)) is not None:
++                stmts.append(f"({st});")
++            else:
++                stmts.append(f"({lv_o.text} = {value});")
+         return stmts
+ 
+     def _asm_skipped(self, what: list[str]) -> None:
+@@ -1881,7 +1965,7 @@ class Unit:
+         m = getattr(self, f"rv_{k}", None)
+         if m is None:
+             if n.get("valueCategory") == "lvalue":
+-                return self.lv(n).text
++                return self.load(self.lv(n), self.ty(n))
+             raise Unsupported(f"expression {k}")
+         return m(n)
+ 
+@@ -1914,7 +1998,7 @@ class Unit:
+ 
+     def rv_ParenExpr(self, n: dict) -> str:
+         if n.get("valueCategory") == "lvalue":
+-            return self.lv(n).text
++            return self.load(self.lv(n), self.ty(n))
+         return f"({self.rv(_inner(n)[0])})"
+ 
+     def rv_ConstantExpr(self, n: dict) -> str:
+@@ -1944,7 +2028,7 @@ class Unit:
+                 # CHCR store returns, so CHCR reads STR clear; MADR, QWC and SADR read the function's words.
+                 field = self.SPR_FIELDS.get(spr & 0xFF)
+                 return f"((uint32_t){self._spr_local(9 if spr >= 0x1000D400 else 8, field)})" if field else "((uint32_t)0)"
+-            return lv.text
++            return self.load(lv, self.ty(child))
+         if kind == "IntegralCast" and self._wide(t):
+             wide = self._wide_param(child)
+             if wide is not None:
+@@ -2003,6 +2087,20 @@ class Unit:
              if name.startswith("unsigned") and "char" not in name and "short" not in name:
                  return f"(({host})openrac_f2u({v}))"
              return f"(({host})openrac_f2i({v}))"
@@ -988,7 +1220,76 @@ index 7397125..747a2bf 100644
          if kind in ("IntegralCast", "FloatingCast", "IntegralToFloating", "FloatingToIntegral", "BitCast"):
              if tc in ("rec", "arr"):
                  raise Unsupported(f"cast {kind} to an aggregate")
-@@ -3974,6 +4005,13 @@ class Unit:
+@@ -2258,7 +2356,7 @@ class Unit:
+             return self.const_names.get(ref["name"], ref["name"])
+         if kind == "FunctionDecl":
+             return self.function_value(n)
+-        return self.lv(n).text
++        return self.load(self.lv(n), self.ty(n))
+ 
+     def _ps2(self) -> bool:
+         """Whether this function's float arithmetic is the EE's (hostgen.json "ps2_float")."""
+@@ -2335,16 +2433,21 @@ class Unit:
+                 raise Unsupported("the address of a host local")
+             return f"((gaddr)({lv.addr}))"
+         if op == "*":
+-            return self.lv(n).text
++            return self.load(self.lv(n), self.ty(n))
+         if op in ("++", "--"):
+             lv = self.lv(child)
+             t = self.ty(child)
+             if self.cls(t) == "ptr":
+                 step = self.pointee_size(t)
+                 sign = "+" if op == "++" else "-"
++                if (rmw := self._rmw(lv, t, sign, step, "old" if n.get("isPostfix") else "new")) is not None:
++                    return rmw
+                 if n.get("isPostfix"):
+                     return f"(({lv.text} {sign}= {step}) {'-' if sign == '+' else '+'} {step})"
+                 return f"({lv.text} {sign}= {step})"
++            if (rmw := self._rmw(lv, t, "+" if op == "++" else "-", "1",
++                                 "old" if n.get("isPostfix") else "new")) is not None:
++                return rmw
+             return f"({lv.text}{op})" if n.get("isPostfix") else f"({op}{lv.text})"
+         if op in ("-", "+", "~", "!"):
+             return f"({op}{self.rv(child)})"
+@@ -2437,7 +2540,10 @@ class Unit:
+                 # DMA channel's registers it is the same words and copy as a constant address's
+                 # (_spr_store); anywhere else it is the store it says.
+                 return self._spr_dynamic_store(lv.addr, self.convert(b, ta))
+-            return f"({lv.text} = {self.convert(b, ta)})"
++            value = self.convert(b, ta)
++            if (stored := self.store(lv, ta, value)) is not None:
++                return f"({stored})"
++            return f"({lv.text} = {value})"
+         if op in ("+", "-"):
+             ta, tb = self.ty(a), self.ty(b)
+             pa, pb = self.cls(ta) == "ptr", self.cls(tb) == "ptr"
+@@ -2485,14 +2591,24 @@ class Unit:
+         if (op[:-1] in PS2_ARITH and self.cls(ta) == "float" and self.cls(self.ty(b)) == "float"
+                 and self._ps2()):
+             if lv.addr is not None:  # read and written once, through its address
++                if (name := self._swap(ta)) is not None:
++                    load = f"openrac_ld_{name}((const void*)G(pa_))"
++                    return (f"({{ gaddr pa_ = (gaddr)({lv.addr}); openrac_st_{name}((void*)G(pa_), "
++                            f"{PS2_ARITH[op[:-1]]}({load}, {self.rv(b)})); }})")
+                 ref = self.gref(ta, "pa_")
+                 return f"({{ gaddr pa_ = (gaddr)({lv.addr}); {ref} = {PS2_ARITH[op[:-1]]}({ref}, {self.rv(b)}); }})"
+             return f"({lv.text} = {PS2_ARITH[op[:-1]]}({lv.text}, {self.rv(b)}))"
+         if op == "/=" and self.cls(ta) == "float" and self.cls(self.ty(b)) == "float":
++            if lv.addr is not None and (name := self._swap(ta)) is not None:
++                load = f"openrac_ld_{name}((const void*)G(pa_))"
++                return (f"({{ gaddr pa_ = (gaddr)({lv.addr}); openrac_st_{name}((void*)G(pa_), "
++                        f"openrac_fdiv({load}, {self.rv(b)})); }})")
+             return f"({lv.text} = openrac_fdiv({lv.text}, {self.rv(b)}))"
+         helper = self._int_divide(op[:-1], ta, b) if self.cls(self.ty(b)) != "float" else None
+         if helper and lv.addr is None:
+             return f"({lv.text} = {helper}({lv.text}, {self.rv(b)}))"
++        if (rmw := self._rmw(lv, ta, op[:-1], self.rv(b))) is not None:
++            return rmw
+         return f"({lv.text} {op} {self.rv(b)})"
+ 
+     def rv_ConditionalOperator(self, n: dict) -> str:
+@@ -3974,6 +4090,13 @@ class Unit:
          k = r.name if r.name in ctype.INT_NAMES else canon(r, self.program.typedefs if self.program else None)
          return k in self._WIDE_INTS
  

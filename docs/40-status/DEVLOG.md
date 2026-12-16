@@ -965,3 +965,23 @@ Rodar no console o XEX com o runtime de 32 bits (janelas) e ler o log.
   `GREF`, 98.806 campos via `G`, 2.009 tipos, mistura de larguras) e recomendação do
   modelo A (memória LE + swap por acesso, emitido pelo hostgen). Falta o ADR com a
   decisão e o protótipo na trilha de boot (P25); depois retomar o backend (P23).
+
+## 2026-12-16 · Sessão 48 — Acessos endian-aware no hostgen (núcleo do modelo A)
+
+### O que foi feito
+- Helpers de load/store por largura no `openrac/guest.h` (`openrac_ld/st_u16/s16/u32/s32/u64/s64/f32/f64`):
+  invertem os bytes no host big-endian e são no-op no little-endian (PC).
+- O `hostgen` (`lower.py`) emite os helpers em leitura escalar, atribuição, composta
+  e `++`/`--`, sempre através de `G()`; cópias de struct e de quadword seguem como bytes.
+- Correções vindas dos testes: o helper recebia o endereço do guest como ponteiro do host;
+  o store precisava devolver o valor (atribuições encadeadas); o read-modify-write
+  reavaliava a expressão.
+
+### Resultado
+- Hostgen: 323 testes OK.
+- Build 360: linka (`[527/527]`); XEX reempacotado (25,9 MB) na pasta de jogo.
+- Build PC: linka; testes do runtime 5/5.
+
+### Pendência
+- O C escrito à mão ainda usa `GREF` nativo (1.388 no rac1): P25.
+- Teste no console com este XEX.
