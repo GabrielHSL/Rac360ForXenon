@@ -1159,3 +1159,20 @@ Rodar no console o XEX com o runtime de 32 bits (janelas) e ler o log.
 
 ### Resultado
 - Build 360 e PC linkam; `default.xex` reempacotado.
+
+## 2026-12-16 · Sessão 62 — Renderer 360, fatia 1: triângulo na Xenos
+
+### O que foi feito
+- `tools/port-build/src/xenos_probe.c` (+ `xenos_probe_shaders.h`, microcódigo do xsdk MIT):
+  um triângulo desenhado pela GPU do 360 a partir do nosso código - carrega os shaders,
+  aplica o layout de vértices, aloca vértices e front buffers, desenha, resolve e mostra
+  no display por 600 frames.
+- Alvo CMake `openrac_xenos_probe` (só no build xsdk) e XEX em
+  `out/work/game-packages/Xenos Probe/default.xex`.
+
+### Resultado
+- Compila e linka para `powerpc-xsdk-elf` (1,7 MB ELF; XEX de 414 KB).
+
+### Pendência
+- Rodar no console: é a prova do caminho GPU (shader, draw, resolve, display) que o
+  backend C do renderer vai usar.
