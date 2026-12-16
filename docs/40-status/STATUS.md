@@ -4,23 +4,36 @@ Atualizado em: **2026-12-15**
 
 ## Handoff (retomar daqui)
 
-- **Última sessão:** 2026-12-15 · Sessão 23 (M9.1: camada ps2float).
-- **Estado:** M3, M4 e M6 concluídos; M5 com o TOC mapeado e extraído cru (3,39 GB); M7 em andamento:
-  `platform/` com o contrato `rac::platform` (tempo, threads, memória, arquivos,
-  log, vídeo, input, áudio) implementado para PC (testes passando) e 360, e
-  validado no console RGH/JTAG (`platform_title.xex`: 60 frames, tom, status 0).
-- **Próximo passo:** M9.1 feito (`ps2float`); M8.2/M9.x seguem dependendo do
-  port e dos assets (P13/P14). Plano do M8 em
-  `docs/40-status/PLANO-M8-2026-12-15.md`.
-- **Bloqueio:** nenhum. A ISO USA foi removida; disco com ~12 GB livres.
-- **Ambiente:** Linux Mint 22.2 "Zara" (Ubuntu 24.04), máquina `remux-server`.
-  MCPs `memory`, `filesystem` e `sequential-thinking` configurados. Toolchain
-  xsdk em `~/xsdk-gcc` (GCC 15.3.0, powerpc-xsdk-elf); clone do xsdk em
-  `/tmp/opencode/refs/xsdk` e árvore de build em `out/work/xsdk`.
+- **Última sessão:** 2026-12-15 · Sessão 44 (build 360 do port em andamento).
+- **Estado:** o port do OpenRAC está importado e **compila e linka no PC**
+  (`openrac-rac1-pal`, 47 MB). Para o 360, o configure com o toolchain do xsdk
+  funciona e o build PPC do programa do jogo começou (`hostgen` roda;
+  `common/crash.cpp` compila com shims). Parou nas duas primeiras lacunas de host
+  do newlib do 360: `rusage.ru_maxrss` (`common/process.cpp`) e
+  `CLOCK_THREAD_CPUTIME_ID` (`common/slow_cpu.cpp`).
+- **Próximo passo exato:** fechar essas duas lacunas (shim ou patch de fonte),
+  rodar
+  `cmake --build /tmp/opencode/port-build-360 --target openrac-rac1-pal -j4`
+  e repetir até o link. Ver P20.
+- **Bloqueio:** nenhum; é trabalho manual pendente.
+- **Ambiente:** Linux Mint 22.2 (Ubuntu 24.04), `remux-server`, 4 núcleos.
+  Toolchain xsdk em `~/xsdk-gcc` (GCC 15.3.0); árvore do xsdk em
+  `out/work/xsdk`; clone do xsdk em `/tmp/opencode/refs/xsdk`; decomp em
+  `/tmp/opencode/refs/rac1-decomp`, ligada por symlink em `games/rac1/decomp` e
+  `games/rac1/ntsc-decomp` (ignorados pelo git).
+- **Builds:** PC em `/tmp/opencode/port-build`; 360 em
+  `/tmp/opencode/port-build-360` (efêmeros: reconfigurar com
+  `cmake -S port -B <dir> -G Ninja -DCMAKE_BUILD_TYPE=Release`; no 360 acrescentar
+  `-DCMAKE_TOOLCHAIN_FILE=$PWD/out/work/xsdk/cmake/xsdk.cmake
+  -DXSDK_TOOLCHAIN=$HOME/xsdk-gcc -DOPENRAC_PORT_WINDOW=OFF
+  -DOPENRAC_ENHANCED_RENDERING=OFF -DOPENRAC_32BIT=ON
+  -DCMAKE_C_FLAGS=-I$PWD/tools/port-build/shim
+  -DCMAKE_CXX_FLAGS=-I$PWD/tools/port-build/shim`).
+- **Patches aplicados em `port/` agora (reverter quando não precisar):**
+  `tools/port-build/patches/0001-skip-parity-with-one-decomp.patch` e
+  `0002-allow-32bit-build.patch` (`patch -R -p1 < ...`).
 - **Referências:** clones em `/tmp/opencode/refs` (efêmeros). Restaurar com
   `tools/fetch-references.sh`.
-- **Como retomar:** ler este bloco, `docs/40-status/PENDENCIAS.md` e a última
-  entrada do `DEVLOG.md`.
 
 ## Resumo
 
