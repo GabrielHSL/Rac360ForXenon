@@ -10144,7 +10144,7 @@ index 152f00b..071a678 100644
      // Uncached aliases exist only where the platform could map them.
      if (m.has_aliases()) {
 diff --git a/port/tools/hostgen/lower.py b/port/tools/hostgen/lower.py
-index 7397125..482de48 100644
+index 7397125..03c229d 100644
 --- a/port/tools/hostgen/lower.py
 +++ b/port/tools/hostgen/lower.py
 @@ -467,6 +467,13 @@ class Unit:
@@ -10378,7 +10378,15 @@ index 7397125..482de48 100644
          if op in ("+", "-"):
              ta, tb = self.ty(a), self.ty(b)
              pa, pb = self.cls(ta) == "ptr", self.cls(tb) == "ptr"
-@@ -2485,14 +2591,24 @@ class Unit:
+@@ -2481,18 +2587,31 @@ class Unit:
+         lv = self.lv(a)
+         ta = self.ty(a)
+         if self.cls(ta) == "ptr" and op in ("+=", "-="):
+-            return f"({lv.text} {op} (gaddr)({self.rv(b)}) * {self.pointee_size(ta)})"
++            step = f"(gaddr)({self.rv(b)}) * {self.pointee_size(ta)}"
++            if (rmw := self._rmw(lv, ta, op[0], step)) is not None:
++                return rmw
++            return f"({lv.text} {op} {step})"
          if (op[:-1] in PS2_ARITH and self.cls(ta) == "float" and self.cls(self.ty(b)) == "float"
                  and self._ps2()):
              if lv.addr is not None:  # read and written once, through its address
@@ -10403,7 +10411,7 @@ index 7397125..482de48 100644
          return f"({lv.text} {op} {self.rv(b)})"
  
      def rv_ConditionalOperator(self, n: dict) -> str:
-@@ -3974,6 +4090,13 @@ class Unit:
+@@ -3974,6 +4093,13 @@ class Unit:
          k = r.name if r.name in ctype.INT_NAMES else canon(r, self.program.typedefs if self.program else None)
          return k in self._WIDE_INTS
  
