@@ -12,7 +12,7 @@ Atualizado em: **2026-12-16**
 - **Próximo passo exato:** a pasta de jogo está pronta em
   `out/work/game-packages/OpenRAC - Ratchet & Clank (PAL)/` (`default.xex` na
   raiz + `iso_data/rac1`, sem ISO). Copiar para o console RGH/JTAG, rodar no
-  Aurora (ou pelo `default.xex`) e devolver o `xsdk_test.log`: o programa para
+  Aurora (ou pelo `default.xex`) e devolver o `default.log`: o programa para
   cedo enquanto não houver backend de plataforma do 360. Depois: seguir o
   backend (ADR-009).
 - **Bloqueio:** nenhum de build; os de semântica estão em P13/P21.
