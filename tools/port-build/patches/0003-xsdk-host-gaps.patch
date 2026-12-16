@@ -1353,6 +1353,56 @@ index 6485210..eacf9c5 100644
      return 4;
  }
  
+diff --git a/port/game/common/lib/sound_engine.cpp b/port/game/common/lib/sound_engine.cpp
+index 914a6eb..e7e78f7 100644
+--- a/port/game/common/lib/sound_engine.cpp
++++ b/port/game/common/lib/sound_engine.cpp
+@@ -5,6 +5,7 @@
+ // behind a lock, since the audio output renders on its own thread.
+ 
+ #include "openrac/sound_engine.h"
++#include "openrac/guest.h"
+ 
+ #include <algorithm>
+ #include <array>
+@@ -753,12 +754,9 @@ void apply_stream_replacement(std::uint32_t sector, Track& track) {
+     }
+ }
+ 
+-// Returns the 32-bit word `i` of `data`, in the host's byte order.
++// Returns the 32-bit word `i` of `data`: the bank's fields are little-endian.
+ std::int32_t word(const std::uint8_t* data, std::uint32_t i) {
+-    std::int32_t v;
+-
+-    std::memcpy(&v, data + i * 4, 4);
+-    return v;
++    return static_cast<std::int32_t>(openrac_ld_u32(data + i * 4));
+ }
+ 
+ // The bank file's size from its header: {u32 type, u32 count, {u32 offset, u32 size}[count]}.
+@@ -768,9 +766,7 @@ std::size_t bank_size(const std::uint8_t* header, std::size_t available) {
+         return 0;
+     }
+ 
+-    std::uint32_t count;
+-
+-    std::memcpy(&count, header + 4, 4);
++    const std::uint32_t count = openrac_ld_u32(header + 4);
+ 
+     // More than 8 parts, or a table past what was read, is not a bank header (assumed).
+     if (count == 0 || count > 8 || available < 8 + count * 8) {
+@@ -781,9 +777,8 @@ std::size_t bank_size(const std::uint8_t* header, std::size_t available) {
+ 
+     // The file ends where its furthest part ends; each row is 8 bytes, after the 8 of the head.
+     for (std::uint32_t i = 0; i < count; ++i) {
+-        std::uint32_t offset, size;
+-        std::memcpy(&offset, header + 8 + i * 8, 4);
+-        std::memcpy(&size, header + 12 + i * 8, 4);
++        const std::uint32_t offset = openrac_ld_u32(header + 8 + i * 8);
++        const std::uint32_t size = openrac_ld_u32(header + 12 + i * 8);
+         end = std::max<std::size_t>(end, std::size_t{offset} + size);
+     }
+ 
 diff --git a/port/game/common/lib/ui_quad.h b/port/game/common/lib/ui_quad.h
 index c236aa3..9931958 100644
 --- a/port/game/common/lib/ui_quad.h

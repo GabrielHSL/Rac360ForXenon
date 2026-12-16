@@ -1140,3 +1140,14 @@ Rodar no console o XEX com o runtime de 32 bits (janelas) e ler o log.
 
 ### Resultado
 - Build 360 e PC linkam; `default.xex` reempacotado.
+
+## 2026-12-16 · Sessão 60 — Header do banco de som em little-endian
+
+### O que foi feito
+- `bank_size` e `word` (sound_engine.cpp) leem os campos do header do banco (989snd) com `openrac_ld_u32` em vez de `memcpy` cru: no PPC big-endian o count e a tabela saíam trocados e o banco era recusado (`sound: no bank at sector 14527`).
+
+### Resultado
+- Build 360 e PC linkam; `default.xex` reempacotado.
+
+### Pendência
+- O parser do banco têm mais campos LE lidos nativamente; o próximo log dirá se o banco carrega ou onde a leitura para.
