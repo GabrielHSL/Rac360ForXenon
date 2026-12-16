@@ -841,3 +841,18 @@ Rodar o probe de novo no console e comparar os tempos (P19).
 
 ### Próximo passo
 Configurar a mesma árvore com o toolchain do xsdk (`powerpc-xsdk-elf`) para o 360 e ver o que falta: o port é 64-bit e usa SDL3/OpenGL, que o 360 não tem.
+
+## 2026-12-15 · Sessão 44 — Build 360 do port: configure ok, primeiras lacunas de host
+
+### O que foi feito
+- `tools/port-build/patches/0002-allow-32bit-build.patch`: `OPENRAC_32BIT` permite o build de 32 bits (o `CMakeLists.txt` recusava).
+- Configure do port para `powerpc-xsdk-elf` com o toolchain do xsdk: **ok** (`OPENRAC_PORT_WINDOW=OFF`, `OPENRAC_ENHANCED_RENDERING=OFF`, `OPENRAC_32BIT=ON`).
+- Build de `openrac-rac1-pal` para PPC: o `hostgen` roda e a biblioteca do port começa a compilar.
+- Shims de `dlfcn.h`/`execinfo.h` (`tools/port-build/shim/`, stubs inline, só no include path do build 360): o console não tem carregamento dinâmico nem backtrace.
+
+### Resultado
+- `common/crash.cpp` compila com os shims.
+- Próximas lacunas de host: `rusage.ru_maxrss` (`common/process.cpp`) e `CLOCK_THREAD_CPUTIME_ID` (`common/slow_cpu.cpp`), que o newlib do 360 não tem.
+
+### Próximo passo
+Fechar as lacunas de host uma a uma (shim ou patch de fonte) até o programa do jogo linkar para o 360.
