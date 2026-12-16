@@ -107,6 +107,29 @@ Os `GREF` por tipo: `float` 31.987, `int` 15.540, `f32` 8.911, `gaddr` 7.915,
 - O custo do modelo A é por acesso: precisa ser medido no console antes de
   fechar (mesmo método do P19).
 
-**Recomendação:** seguir o modelo A (memória fiel ao PS2, swap em todo acesso
-tipado), com o hostgen emitindo os acessos por largura no `lv()`/deref, e
-provar na trilha de boot antes dos assets. A decisão final vira ADR.
+**Decisão:** modelo A, no ADR-011 (aceito em 2026-12-16).
+
+## Execução (2026-12-16)
+
+- **Código gerado:** o `hostgen` emite `openrac_ld_*`/`openrac_st_*` em leitura,
+  atribuição, composta e `++`/`--` (323 testes OK).
+- **C escrito à mão:** 1.254 dos 1.388 `GREF` de rac1+common+runtime reescritos
+  para os helpers (os restantes são de 1 byte, que não troca). Casos especiais
+  tratados à mão: `&GREF` (2), macros lvalue `U32/S32/F32/...` e `CARD_WORD`,
+  macros de tela (`SCREEN_LEFT/TOP`) e referências C++ (`options_menu`,
+  `mod_ui`).
+- **Camada de assets:** `ByteView::read/read_array` e `ByteWriter::put/put_at`
+  convertem escalares com `from_le`/`to_le`; o `static_assert` de host
+  little-endian saiu.
+- **Builds:** 360 e PC linkam; testes do runtime no PC 5/5.
+
+### Resta (M8.2 aberto)
+
+- Records lidos como bloco por `ByteView::read`: `MobySequenceHeader`,
+  `LevelHeader`, `SoundDef`, `Vec4`, `TieUnpackHeader`, `TieClassHeader`,
+  `TfragVuHeader`, `TfragHeader`, `TfragBlockHeader`, `SkyHeader`,
+  `ShrubClassHeader`, `ShrubBillboard`, `OcclusionMask`,
+  `MobyVertexTableHeader`, `MobyMetalVertexTableHeader` (cada um precisa do seu
+  conversor de campos).
+- C host que recebe `openrac_guest_base` direto: `front_end.c` (hero
+  attachments), `mods.cpp` (API de mods), `asm_part.h` (partes no Android).

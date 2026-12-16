@@ -985,3 +985,23 @@ Rodar no console o XEX com o runtime de 32 bits (janelas) e ler o log.
 ### Pendência
 - O C escrito à mão ainda usa `GREF` nativo (1.388 no rac1): P25.
 - Teste no console com este XEX.
+
+## 2026-12-16 · Sessão 49 — Modelo A no C à mão e nos assets
+
+### O que foi feito
+- Reescritos 1.254 dos 1.388 `GREF` do C escrito à mão (rac1+common+runtime) para
+  `openrac_ld_*`/`openrac_st_*`, com um rewriter que distingue leitura, atribuição,
+  composta e `++`/`--` (script em `out/work/endian_rewrite.py`).
+- Casos especiais à mão: `&GREF` (camera, collision_check), macros lvalue
+  (`U32/S32/F32/...` em collision e moby_grid, `CARD_WORD` em play, `SCREEN_LEFT/TOP`
+  em hud) e referências C++ (`options_menu`, `mod_ui`).
+- `port/assets/bytes.h`: `from_le`/`to_le` nos leitores/escritores escalares.
+- `default.xex` reempacotado.
+
+### Resultado
+- Build 360 linka; build PC linka; testes do runtime no PC 5/5.
+
+### Pendência
+- Records lidos em bloco e os poucos pontos de C host com `openrac_guest_base`
+  direto: listados em `docs/10-arquitetura/ENDIANNESS-M8.md` (P13/P25).
+- Teste no console com este XEX (P22).
