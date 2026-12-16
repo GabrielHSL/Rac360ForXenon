@@ -961,5 +961,7 @@ Rodar no console o XEX com o runtime de 32 bits (janelas) e ler o log.
   jogo (LE) e o host (BE). Sem ela o jogo lê tabelas e estruturas trocadas.
 
 ### Próximo passo
-- M8.2: decidir e implementar o modelo de conversão (ver ADR-006 e P13); depois retomar
-  o backend de plataforma (P23).
+- M8.2: inventário de acessos feito em `docs/10-arquitetura/ENDIANNESS-M8.md` (81.425
+  `GREF`, 98.806 campos via `G`, 2.009 tipos, mistura de larguras) e recomendação do
+  modelo A (memória LE + swap por acesso, emitido pelo hostgen). Falta o ADR com a
+  decisão e o protótipo na trilha de boot (P25); depois retomar o backend (P23).
