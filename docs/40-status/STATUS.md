@@ -4,14 +4,16 @@ Atualizado em: **2026-12-16**
 
 ## Handoff (retomar daqui)
 
-- **Última sessão:** 2026-12-16 · Sessão 46 (primeiro boot no console; runtime de 32 bits integrado).
-- **Estado:** o port linka nos dois mundos e **roda no console até a memória**: o
-  primeiro boot inicializou o runtime e parou na reserva de 4 GB; o modelo de
-  janelas do P19 foi integrado ao runtime (`OPENRAC_32BIT`), o build 360 linka e
-  um novo `default.xex` está na pasta de jogo.
-- **Próximo passo exato:** copiar o novo `default.xex` (só ele muda) para o
-  console e rodar de novo: espera-se passar da reserva e mapear as regiões em
-  janelas. Devolver o `default.log`. Depois: backend de plataforma do 360 (P23).
+- **Última sessão:** 2026-12-16 · Sessão 47 (boot no console com o runtime de 32 bits).
+- **Estado:** o port **roda no console** com o runtime de 32 bits: passa da memória,
+  carrega o executável do jogo, abre o display headless e lê o modo de vídeo. O
+  bloqueio atual é **endianness** (M8.2/P13): o PPC big-endian lê os dados
+  little-endian do jogo com bytes trocados e o jogo entra em laço de leitura de
+  disco falha (14.373 leituras).
+- **Próximo passo exato:** decidir e implementar o modelo de conversão de
+  endianness do M8.2 (ADR-006, P13) e, em paralelo quando depender de console,
+  retomar o backend de plataforma do 360 (P23). Tela preta é esperada até o
+  backend de vídeo.
 - **Bloqueio:** nenhum de build; os de semântica estão em P13/P21.
 - **Ambiente:** Linux Mint 22.2 (Ubuntu 24.04), `remux-server`, 4 núcleos.
   Toolchain xsdk em `~/xsdk-gcc` (GCC 15.3.0); árvore do xsdk em

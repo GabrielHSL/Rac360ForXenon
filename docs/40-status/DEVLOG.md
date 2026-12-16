@@ -937,3 +937,29 @@ Rodar o port no console, ler o log e destravar o primeiro bloqueio real.
 ### Pendências
 - P22: novo teste no console com o XEX de 32 bits.
 - P23: backend de plataforma do 360 (ADR-009).
+
+## 2026-12-16 · Sessão 47 — Boot no console com o runtime de 32 bits: o bloqueio é endianness
+
+### Objetivo
+Rodar no console o XEX com o runtime de 32 bits (janelas) e ler o log.
+
+### Resultado
+- O port **passou da reserva de memória** e inicializou as janelas: carregou o executável
+  (`SCES_509.16: 1 segments loaded, entry 0x12d868`), abriu o display headless e leu o
+  modo de vídeo.
+- Depois entrou num laço de leitura de disco com parâmetros impossíveis:
+  `disc read of 2717908992 sectors at 490209280 failed` (14.373 vezes).
+- Tela preta é esperada: display headless (sem backend de janela, P23) e o jogo parado
+  no laço de leitura.
+
+### Diagnóstico
+- Os parâmetros estão **trocados de byte**: `2717908992 = 0xA2000000` → `162` setores e
+  `490209280 = 0x1D380000` → setor `14365`. O jogo pede 162 setores no setor 14365,
+  mas o código traduzido roda no PowerPC big-endian e lê dados little-endian do disco/
+  executável com loads nativos.
+- É o bloqueio do M8.2 (P13): conversão de endianness por formato, entre a memória do
+  jogo (LE) e o host (BE). Sem ela o jogo lê tabelas e estruturas trocadas.
+
+### Próximo passo
+- M8.2: decidir e implementar o modelo de conversão (ver ADR-006 e P13); depois retomar
+  o backend de plataforma (P23).
