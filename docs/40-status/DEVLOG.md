@@ -1118,3 +1118,4 @@ Rodar no console o XEX com o runtime de 32 bits (janelas) e ler o log.
 
 ### Resultado
 - Build 360 linka; `default.xex` reempacotado.
+- 2ª causa da tela preta: `NtCreateFile` com `root_directory = 0` não resolve `game:`; o kernel procura os drives em `OB_DOS_DEVICES` (0xFFFFFFFD), como o `path.c` do xsdk. Corrigido em `xsdk_file.c`.
