@@ -166,7 +166,7 @@ index 3070088..2f6283c 100644
      if (const std::string why = writable_by_others(path); !why.empty()) {
          error = why;
 diff --git a/port/game/common/program/options.cpp b/port/game/common/program/options.cpp
-index db4b385..609b594 100644
+index db4b385..3ba1635 100644
 --- a/port/game/common/program/options.cpp
 +++ b/port/game/common/program/options.cpp
 @@ -408,6 +408,14 @@ void find_data(Options& o) {
@@ -174,10 +174,10 @@ index db4b385..609b594 100644
      }
  
 +#if defined(__XSDK__)
-+    // The console has no shell or launcher to set the variable: the files the extractor wrote sit
-+    // in `data` beside the .xex (the working folder there is the .xex's own drive, game:\).
++    // The console has no shell or launcher to set the variable: the extracted files sit in the
++    // .xex's own folder, as a 360 game's data does (the working folder there is game:\).
 +    if (std::getenv("OPENRAC_DATA") == nullptr) {
-+        setenv("OPENRAC_DATA", "data", 1);
++        setenv("OPENRAC_DATA", ".", 1);
 +    }
 +#endif
 +
