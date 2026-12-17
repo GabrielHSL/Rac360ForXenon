@@ -1242,3 +1242,17 @@ Rodar no console o XEX com o runtime de 32 bits (janelas) e ler o log.
 ### Resultado
 - Os dois compilam para microcódigo Xenos (100 e 500 words).
 - A sonda do console (`openrac_xenos_probe`) passou a usar o nosso par de shaders (`direct360_shaders.h`, gerado do GLSL) com o layout de vértices do `direct360.vert` (posição, stq, cor, fog): o próximo passo é validá-la no console.
+
+## 2026-12-16 · Sessão 69 — Replay em software: rasterizador inicial
+
+### O que foi feito
+- `tools/port-build/src/gl360/soft_raster.{h,cpp}`: frame 0xAARRGGBB, clear, z-buffer e triângulos com
+  cor interpolada (barycentric) e depth test, com recorte no alvo.
+- Teste `test_soft_raster.cpp` (compilado com g++ no host): fill, cor, fora do triângulo, depth
+  test nos dois sentidos - **PASS**.
+
+### Comando
+`cd tools/port-build/src/gl360 && g++ -std=c++20 -O2 soft_raster.cpp test_soft_raster.cpp -o /tmp/test && /tmp/test`
+
+### Próximo
+- Texturas (PSMCT32 primeiro), alpha test, blend e a ponte com o interpretador GS do port.
