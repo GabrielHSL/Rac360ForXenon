@@ -135,6 +135,30 @@ console e é o que permite comparar saída.
 4. **Título desenha** (menus) e depois **um nível**, comparando com o build x86.
 5. **Medir fps** e otimizar (VU1, batches, eDRAM).
 
+## O encaixe do `openrac::gl` em software (inventário de 2026-12-17)
+
+O núcleo do renderer compila isolado no host com:
+`-I port -I port/runtime/include -I port/game/common/include -I sdk/include -I <generated>`
+(`direct.cpp` → objeto, sem erro). O objeto pede:
+
+- **48 funções de `openrac::gl`**: estado (`glEnable/glDisable/glDepthFunc/glDepthMask/
+  glColorMask/glBlendFuncSeparate/glBlendEquation/glBlendColor/glViewport/glScissor/
+  glClearColor/glClearDepth/glClear`), texturas e samplers (`glGenTextures/glBindTexture/
+  glActiveTexture/glTexImage2D/glTexParameteri/glGenSamplers/glBindSampler/
+  glSamplerParameteri/...`), buffers e VAOs (`glGenBuffers/glBindBuffer/glBufferData/
+  glBufferSubData/glGenVertexArrays/glBindVertexArray/glEnableVertexAttribArray/
+  glVertexAttribPointer/...`), framebuffers (`glGenFramebuffers/glFramebufferTexture2D/
+  glFramebufferRenderbuffer/glRenderbufferStorage/glCopyTexSubImage2D/...`), uniforms
+  (`glUniform1i/1f/2f/3f`) e `glDrawArrays`.
+- Nenhuma função de shader: a compilação de shader é de outra unidade, que o backend 360
+  substitui pela tabela fonte → programa em software.
+
+Plano do backend de software: (1) as 48 funções sobre o rasterizador
+(`soft_raster`), com framebuffers/renderbuffers como imagens na memória do host,
+buffers como vetores, texturas decodificadas por `ps2_texture::decode`; (2) a camada
+de shader com as equivalências em C++ para os shaders que o jogo usa; (3) o
+`DirectRenderer` no build 360, no lugar do backend GL.
+
 ## Critério de saída
 
 O mesmo do ADR-007: um nível do R&C1 desenhado corretamente, ≥ 30 fps estáveis.
