@@ -120,6 +120,8 @@ std::vector<std::uint8_t> capture(std::uint32_t root) {
 
     // Each tag of the chain until it ends; 20000 tags at most, which no list reaches.
     for (int steps = 0; tag_at != 0 && steps < 20000; ++steps) {
+        // The address as RAM: a NEXT or CALL may name the console's cached alias.
+        tag_at = openrac_guest_ram_address_for_size(tag_at, openrac_guest_ram_size);
         const std::uint32_t lo = word(tag_at);
         const std::uint32_t hi = word(tag_at + 4);
         const bool from_scratchpad = (hi & 0x80000000u) != 0;
