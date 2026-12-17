@@ -98,6 +98,13 @@ console e é o que permite comparar saída.
      otimização ligada ou desligada) e a documentação do `xsc` lista as
      construções não suportadas (`xenos-toolchain/docs/xsc.md`) - a bissecção é
      por construção, comparando com a lista.
+   - **Bisseção feita (2026-12-16)**: os trechos comuns (`world_common`,
+     `world_lights`, `display_blend`) compilam sozinhos para a Xenos (OK nos
+     dois estágios). A recusa vem do corpo dos estágios de `tfrag`/`tie`, que têm
+     9–15 construções de controle de fluxo (`if`/`for`) no vertex e 2 no
+     fragment - e o `xsc` recusa helper com controle de fluxo/`if`. Ou seja:
+     esses shaders exigem reescrita para o subconjunto do `xsc`, ou um par
+     Xenos mínimo escrito à mão para o replay do GS.
 3. **Primeiro shader do GS** traduzido (triângulo texturizado do mundo).
 4. **Título desenha** (menus) e depois **um nível**, comparando com o build x86.
 5. **Medir fps** e otimizar (VU1, batches, eDRAM).
