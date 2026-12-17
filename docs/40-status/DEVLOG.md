@@ -1317,3 +1317,39 @@ Rodar no console o XEX com o runtime de 32 bits (janelas) e ler o log.
 - Rodar o XEX novo no console e ler o `default.log` (o título deve desenhar em vez da cor de
   clear). O `rac1_hud_panels_test` do build PC falha por símbolos do próprio teste (`G`,
   `openrac_ld_s32`), sem relação com esta sessão.
+
+## 2026-12-17 · Sessão 72 — Replay no console: do verde ao menu interativo
+
+### O que foi feito
+- Primeira execução do replay no console (log em `out/work/console-logs/`): tela preta com o
+  texto legal desenhado e depois um quadrado verde de tela cheia.
+- **Bug do filtro VIF**: o UNPACK era dimensionado pelo imediato do código (o endereço de destino
+  na VU1) em vez do campo NUM (bits 16–23). O stream desalinhava e o interpretador GS recebia
+  lixo (`VIF command 0x09`). Descoberto capturando um dump VIF real no PC
+  (`OPENRAC_DUMP_VIF`, jogo sob Xvfb + llvmpipe) e rodando-o pelo mesmo caminho do replay; o
+  filtro virou `soft_vif.cpp`, testável no PC. Com o dump de 2,9 MB o stream agora é consumido
+  por inteiro.
+- **Endianness do leitor**: no PPC big-endian o `read32`/`read64` do `direct.cpp` copiava os
+  words little-endian do guest sem trocar (`0x50000009` lido como `0x09000050`). Corrigido com
+  `std::endian` (no-op no PC).
+- **Draw buffer**: o display de 448 linhas desenha no bloco 0xE00 (416 linhas), mas o replay
+  ficava no default 0x1000: todo o 2D ia para um alvo off-screen e a tela só recebia o clear
+  verde. `openrac_game_set_display` agora informa bloco/linhas ao replay, como o frontend.
+- **Pictures nativas**: `openrac_frame_picture_image` (boot pictures, fundos de menu) só o
+  frontend da janela desenhava. O replay agora decodifica a imagem (4/8/32 bits, paleta na
+  ordem guardada) da memória do jogo e a põe no frame com o retângulo, a modulação e o blend.
+- **Medição**: o log a cada 120 frames traz os microssegundos de desenho e de escala para o
+  display, mais o frame em mapa de cor e os 16 primeiros draws com cor e caixa.
+
+### Resultado
+- No console: texto legal, "Press Start", menu sim/não com ícones dos botões — o jogo está
+  interativo pelo replay. Fundos ainda pretos (pictures) e o frame lento (o usuário sente o
+  atraso depois do clique).
+- No PC: `test_soft_gl` (PASS), `test_direct_soft` (PASS, incluindo a boot picture: transferência
+  para o draw buffer vira draw) e o dump VIF real consumido sem erro.
+- Build 360 (`openrac-rac1-pal`) linka e o XEX foi reempacotado na pasta de jogo.
+
+### Pendência
+- Rodar com as pictures e a medição, ver o log (desenho × escala) e otimizar o frame.
+- `rac1_hud_panels_test` do build PC completo falha por símbolos do próprio teste (`G`,
+  `openrac_ld_s32`), sem relação com o replay.

@@ -179,8 +179,24 @@ de shader com as equivalências em C++ para os shaders que o jogo usa; (3) o
   de 512x448 no frente do display 720p no layout tiled da Xenos (`xsdk_tiled_2d`, via xenia).
 - **Validação no PC (sem console):** `test_soft_gl` (programa direto, VAO, textura, FBO, cópia,
   blend) e `test_direct_soft` (o `DirectRenderer` e o `GifInterpreter` reais sobre o GL em
-  software, sprite vermelho e texturizado) - **PASS**. O build 360 linka; o console fica para a
-  próxima execução (P22).
+  software, sprite vermelho e texturizado, a boot picture) - **PASS**.
+
+## No console (2026-12-17, sessão 72)
+
+- O replay rodou no console e desenhou o texto legal, o "Press Start" e o menu sim/não com os
+  ícones dos botões; o pad responde. Três defeitos foram achados pelos logs:
+  1. o UNPACK do stream VIF era dimensionado pelo imediato (endereço na VU1), não pelo campo
+     NUM (bits 16-23): o stream desalinhava e o interpretador recebia lixo. Descoberto com um
+     dump VIF real capturado no PC (`OPENRAC_DUMP_VIF`) e rodado pelo mesmo caminho; o filtro é
+     `soft_vif.cpp`, testável no PC;
+  2. o `read32`/`read64` do `direct.cpp` não trocava os bytes no PPC big-endian;
+  3. o draw buffer não seguia o display (0xE00/416 no display de 448 linhas), então o 2D ia
+     para um alvo off-screen e a tela só recebia o clear.
+- As **pictures** nativas (boot pictures, fundos de menu), que só o frontend da janela
+  desenhava, passaram a ser decodificadas e desenhadas pelo replay a partir da memória do jogo
+  (`openrac_frame_picture_image` → `openrac::replay::picture_image`).
+- O frame é medido no log (desenho × escala, mapa de cor do frame, draws com cor e caixa). O
+  frame ainda está lento no PPE; é o próximo trabalho.
 
 ## Critério de saída
 
