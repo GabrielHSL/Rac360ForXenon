@@ -64,9 +64,15 @@ std::uint32_t tiled_offset(std::uint32_t x, std::uint32_t y, std::uint32_t pitch
         >> kBytesPerTexelLog2;
 }
 
-// The game's picture, as the direct renderer's config gives it (512 x 448 for PAL).
-constexpr int kWidth = 512;
-constexpr int kHeight = 448;
+// The game's picture, as the direct renderer's config gives it (512 x 448 for PAL), and the
+// surface the replay draws it on. The display scales anyway, so the picture is drawn at three
+// quarters of the chip's resolution: 1.8 times fewer fragments for the same look on a TV.
+constexpr int kChipWidth = 512;
+constexpr int kChipHeight = 448;
+constexpr int kScale = 3;
+constexpr int kScaleOf = 4;
+constexpr int kWidth = kChipWidth * kScale / kScaleOf;
+constexpr int kHeight = kChipHeight * kScale / kScaleOf;
 
 // A picture the game's code asked for, decoded now and drawn after the frame's GS draws (they are
 // executed at the flush, after the picture was recorded).
@@ -225,6 +231,8 @@ bool start() {
     }
 
     r.started = true;
+    // The off-screen panels at the chip's resolution, not the GPU's sharper double.
+    renderer::g_offscreen_least_scale = 1;
     soft::set_screen(
         {r.frame.data(), r.depth.data(), kWidth, kHeight, kWidth}
     );
@@ -234,7 +242,7 @@ bool start() {
     r.direct = std::make_unique<renderer::DirectRenderer>(
         "hud",
         renderer::Bucket::Hud,
-        renderer::DirectConfig{kWidth, kHeight, 0},
+        renderer::DirectConfig{kChipWidth, kChipHeight, 0},
         renderer::DirectRenderer::Input::Vif
     );
     renderer::RenderState state{

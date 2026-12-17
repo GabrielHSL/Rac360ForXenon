@@ -1427,3 +1427,22 @@ escala de resolução interna.
 ### Resultado
 - Build 360 linka; XEX reempacotado. Harness no PC reproduz o fluxo do console (legal → press
   start → card → título) e serve de referência para as próximas frentes.
+
+## 2026-12-17 · Sessão 75 — Custo por fragmento: painéis off-screen e resolução interna
+
+### O que foi feito
+- **Medição por ablação** no PC: o fragmento texturizado custa ~106 ciclos; a amostragem de
+  textura ~5 ms de um fill de tela cheia; a cauda (clamps, conversão de saída, blend) era a maior
+  parte - reescrita em bytes/inteiros, o fill texturizado caiu de ~24 ms para ~18,5 ms.
+- **Painéis off-screen**: o lado era fixo em 1024 porque `fit_offscreen` só rodava no
+  `prepare()`, que o replay não chama. Agora `flush()` ajusta o lado, `g_offscreen_least_scale`
+  (direct.h) permite escala 1 no replay, e o painel fica em 512. O menu do card caiu de ~549 mil
+  para ~137 mil fragmentos e de ~27 ms para ~10 ms no PC.
+- **Resolução interna do replay**: a superfície de desenho agora é 3/4 do chip (384x336; o
+  `DirectConfig` segue 512x448). A legibilidade no harness se mantém e é mais 1,8x.
+- **Harness reprodutível**: limpar `~/.local/share/openrac/memcard` antes das corridas (o save
+  criado numa corrida muda o fluxo da seguinte).
+
+### Resultado
+- Menu do card: ~27 ms -> ~10 ms por frame no PC (2,7x), com a mesma aparência.
+- Testes: `test_soft_raster`, `test_soft_gl`, `test_soft_vif` - PASS.

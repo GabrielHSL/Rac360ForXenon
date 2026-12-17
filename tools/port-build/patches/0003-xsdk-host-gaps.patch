@@ -10351,6 +10351,42 @@
      return v;
  }
  
+@@ -4371,8 +4379,9 @@
+     // The chip's frame is 448 rows high (PAL; NTSC's 416 rounds the same way at these sizes).
+     constexpr int kChipRows = 448;
+ 
+-    const int scale =
+-        std::clamp((frame_height + kChipRows - 1) / kChipRows, kOffscreenScale, kOffscreenMaxScale);
++    const int scale = std::clamp(
++        (frame_height + kChipRows - 1) / kChipRows, g_offscreen_least_scale, kOffscreenMaxScale
++    );
+     const int side = kOffscreenPixels * scale;
+ 
+     // A new side makes every target again at the next use.
+@@ -5122,6 +5131,8 @@
+ }  // namespace
+ 
+ void DirectRenderer::flush(RenderState& state, bool background) {
++    // The off-screen panels follow the frame's size, whether or not this frame was prepared.
++    fit_offscreen(state.target.height);
+     m_background = background;
+     m_world_depth = true;
+     const auto& vertices = m_interpreter->vertices();
+--- a/port/renderer/direct/direct.h
++++ b/port/renderer/direct/direct.h
+@@ -221,7 +221,11 @@
+ // as the frame gives a chip row, so a vendor or pause panel is as sharp as the HUD beside it.
+ inline constexpr int kOffscreenPixels = 512;
+ inline constexpr int kOffscreenScale = 2;     // the least scale
+-inline constexpr int kOffscreenMaxScale = 4;  // the most scale
++inline constexpr int kOffscreenMaxScale = 4;  // the most
++// The least scale a replay may ask for: the 360's software renderer draws off-screen panels
++// at the chip's own resolution (1), where a GPU takes 2 for a sharper panel (2).
++// NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables): a per-build setting
++inline int g_offscreen_least_scale = kOffscreenScale;
+ 
+ // The off-screen targets the 2D path has drawn (DirectRenderer), by GS block, with the GL texture
+ // each is drawn in: a world quad that samples one (the cockpit screen's picture, Going Commando's
 --- a/port/runtime/crash.cpp
 +++ b/port/runtime/crash.cpp
 @@ -37,8 +37,13 @@

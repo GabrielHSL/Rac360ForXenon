@@ -26,6 +26,11 @@ std::uint32_t channel_of_byte(float value) {
     return static_cast<std::uint32_t>(std::clamp(value, 0.0f, 255.0f));
 }
 
+// A channel of the chip's units as a byte, clamped and rounded (GL's conversion to 8 bits).
+std::uint32_t byte_of(float value) {
+    return static_cast<std::uint32_t>(std::clamp(value, 0.0f, 255.0f) + 0.5f);
+}
+
 // The greatest integer not above `value`, without a library call (on the 360 std::floor of a
 // float is a call to floorf, one a pixel).
 inline int floor_int(float value) {
@@ -600,26 +605,40 @@ void triangle(Target target, DepthBuffer depth, const Vertex (&v)[3], const Draw
                             // The first pass writes depth when it survives.
                             depth_row[x] = z;
                         } else {
-                            // GL's fragment output: colour in 0..1, alpha in 0..1 (an 8-bit target).
-                            const float sr = std::clamp(r / 255.0f, 0.0f, 1.0f);
-                            const float sg = std::clamp(g / 255.0f, 0.0f, 1.0f);
-                            const float sb = std::clamp(b / 255.0f, 0.0f, 1.0f);
-                            const float sa = std::clamp(a / 128.0f, 0.0f, 1.0f);
-                            float dr = static_cast<float>((pixel >> 16) & 0xFFu) / 255.0f;
-                            float dg = static_cast<float>((pixel >> 8) & 0xFFu) / 255.0f;
-                            float db = static_cast<float>(pixel & 0xFFu) / 255.0f;
-                            float da = static_cast<float>(pixel >> 24) / 255.0f;
+                            // GL's fragment output, in bytes: the shader's colour is 0..255, its
+                            // alpha 0..1 of 0x80.
+                            std::uint32_t& pixel = pixel_row[x];
+                            const std::uint32_t fragment_alpha = std::min<std::uint32_t>(
+                                static_cast<std::uint32_t>(a * (255.0f / 128.0f) + 0.5f), 255u
+                            );
+                            std::uint32_t red = 0;
+                            std::uint32_t green = 0;
+                            std::uint32_t blue = 0;
+                            std::uint32_t alpha = 0;
 
-                            if (state.blend && state.blend_src == 0x0302
-                                && state.blend_dst == 0x0303 && state.blend_equation == 0x8006
-                                && state.blend_src_alpha == 0x0001
-                                && state.blend_dst_alpha == 0x0000) {
-                                // The usual alpha blend: (Cs, Cd) with As, one minus it.
-                                dr = sr * sa + dr * (1.0f - sa);
-                                dg = sg * sa + dg * (1.0f - sa);
-                                db = sb * sa + db * (1.0f - sa);
-                                da = sa;
+                            // The usual alpha blend in bytes, the same integer mix as the fast
+                            // path; every other blend stays in floats.
+                            if (state.blend && state.blend_src == 0x0302 && state.blend_dst == 0x0303
+                                && state.blend_equation == 0x8006) {
+                                const std::uint32_t inverse = 255u - fragment_alpha;
+                                const auto mix = [&](std::uint32_t source, std::uint32_t target) {
+                                    const std::uint32_t sum =
+                                        source * fragment_alpha + target * inverse + 128u;
+                                    return (sum + (sum >> 8)) >> 8;
+                                };
+                                red = mix(byte_of(r), (pixel >> 16) & 0xFFu);
+                                green = mix(byte_of(g), (pixel >> 8) & 0xFFu);
+                                blue = mix(byte_of(b), pixel & 0xFFu);
+                                alpha = mix(fragment_alpha, pixel >> 24);
                             } else if (state.blend) {
+                                const float sr = std::clamp(r / 255.0f, 0.0f, 1.0f);
+                                const float sg = std::clamp(g / 255.0f, 0.0f, 1.0f);
+                                const float sb = std::clamp(b / 255.0f, 0.0f, 1.0f);
+                                const float sa = std::min(a / 128.0f, 1.0f);
+                                float dr = static_cast<float>((pixel >> 16) & 0xFFu) / 255.0f;
+                                float dg = static_cast<float>((pixel >> 8) & 0xFFu) / 255.0f;
+                                float db = static_cast<float>(pixel & 0xFFu) / 255.0f;
+                                float da = static_cast<float>(pixel >> 24) / 255.0f;
                                 const float cr = state.blend_colour[0];
                                 const float cg = state.blend_colour[1];
                                 const float cb = state.blend_colour[2];
@@ -636,21 +655,27 @@ void triangle(Target target, DepthBuffer depth, const Vertex (&v)[3], const Draw
                                 dg = blend_channel(state.blend_equation, sg, dg, fsg, fdg);
                                 db = blend_channel(state.blend_equation, sb, db, fsb, fdb);
                                 da = blend_channel(state.blend_equation, sa, da, fsa, fda);
+                                const auto to_byte = [](float value) {
+                                    return static_cast<std::uint32_t>(
+                                        std::clamp(value, 0.0f, 1.0f) * 255.0f + 0.5f
+                                    );
+                                };
+                                red = to_byte(dr);
+                                green = to_byte(dg);
+                                blue = to_byte(db);
+                                alpha = to_byte(da);
                             } else {
-                                dr = sr;
-                                dg = sg;
-                                db = sb;
-                                da = sa;
+                                red = byte_of(r);
+                                green = byte_of(g);
+                                blue = byte_of(b);
+                                alpha = fragment_alpha;
                             }
 
-                            const auto to_byte = [](float value) {
-                                return static_cast<std::uint32_t>(std::clamp(value, 0.0f, 1.0f) * 255.0f + 0.5f);
-                            };
-                            const std::uint32_t red = state.colour_mask[0] ? to_byte(dr) : (pixel >> 16) & 0xFFu;
-                            const std::uint32_t green = state.colour_mask[1] ? to_byte(dg) : (pixel >> 8) & 0xFFu;
-                            const std::uint32_t blue = state.colour_mask[2] ? to_byte(db) : pixel & 0xFFu;
-                            const std::uint32_t alpha = state.colour_mask[3] ? to_byte(da) : pixel >> 24;
-                            pixel = alpha << 24 | red << 16 | green << 8 | blue;
+                            const bool* const mask = state.colour_mask;
+                            pixel = (mask[3] ? alpha : pixel >> 24) << 24
+                                | (mask[0] ? red : (pixel >> 16) & 0xFFu) << 16
+                                | (mask[1] ? green : (pixel >> 8) & 0xFFu) << 8
+                                | (mask[2] ? blue : pixel & 0xFFu);
 
                             // GL writes depth only when the test is on and the mask allows it.
                             if (state.depth_mask) {
