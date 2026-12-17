@@ -1223,3 +1223,12 @@ Rodar no console o XEX com o runtime de 32 bits (janelas) e ler o log.
 
 ### Consequência
 - Regra para portar os shaders: sem controle de fluxo em helpers (ternário ou branch na main).
+
+## 2026-12-16 · Sessão 67 — sample_scaled_picture sem branch
+
+### O que foi feito
+- `direct.frag`: `sample_scaled_picture` reescrita sem `if`/retorno antecipado (a regra do xsc): os dois resultados são calculados e um ternário escolhe; `max(weight, 1e-6)` evita a divisão por zero.
+- Nova minimização: o caso mínimo agora falha com `malformed` (não `refused`), então o invariante da minimização precisa distinguir os status - a recusa restante do shader completo ainda não está isolada.
+
+### Pendência
+- Refazer a minimização exigindo exatamente `refused`.
