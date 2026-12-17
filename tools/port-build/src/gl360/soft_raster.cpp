@@ -7,6 +7,8 @@
 
 #include "soft_raster.h"
 
+#include "soft_gl.h"
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -317,6 +319,7 @@ void triangle(Target target, DepthBuffer depth, const Vertex (&v)[3], const Draw
 
             for (int x = x0; x <= x1; ++x) {
                 if (e0 >= 0.0f && e1 >= 0.0f && e2 >= 0.0f) {
+                    g_raster_fragments += 1.0;
                     const float z = (e0 * scale_fast) * v[0].z + (e1 * scale_fast) * v[1].z
                         + (e2 * scale_fast) * v[2].z;
                     if (!depth_tested || depth_passes(depth_func, z, depth_row[x])) {
@@ -397,6 +400,7 @@ void triangle(Target target, DepthBuffer depth, const Vertex (&v)[3], const Draw
         for (int x = x0; x <= x1; ++x) {
             // A pixel with no weight negative is inside.
             if (e0 >= 0.0f && e1 >= 0.0f && e2 >= 0.0f) {
+                g_raster_fragments += 1.0;
                 const float w0 = e0 * scale;
                 const float w1 = e1 * scale;
                 const float w2 = e2 * scale;

@@ -1400,3 +1400,30 @@ O replay em software no PPE tem teto de desempenho: por melhor que fique o laço
 fluido do produto final é o renderer na Xenos (sonda e shaders já provados). O replay serve como
 referência de correção e para telas de menu. Próximos cortes possíveis: vetorização VMX do laço e
 escala de resolução interna.
+
+## 2026-12-17 · Sessão 74 — Harness interativo, correções medidas e testes
+
+### O que foi feito
+- **Harness interativo**: pad roteirizado por `OPENRAC_SOFT_PAD` ("primeiro-último:botão,...",
+  ticks), lido pelo fallback do pad em `game_host.cpp` no build `OPENRAC_SOFT_REPLAY`. Com ele o
+  jogo roda até a tela do memory card dentro do harness (a mesma que o console mostra), sem
+  console.
+- **Correção real achada pelos testes**: o scissor em `soft_gl.cpp` lia um campo que o
+  `glEnable(GL_SCISSOR_TEST)` nunca atualizava - nenhum scissor era aplicado. Agora lê o estado
+  do `glEnable`, como depth e blend.
+- **Medição de fragmentos**: `soft::raster_fragments` conta os pixels cobertos; no PC o menu do
+  card custa ~549 mil fragmentos em ~27 ms (~106 ciclos por fragmento no i3), e a tela de
+  título preta custa ~0,2 ms (o 2D quase não desenha lá: é o mundo 3D).
+- **Testes novos/estendidos**:
+  - `test_soft_vif`: stream sintético com NOP, STCYCL, UNPACK de várias larguras, MPG, MSCAL,
+    DIRECT e FLUSH - só os DIRECT e seus payloads saem, na ordem;
+  - `test_soft_gl`: scissor, máscara de cor, além de programa, VAO, textura, FBO, cópia e blend;
+  - `test_direct_soft`: sprite liso, texturizado e a boot picture (transferência para o draw
+    buffer vira draw), e o dump VIF real como entrada opcional.
+- **Determinação do limite do 2D**: no harness, depois do "Yes" do card, a tela fica preta para
+  sempre (0 a 88 pixels acesos) com o save criado - é a tela de título 3D do jogo, que depende do
+  renderer do mundo (M11). O replay 2D fez o que lhe cabe.
+
+### Resultado
+- Build 360 linka; XEX reempacotado. Harness no PC reproduz o fluxo do console (legal → press
+  start → card → título) e serve de referência para as próximas frentes.

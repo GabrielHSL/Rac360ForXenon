@@ -190,6 +190,25 @@ int main() {
     glDisable(GL_BLEND);
     glUniform1i(textured, 1);
 
+    // The scissor: GL's box (0, 0, 16, 16) is the image's bottom-left, so only those rows draw.
+    glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+    glClearDepth(0.0);
+    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    glBufferSubData(GL_ARRAY_BUFFER, 0, sizeof(vertices), vertices);
+    glEnable(GL_SCISSOR_TEST);
+    glScissor(0, 0, 16, 16);
+    glDrawArrays(GL_TRIANGLES, 0, 3);
+    glDisable(GL_SCISSOR_TEST);
+    check(pixels[24 * kWidth + 8] == 0xFFFF0000u, "the scissor draws its rows");
+    check(pixels[8 * kWidth + 8] == 0xFF000000u, "the scissor cuts the rest");
+
+    // The colour mask: green is not written where it is off.
+    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    glColorMask(GL_TRUE, GL_FALSE, GL_TRUE, GL_TRUE);
+    glDrawArrays(GL_TRIANGLES, 0, 3);
+    glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+    check(pixels[8 * kWidth + 24] == 0xFFFF00FFu, "the colour mask keeps green out");
+
     // An off-screen target: cleared, drawn, then copied into a texture and sampled back.
     GLuint framebuffer = 0;
     GLuint colour = 0;

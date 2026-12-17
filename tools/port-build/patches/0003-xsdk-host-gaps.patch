@@ -2735,7 +2735,20 @@
  #ifdef OPENRAC_FRONTEND
          // A window with the pad connected gives its state; anything else reads as no pad.
          if (g_window && frontend::pad(port, buttons, analog)) {
-@@ -1361,6 +1422,10 @@
+@@ -1142,6 +1203,12 @@
+         }
+ #endif
+         (void)port;
++#if defined(OPENRAC_SOFT_REPLAY)
++        // The PC harness's scripted pad, when it has one.
++        if (openrac::replay::scripted_pad(static_cast<std::uint64_t>(g_frame), buttons, analog)) {
++            return 1;
++        }
++#endif
+         *buttons = 0xFFFF;  // nothing pressed (active low)
+         // The sticks at rest, 0x80 each.
+         std::memset(analog, 0x80, 4);
+@@ -1361,6 +1428,10 @@
          (void)rect;
          (void)rgba;
          (void)blend;

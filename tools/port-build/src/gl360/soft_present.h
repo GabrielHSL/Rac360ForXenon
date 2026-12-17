@@ -26,6 +26,11 @@ void picture_image(
     const openrac_game_ui_image* image, const float* rect, std::uint32_t rgba, int blend
 );
 
+// The PC harness's scripted pad (OPENRAC_SOFT_PAD, "first-last:button,...", the tick numbers):
+// fills the DualShock state the game reads when it is set and the tick is in a run. False when
+// there is no script (the game reads its real pad).
+bool scripted_pad(std::uint64_t frame, std::uint16_t* buttons, std::uint8_t analog[4]);
+
 // A display list sent to VIF1: its first DMA tag in game memory. Reads it, keeps the DIRECT data
 // and hands it to the direct renderer.
 void submit(std::uint32_t chain);

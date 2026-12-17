@@ -38,4 +38,12 @@ double raster_seconds();
 // Starts the raster timer again.
 void reset_raster_timer();
 
+// The fragments (pixels inside a triangle, before the depth test) rasterised since the last
+// reset: with raster_seconds() it says whether a frame costs by pixel or by triangle. Counted
+// by soft_raster.cpp's loops.
+double raster_fragments();
+
+// The fragment count itself, added to by the rasterizer.
+extern double g_raster_fragments;
+
 }  // namespace openrac::soft

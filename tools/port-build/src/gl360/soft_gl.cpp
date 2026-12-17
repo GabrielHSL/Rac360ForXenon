@@ -720,7 +720,7 @@ void draw_indexed(unsigned mode, const std::vector<int>& indices) {
     int clip_y0 = 0;
     int clip_x1 = colour.width;
     int clip_y1 = colour.height;
-    if (state().scissor) {
+    if (cap(GL_SCISSOR_TEST)) {
         clip_x0 = std::clamp(state().scissor_box[0], 0, colour.width);
         clip_y0 = std::clamp(
             colour.height - (state().scissor_box[1] + state().scissor_box[3]), 0, colour.height
@@ -2038,7 +2038,16 @@ double raster_seconds() {
 // Starts the raster timer again.
 void reset_raster_timer() {
     gl_software::raster_seconds_state() = 0.0;
+    g_raster_fragments = 0.0;
 }
+
+// The fragments rasterised since the last reset.
+double raster_fragments() {
+    return g_raster_fragments;
+}
+
+// The fragment count, added to by the rasterizer.
+double g_raster_fragments = 0.0;
 
 // The current program's kind, ProgramKind::None when none is in use.
 ProgramKind active_program_kind() {

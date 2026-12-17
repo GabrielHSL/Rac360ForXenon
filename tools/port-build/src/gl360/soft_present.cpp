@@ -11,11 +11,13 @@
 #include <chrono>
 #include <cmath>
 #include <cstdint>
+#include <cstdlib>
 #include <cstring>
 #include <format>
 #include <memory>
 #include <span>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "common/log.h"
@@ -248,6 +250,84 @@ bool start() {
 }
 
 }  // namespace
+
+bool scripted_pad(std::uint64_t frame, std::uint16_t* buttons, std::uint8_t analog[4]) {
+    // The script is read once: "first-last:button[+button],first-last:...", frame numbers.
+    struct Run {
+        std::uint64_t first;
+        std::uint64_t last;
+        std::uint16_t buttons;
+    };
+    static const std::vector<Run> runs = [] {
+        std::vector<Run> parsed;
+        const char* const script = std::getenv("OPENRAC_SOFT_PAD");
+        if (script == nullptr) {
+            return parsed;
+        }
+
+        // The DualShock's button bits (active low in the report, so a run's are the ones pressed).
+        const std::pair<const char*, unsigned> names[] = {
+            {"start", 3}, {"select", 0}, {"up", 4}, {"right", 5}, {"down", 6}, {"left", 7},
+            {"l1", 10}, {"r1", 11}, {"triangle", 12}, {"circle", 13}, {"cross", 14}, {"square", 15},
+        };
+
+        std::string text(script);
+        std::size_t at = 0;
+        while (at < text.size()) {
+            const std::size_t comma = text.find(',', at);
+            const std::string entry = text.substr(at, comma == std::string::npos ? std::string::npos : comma - at);
+            at = comma == std::string::npos ? text.size() : comma + 1;
+
+            const std::size_t colon = entry.find(':');
+            const std::size_t dash = entry.find('-');
+            if (colon == std::string::npos || dash == std::string::npos || dash > colon) {
+                continue;
+            }
+
+            Run run{};
+            run.first = std::strtoull(entry.substr(0, dash).c_str(), nullptr, 10);
+            run.last = std::strtoull(entry.substr(dash + 1, colon - dash - 1).c_str(), nullptr, 10);
+
+            std::size_t name_at = colon + 1;
+            while (name_at <= entry.size()) {
+                const std::size_t plus = entry.find('+', name_at);
+                const std::string name = entry.substr(
+                    name_at, plus == std::string::npos ? std::string::npos : plus - name_at
+                );
+                for (const auto& [known, bit] : names) {
+                    if (name == known) {
+                        run.buttons |= static_cast<std::uint16_t>(1u << bit);
+                    }
+                }
+                name_at = plus == std::string::npos ? entry.size() + 1 : plus + 1;
+            }
+
+            parsed.push_back(run);
+        }
+
+        return parsed;
+    }();
+
+    // No script: the game reads its own pad.
+    if (runs.empty() || buttons == nullptr) {
+        return false;
+    }
+
+    // The bits held this tick, as the report gives them: active low.
+    std::uint16_t held = 0;
+    for (const Run& run : runs) {
+        if (frame >= run.first && frame <= run.last) {
+            held |= run.buttons;
+        }
+    }
+
+    if (frame % 60 == 0) {
+        log::info("scripted pad at {} held {:04x}", frame, held);
+    }
+    *buttons = static_cast<std::uint16_t>(~held);
+    std::memset(analog, 0x80, 4);
+    return true;
+}
 
 void set_draw_buffer(std::uint32_t block, int lines) {
     renderer::set_draw_buffer_block(block, lines);
@@ -570,6 +650,7 @@ bool draw_into_frame(Replay& r) {
     }
 
     const double raster = soft::raster_seconds();
+    const double fragments = soft::raster_fragments();
     const auto ended = std::chrono::steady_clock::now();
     ++r.frames;
 
@@ -581,9 +662,10 @@ bool draw_into_frame(Replay& r) {
         }
 
         log::info(
-            "replay: {} us drawing ({} us rasterising, {} us the rest)",
+            "replay: {} us drawing ({} us rasterising {} fragments, {} us the rest)",
             std::chrono::duration_cast<std::chrono::microseconds>(ended - began).count(),
             static_cast<long long>(raster * 1000000.0),
+            static_cast<long long>(fragments),
             std::chrono::duration_cast<std::chrono::microseconds>(ended - began).count()
                 - static_cast<long long>(raster * 1000000.0)
         );

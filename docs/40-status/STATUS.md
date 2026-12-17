@@ -4,16 +4,18 @@ Atualizado em: **2026-12-17**
 
 ## Handoff (retomar daqui)
 
-- **Última sessão:** 2026-12-17 · Sessão 73 (harness no PC do replay e otimizações medidas).
+- **Última sessão:** 2026-12-17 · Sessão 74 (harness interativo, correção do scissor e testes).
 - **Estado:** o port **roda no console** (memória de 32 bits, disco, nível, display,
   áudio, input) e o M8.2 (endianness) está implementado no modelo A. O replay em software
   desenha o 2D do jogo no console: texto legal, "Press Start" e o menu sim/não com os ícones
   dos botões respondem ao pad. As pictures nativas (boot, fundos) foram implementadas e o
   frame é medido (desenho × escala) no log. O frame ainda está lento.
-- **Próximo passo exato:** com o harness local (`OPENRAC_SOFT_REPLAY=ON`, frames em PPM),
-  atacar o custo do rasterizador: vetorização VMX do laço no PPC e/ou escala de resolução
-  interna; e separar display (bloco 0) do draw buffer (0xE00) para as boot pictures. Para
-  fluidez real, o caminho é o renderer na Xenos (parked). Se houver fault, simbolizar o IAR com
+- **Próximo passo exato:** M11 - o renderer do mundo. O replay 2D chegou ao seu limite (a tela
+  de título depois do save é 3D e fica preta). O harness no PC (`OPENRAC_SOFT_REPLAY=ON`,
+  `OPENRAC_SOFT_PAD` para navegar, frames em PPM) reproduz o fluxo do console e é onde validar.
+  Para o 3D há dois caminhos: portar os world renderers do port para o GL em software (lento,
+  mas de referência) ou retomar a Xenos (parked). O custo do rasterizador (549 mil fragmentos
+  do menu em ~27 ms no PC) ainda pede vetorização VMX ou escala de resolução. Se houver fault, simbolizar o IAR com
   `~/xsdk-gcc/bin/powerpc-xsdk-elf-addr2line -f -C -e /tmp/opencode/port-build-360b/openrac-rac1-pal 0x....`
   Depois: comparar o frame do replay com o build OpenGL no PC e seguir para a Xenos como
   otimização (sonda e shaders já provados).
