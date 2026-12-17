@@ -247,26 +247,38 @@ void triangle(Target target, DepthBuffer depth, const Vertex (&v)[3], const Draw
     }
 
     // The common full-screen fade or fill: no texture, the same colour at every corner, no fog,
-    // no perspective, GL's usual alpha blend. Its fragment is one colour, worked out once, and
-    // each pixel is a depth test and a blend.
+    // no perspective, GL's usual alpha blend or none. Its fragment is one colour, worked out once,
+    // and each pixel is a depth test and a byte blend.
     const bool constant =
         v[0].r == v[1].r && v[0].r == v[2].r && v[0].g == v[1].g && v[0].g == v[2].g
         && v[0].b == v[1].b && v[0].b == v[2].b && v[0].a == v[1].a && v[0].a == v[2].a;
+    const bool standard_blend = state.blend_src == 0x0302 && state.blend_dst == 0x0303
+        && state.blend_equation == 0x8006;
     if (state.gl_state && !state.textured && constant && !state.fog && v[0].w == 1.0f
         && v[1].w == 1.0f && v[2].w == 1.0f && state.alpha_test_compare == 0
-        && state.source_scale == 0
-        && (!state.blend || (state.blend_src == 0x0302 && state.blend_dst == 0x0303
-                            && state.blend_equation == 0x8006))) {
-        // The fragment's colour: the vertex colour clamped to the chip's range.
-        const float fr = std::clamp(v[0].r, 0.0f, 255.0f) / 255.0f;
-        const float fg = std::clamp(v[0].g, 0.0f, 255.0f) / 255.0f;
-        const float fb = std::clamp(v[0].b, 0.0f, 255.0f) / 255.0f;
-        const float fa = std::clamp(v[0].a / 128.0f, 0.0f, 1.0f);
+        && state.source_scale == 0 && (!state.blend || standard_blend)) {
+        // The fragment's colour, as bytes: the chip's units clamped to 0..255.
+        const auto byte = [](float value) {
+            return static_cast<std::uint32_t>(std::clamp(value, 0.0f, 255.0f));
+        };
+        const std::uint32_t fragment_r = byte(v[0].r);
+        const std::uint32_t fragment_g = byte(v[0].g);
+        const std::uint32_t fragment_b = byte(v[0].b);
+        const std::uint32_t fragment_a = byte(v[0].a);
+        // The blend's source weight, a byte: alpha over 128, held at 1.
+        const std::uint32_t weight =
+            std::min<std::uint32_t>(static_cast<std::uint32_t>(fragment_a * 255u / 128u), 255u);
+        const std::uint32_t inverse = 255u - weight;
         const bool blended = state.blend;
         const bool depth_tested = state.depth_test;
         const bool depth_written = state.depth_mask;
         const unsigned depth_func = state.depth_func;
-        const bool* const mask = state.colour_mask;
+        const std::uint32_t mask_word = (state.colour_mask[3] ? 0xFF000000u : 0u)
+            | (state.colour_mask[0] ? 0x00FF0000u : 0u)
+            | (state.colour_mask[1] ? 0x0000FF00u : 0u)
+            | (state.colour_mask[2] ? 0x000000FFu : 0u);
+        const std::uint32_t opaque_word =
+            fragment_a << 24 | fragment_r << 16 | fragment_g << 8 | fragment_b;
         const float sign_fast = area < 0.0f ? -1.0f : 1.0f;
         const float scale_fast = 1.0f / std::abs(area);
         const float step0_x = (v[2].y - v[1].y) * sign_fast;
@@ -281,6 +293,13 @@ void triangle(Target target, DepthBuffer depth, const Vertex (&v)[3], const Draw
         float row1 = edge(v[2], v[0], px, py) * sign_fast;
         float row2 = edge(v[0], v[1], px, py) * sign_fast;
 
+        // One channel of the blend, a byte at a time: (source * weight + target * inverse) / 255,
+        // with the division by 255 as the multiply and shift GL's rounding gives.
+        const auto mix = [weight, inverse](std::uint32_t source, std::uint32_t target) {
+            const std::uint32_t sum = source * weight + target * inverse + 128u;
+            return (sum + (sum >> 8)) >> 8;
+        };
+
         for (int y = y0; y <= y1; ++y) {
             float e0 = row0;
             float e1 = row1;
@@ -291,35 +310,19 @@ void triangle(Target target, DepthBuffer depth, const Vertex (&v)[3], const Draw
 
             for (int x = x0; x <= x1; ++x) {
                 if (e0 >= 0.0f && e1 >= 0.0f && e2 >= 0.0f) {
-                    const float z =
-                        (e0 * scale_fast) * v[0].z + (e1 * scale_fast) * v[1].z
+                    const float z = (e0 * scale_fast) * v[0].z + (e1 * scale_fast) * v[1].z
                         + (e2 * scale_fast) * v[2].z;
                     if (!depth_tested || depth_passes(depth_func, z, depth_row[x])) {
                         std::uint32_t& pixel = pixel_row[x];
-                        float dr = static_cast<float>((pixel >> 16) & 0xFFu) / 255.0f;
-                        float dg = static_cast<float>((pixel >> 8) & 0xFFu) / 255.0f;
-                        const float db = static_cast<float>(pixel & 0xFFu) / 255.0f;
-
-                        float rr = fr;
-                        float rg = fg;
-                        float rb = fb;
-                        float ra = fa;
+                        std::uint32_t drawn = opaque_word;
                         if (blended) {
-                            rr = fr * fa + dr * (1.0f - fa);
-                            rg = fg * fa + dg * (1.0f - fa);
-                            rb = fb * fa + db * (1.0f - fa);
-                            ra = fa;
+                            drawn = mix(fragment_a, pixel >> 24) << 24
+                                | mix(fragment_r, (pixel >> 16) & 0xFFu) << 16
+                                | mix(fragment_g, (pixel >> 8) & 0xFFu) << 8
+                                | mix(fragment_b, pixel & 0xFFu);
                         }
 
-                        const auto to_byte = [](float value) {
-                            return static_cast<std::uint32_t>(
-                                std::clamp(value, 0.0f, 1.0f) * 255.0f + 0.5f
-                            );
-                        };
-                        pixel = (mask[3] ? to_byte(ra) : pixel >> 24) << 24
-                            | (mask[0] ? to_byte(rr) : (pixel >> 16) & 0xFFu) << 16
-                            | (mask[1] ? to_byte(rg) : (pixel >> 8) & 0xFFu) << 8
-                            | (mask[2] ? to_byte(rb) : pixel & 0xFFu);
+                        pixel = (pixel & ~mask_word) | (drawn & mask_word);
                         if (depth_written) {
                             depth_row[x] = z;
                         }
@@ -408,11 +411,12 @@ void triangle(Target target, DepthBuffer depth, const Vertex (&v)[3], const Draw
                     float b = k0 * v[0].b + k1 * v[1].b + k2 * v[2].b;
                     float a = k0 * v[0].a + k1 * v[1].a + k2 * v[2].a;
 
-                    // The texture coordinates and their divisor; the fog term.
-                    const float s = k0 * v[0].u + k1 * v[1].u + k2 * v[2].u;
-                    const float t = k0 * v[0].v + k1 * v[1].v + k2 * v[2].v;
-                    const float q = k0 * v[0].q + k1 * v[1].q + k2 * v[2].q;
-                    const float fog = k0 * v[0].fog + k1 * v[1].fog + k2 * v[2].fog;
+                    // The texture coordinates and their divisor, only when a texture is read;
+                    // the fog term, only when fog is applied.
+                    const float s = textured ? k0 * v[0].u + k1 * v[1].u + k2 * v[2].u : 0.0f;
+                    const float t = textured ? k0 * v[0].v + k1 * v[1].v + k2 * v[2].v : 0.0f;
+                    const float q = divide_q ? k0 * v[0].q + k1 * v[1].q + k2 * v[2].q : 1.0f;
+                    const float fog = fogged ? k0 * v[0].fog + k1 * v[1].fog + k2 * v[2].fog : 1.0f;
 
                     // The chip's texture function: modulate, 0x80 a unit (the first pass).
                     bool drawn = true;
