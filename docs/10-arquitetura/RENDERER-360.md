@@ -6,6 +6,9 @@
   encaixe `openrac::gl`, escrevendo o nosso par de shaders Xenos mínimo, que
   cresce por recurso. O `direct.frag` do port foi restaurado ao original; as
   regras descobertas do `xsc` abaixo continuam valendo como referência.
+- **2b começada (2026-12-16):** o nosso par de shaders de replay
+  (`tools/port-build/src/shaders/direct360.vert/.frag`, interface do `direct.vert`
+  do port) compila para microcódigo Xenos: 100 e 500 words.
 - **Data:** 2026-12-16
 - **Relacionado:** ADR-007 (decisão C), ADR-009, P23
 

@@ -1232,3 +1232,12 @@ Rodar no console o XEX com o runtime de 32 bits (janelas) e ler o log.
 
 ### Pendência
 - Refazer a minimização exigindo exatamente `refused`.
+
+## 2026-12-16 · Sessão 68 — Rumo 2b: shader de replay próprio
+
+### O que foi feito
+- Abordagem anterior (portar os shaders do port pelo xsc) posta de lado; `direct.frag` do port restaurado ao original.
+- Escrito o nosso par de shaders de replay (`tools/port-build/src/shaders/direct360.vert/.frag`): interface do `direct.vert`, int uniforms como float, sem controle de fluxo em helpers, funções do chip em unidades do GS.
+
+### Resultado
+- Os dois compilam para microcódigo Xenos (100 e 500 words).
