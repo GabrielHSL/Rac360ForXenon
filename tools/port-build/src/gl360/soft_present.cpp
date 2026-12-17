@@ -66,6 +66,20 @@ std::uint32_t tiled_offset(std::uint32_t x, std::uint32_t y, std::uint32_t pitch
 constexpr int kWidth = 512;
 constexpr int kHeight = 448;
 
+// A picture the game's code asked for, decoded now and drawn after the frame's GS draws (they are
+// executed at the flush, after the picture was recorded).
+struct PendingPicture {
+    std::vector<std::uint32_t> pixels;  // 0xAARRGGBB, the picture's rows
+    int width = 0;
+    int height = 0;
+    int left = 0;
+    int top = 0;
+    int right = 0;
+    int bottom = 0;
+    std::uint32_t rgba = 0x80808080u;
+    int blend = 0;
+};
+
 // What the replay keeps between frames: the texture pool, the direct renderer and its frame.
 struct Replay {
     renderer::TexturePool textures;
@@ -77,6 +91,7 @@ struct Replay {
     std::uint64_t frames = 0;
     std::uint64_t submitted = 0;
     int pictures_logged = 0;
+    std::vector<PendingPicture> pictures;  // drawn after the next flush
 };
 
 Replay& replay() {
@@ -287,16 +302,16 @@ void picture_image(
     }
 
     // Where it goes: the rectangle, or the picture's own area, in the frame's pixels.
-    const int left = rect != nullptr ? static_cast<int>(rect[0]) : 0;
-    const int top = rect != nullptr ? static_cast<int>(rect[1]) : 0;
-    const int right = rect != nullptr ? static_cast<int>(rect[2]) : image->width;
-    const int bottom = rect != nullptr ? static_cast<int>(rect[3]) : image->height;
-
-    const std::uint32_t modulation_r = (rgba >> 0) & 0xFFu;
-    const std::uint32_t modulation_g = (rgba >> 8) & 0xFFu;
-    const std::uint32_t modulation_b = (rgba >> 16) & 0xFFu;
-    const std::uint32_t modulation_a = (rgba >> 24) & 0xFFu;
-    const bool opaque = blend == 0;  // OPENRAC_BLEND_OPAQUE
+    PendingPicture picture;
+    picture.left = rect != nullptr ? static_cast<int>(rect[0]) : 0;
+    picture.top = rect != nullptr ? static_cast<int>(rect[1]) : 0;
+    picture.right = rect != nullptr ? static_cast<int>(rect[2]) : image->width;
+    picture.bottom = rect != nullptr ? static_cast<int>(rect[3]) : image->height;
+    picture.rgba = rgba;
+    picture.blend = blend;
+    picture.width = image->width;
+    picture.height = image->height;
+    picture.pixels.resize(static_cast<std::size_t>(image->width) * image->height);
 
     // The game's stored order of a 256-colour palette to its colour order: within each 32 entries,
     // entries 8 to 15 and 16 to 23 trade places (bits 3 and 4 of the index) (ui_images.cpp).
@@ -304,11 +319,9 @@ void picture_image(
         return ((index >> 3) & 1) != ((index >> 4) & 1) ? index ^ 0x18u : index;
     };
 
-    for (int y = std::max(top, 0); y < std::min(bottom, kHeight); ++y) {
-        const int source_y = std::clamp((y - top) * image->height / std::max(bottom - top, 1), 0, image->height - 1);
-        for (int x = std::max(left, 0); x < std::min(right, kWidth); ++x) {
-            const int source_x = std::clamp((x - left) * image->width / std::max(right - left, 1), 0, image->width - 1);
-            const std::size_t index = static_cast<std::size_t>(source_y) * image->width + source_x;
+    for (int y = 0; y < image->height; ++y) {
+        for (int x = 0; x < image->width; ++x) {
+            const std::size_t index = static_cast<std::size_t>(y) * image->width + x;
             std::uint8_t red = 0;
             std::uint8_t green = 0;
             std::uint8_t blue = 0;
@@ -339,32 +352,76 @@ void picture_image(
                 alpha = colour[3];
             }
 
-            // The colour, modulated by rgba (0x80 is 1.0), and blended over the frame unless opaque.
-            const auto modulate = [](std::uint32_t value, std::uint32_t by) {
-                return std::min<std::uint32_t>(value * by / 0x80u, 0xFFu);
-            };
-            const std::uint32_t source_r = modulate(red, modulation_r);
-            const std::uint32_t source_g = modulate(green, modulation_g);
-            const std::uint32_t source_b = modulate(blue, modulation_b);
-            const std::uint32_t source_a = modulate(alpha, modulation_a);
+            // Kept as the frame's pixel: 0xAARRGGBB.
+            picture.pixels[index] = static_cast<std::uint32_t>(alpha) << 24
+                | static_cast<std::uint32_t>(red) << 16 | static_cast<std::uint32_t>(green) << 8
+                | blue;
+        }
+    }
 
-            std::uint32_t& target = r.frame[static_cast<std::size_t>(y) * kWidth + x];
-            if (opaque || source_a == 0x80) {
-                target = source_a << 24 | source_r << 16 | source_g << 8 | source_b;
-            } else {
-                const std::uint32_t weight = std::min(source_a, 0x80u);
-                const auto mix = [weight](std::uint32_t src, std::uint32_t dst, unsigned shift) {
-                    const std::uint32_t s = (src >> shift) & 0xFFu;
-                    const std::uint32_t d = (dst >> shift) & 0xFFu;
-                    return std::min((s * weight + d * (0x80u - weight)) / 0x80u, 0xFFu);
+    // Sixteen pictures a frame at most; a longer list drops the rest.
+    if (r.pictures.size() < 16) {
+        r.pictures.push_back(std::move(picture));
+    }
+}
+
+namespace {
+
+// Draws the queued pictures into the frame, after the GS draws they were recorded after.
+void draw_pictures(Replay& r) {
+    for (const PendingPicture& picture : r.pictures) {
+        const std::uint32_t modulation_r = (picture.rgba >> 0) & 0xFFu;
+        const std::uint32_t modulation_g = (picture.rgba >> 8) & 0xFFu;
+        const std::uint32_t modulation_b = (picture.rgba >> 16) & 0xFFu;
+        const std::uint32_t modulation_a = (picture.rgba >> 24) & 0xFFu;
+        const bool opaque = picture.blend == 0;  // OPENRAC_BLEND_OPAQUE
+
+        for (int y = std::max(picture.top, 0); y < std::min(picture.bottom, kHeight); ++y) {
+            const int source_y = std::clamp(
+                (y - picture.top) * picture.height / std::max(picture.bottom - picture.top, 1),
+                0,
+                picture.height - 1
+            );
+            for (int x = std::max(picture.left, 0); x < std::min(picture.right, kWidth); ++x) {
+                const int source_x = std::clamp(
+                    (x - picture.left) * picture.width / std::max(picture.right - picture.left, 1),
+                    0,
+                    picture.width - 1
+                );
+                const std::uint32_t texel =
+                    picture.pixels[static_cast<std::size_t>(source_y) * picture.width + source_x];
+
+                // The colour, modulated by rgba (0x80 is 1.0), blended over the frame unless opaque.
+                const auto modulate = [](std::uint32_t value, std::uint32_t by) {
+                    return std::min<std::uint32_t>(value * by / 0x80u, 0xFFu);
                 };
-                target = mix(source_a << 24, target, 24) << 24
-                    | mix(source_r << 16, target, 16) << 16
-                    | mix(source_g << 8, target, 8) << 8 | mix(source_b, target, 0);
+                const std::uint32_t source_r = modulate((texel >> 16) & 0xFFu, modulation_r);
+                const std::uint32_t source_g = modulate((texel >> 8) & 0xFFu, modulation_g);
+                const std::uint32_t source_b = modulate(texel & 0xFFu, modulation_b);
+                const std::uint32_t source_a = modulate(texel >> 24, modulation_a);
+
+                std::uint32_t& target = r.frame[static_cast<std::size_t>(y) * kWidth + x];
+                if (opaque || source_a >= 0x80) {
+                    target = source_a << 24 | source_r << 16 | source_g << 8 | source_b;
+                } else {
+                    const std::uint32_t weight = source_a;
+                    const auto mix = [weight](std::uint32_t src, std::uint32_t dst, unsigned shift) {
+                        const std::uint32_t s = (src >> shift) & 0xFFu;
+                        const std::uint32_t d = (dst >> shift) & 0xFFu;
+                        return std::min((s * weight + d * (0x80u - weight)) / 0x80u, 0xFFu);
+                    };
+                    target = mix(source_a << 24, target, 24) << 24
+                        | mix(source_r << 16, target, 16) << 16
+                        | mix(source_g << 8, target, 8) << 8 | mix(source_b, target, 0);
+                }
             }
         }
     }
+
+    r.pictures.clear();
 }
+
+}  // namespace
 
 void submit(std::uint32_t chain) {
     if (!start() || chain == 0) {
@@ -455,6 +512,7 @@ void present(std::uint32_t* pixels, int width, int height, int pitch) {
 
     const auto flush_began = std::chrono::steady_clock::now();
     r.direct->flush(state);
+    draw_pictures(r);
     const auto flush_ended = std::chrono::steady_clock::now();
     ++r.frames;
 

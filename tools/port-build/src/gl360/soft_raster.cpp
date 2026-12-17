@@ -30,10 +30,10 @@ float pixel_channel(std::uint32_t pixel, unsigned shift) {
 
 // The texel at (x, y), the texture's coordinates wrapped or clamped as its state says.
 std::uint32_t texel(const Texture& texture, int x, int y) {
-    // Across: repeat unless clamped.
+    // Across: repeat unless clamped. In range is the usual case, and takes no division.
     if (texture.clamp_s) {
         x = std::clamp(x, 0, texture.width - 1);
-    } else {
+    } else if (x < 0 || x >= texture.width) {
         x %= texture.width;
         if (x < 0) {
             x += texture.width;
@@ -43,7 +43,7 @@ std::uint32_t texel(const Texture& texture, int x, int y) {
     // Down: repeat unless clamped.
     if (texture.clamp_t) {
         y = std::clamp(y, 0, texture.height - 1);
-    } else {
+    } else if (y < 0 || y >= texture.height) {
         y %= texture.height;
         if (y < 0) {
             y += texture.height;
@@ -491,7 +491,16 @@ void triangle(Target target, DepthBuffer depth, const Vertex (&v)[3], const Draw
                             float db = static_cast<float>(pixel & 0xFFu) / 255.0f;
                             float da = static_cast<float>(pixel >> 24) / 255.0f;
 
-                            if (state.blend) {
+                            if (state.blend && state.blend_src == 0x0302
+                                && state.blend_dst == 0x0303 && state.blend_equation == 0x8006
+                                && state.blend_src_alpha == 0x0001
+                                && state.blend_dst_alpha == 0x0000) {
+                                // The usual alpha blend: (Cs, Cd) with As, one minus it.
+                                dr = sr * sa + dr * (1.0f - sa);
+                                dg = sg * sa + dg * (1.0f - sa);
+                                db = sb * sa + db * (1.0f - sa);
+                                da = sa;
+                            } else if (state.blend) {
                                 const float cr = state.blend_colour[0];
                                 const float cg = state.blend_colour[1];
                                 const float cb = state.blend_colour[2];

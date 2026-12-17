@@ -1343,10 +1343,15 @@ Rodar no console o XEX com o runtime de 32 bits (janelas) e ler o log.
 - **Desempenho (medido no console)**: 382–872 ms de desenho e ~50 ms de escala por frame; o
   rasterizador em software é o gargalo (pixels de tela cheia com textura e blend). Otimizações
   feitas: bordas incrementais por pixel, uma leitura do estado por triângulo, sem divisão de
-  perspectiva quando os w são 1 e sem divisão de Q quando os q são 1; na escala, o mapeamento de
-  colunas e linhas de destino é pré-computado (antes era uma divisão por pixel).
+  perspectiva quando os w são 1 e sem divisão de Q quando os q são 1; o `%` da amostragem de
+  textura só roda quando a coordenada sai da textura e o blend usual (As, 1-As, ADD) tem caminho
+  direto; na escala, o mapeamento de colunas e linhas de destino é pré-computado. A escala caiu
+  de ~50 ms para ~13 ms; o desenho continua o alvo.
 - **Log das pictures**: as primeiras 8 pictures dizem tamanho, bits, swizzle, endereço e
-  retângulo (ou por que não desenharam).
+  retângulo (ou por que não desenharam). Uma boot picture de 512x448 32 bits é decodificada da
+  memória; ela era desenhada no frame na hora do registro e o clear do GS, executado depois no
+  flush, a apagava. As pictures passaram a ficar numa fila e são desenhadas depois do flush, na
+  ordem em que o jogo as registrou.
 
 ### Resultado
 - No console: texto legal, "Press Start", menu sim/não com ícones dos botões — o jogo está
