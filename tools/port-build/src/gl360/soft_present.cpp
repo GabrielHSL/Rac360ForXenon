@@ -73,6 +73,7 @@ struct Replay {
     bool failed = false;
     std::uint64_t frames = 0;
     std::uint64_t submitted = 0;
+    bool described = false;
 };
 
 Replay& replay() {
@@ -267,6 +268,31 @@ void present(std::uint32_t* pixels, int width, int height, int pitch) {
     // What the list left for this frame, before the flush draws it.
     const std::size_t queued_draws = r.direct->interpreter().draws().size();
     const std::size_t queued_vertices = r.direct->interpreter().vertices().size();
+
+    // The first frame with draws says what each one is.
+    if (!r.described && queued_draws != 0) {
+        r.described = true;
+        const auto& draws = r.direct->interpreter().draws();
+        const auto& vertices = r.direct->interpreter().vertices();
+        for (std::size_t i = 0; i < draws.size() && i < 12; ++i) {
+            const renderer::DirectDraw& d = draws[i];
+            float min_x = 1e9f;
+            float max_x = -1e9f;
+            float min_y = 1e9f;
+            float max_y = -1e9f;
+            for (std::uint32_t at = d.first; at < d.first + d.count && at < vertices.size(); ++at) {
+                min_x = std::min(min_x, vertices[at].x);
+                max_x = std::max(max_x, vertices[at].x);
+                min_y = std::min(min_y, vertices[at].y);
+                max_y = std::max(max_y, vertices[at].y);
+            }
+            log::info(
+                "replay: draw {} target {} textured {} count {} at {}..{} {}..{}",
+                i, d.state.target, d.state.textured, d.count, min_x, max_x, min_y, max_y
+            );
+        }
+    }
+
     r.direct->flush(state);
     ++r.frames;
 
@@ -313,6 +339,31 @@ void present(std::uint32_t* pixels, int width, int height, int pitch) {
                 pixels + tiled_offset(static_cast<std::uint32_t>(x), static_cast<std::uint32_t>(y), pitch_texels),
                 inside ? source_row[source_x] : 0xFF000000u
             );
+        }
+    }
+
+    // The frame as a coarse text map, every 120 frames: a lit cell shows what is on screen.
+    if (r.frames % 120 == 1) {
+        constexpr int kMapWidth = 48;
+        constexpr int kMapHeight = 14;
+        for (int row = 0; row < kMapHeight; ++row) {
+            std::string line;
+            for (int column = 0; column < kMapWidth; ++column) {
+                const int x0 = column * kWidth / kMapWidth;
+                const int x1 = std::max((column + 1) * kWidth / kMapWidth, x0 + 1);
+                const int y0 = row * kHeight / kMapHeight;
+                const int y1 = std::max((row + 1) * kHeight / kMapHeight, y0 + 1);
+                std::uint32_t sum = 0;
+                for (int y = y0; y < y1; ++y) {
+                    for (int x = x0; x < x1; ++x) {
+                        const std::uint32_t pixel = r.frame[static_cast<std::size_t>(y) * kWidth + x];
+                        sum += ((pixel >> 16) & 0xFF) + ((pixel >> 8) & 0xFF) + (pixel & 0xFF);
+                    }
+                }
+                const std::uint32_t luma = sum / static_cast<std::uint32_t>((x1 - x0) * (y1 - y0) * 3);
+                line += " .:-=+*#%@"[std::min<std::uint32_t>(luma / 26, 9)];
+            }
+            log::info("replay: |{}|", line);
         }
     }
 
