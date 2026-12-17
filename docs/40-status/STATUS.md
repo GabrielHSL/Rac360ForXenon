@@ -4,16 +4,17 @@ Atualizado em: **2026-12-16**
 
 ## Handoff (retomar daqui)
 
-- **Última sessão:** 2026-12-16 · Sessão 47 (boot no console com o runtime de 32 bits).
-- **Estado:** o port **roda no console** com o runtime de 32 bits: passa da memória,
-  carrega o executável do jogo, abre o display headless e lê o modo de vídeo. O
-  bloqueio atual é **endianness** (M8.2/P13): o PPC big-endian lê os dados
-  little-endian do jogo com bytes trocados e o jogo entra em laço de leitura de
-  disco falha (14.373 leituras).
-- **Próximo passo exato:** decidir e implementar o modelo de conversão de
-  endianness do M8.2 (ADR-006, P13) e, em paralelo quando depender de console,
-  retomar o backend de plataforma do 360 (P23). Tela preta é esperada até o
-  backend de vídeo.
+- **Última sessão:** 2026-12-16 · Sessão 68 (renderer: sonda Xenos e shaders validados; replay em software escolhido).
+- **Estado:** o port **roda no console** (memória de 32 bits, disco, nível, display
+  com imagem, áudio, input) e o M8.2 (endianness) está implementado no modelo A:
+  código gerado, C à mão e camada de assets. No renderer, a sonda GPU desenha no
+  console com os nossos shaders; a depuração fina dos atributos na Xenos foi
+  parada e o rumo escolhido é o **replay em software no PPE**, testável no PC.
+- **Próximo passo exato:** implementar o replay em software: um `openrac::gl` em
+  software (ou um rasterizador próprio) que consome o que o interpretador GS do
+  port produz e desenha no frame que o `Display` já apresenta; validar no PC
+  contra o build OpenGL de referência antes de levar ao console. Depois, Xenos
+  como otimização (sonda e shaders já provados).
 - **Bloqueio:** nenhum de build; os de semântica estão em P13/P21.
 - **Ambiente:** Linux Mint 22.2 (Ubuntu 24.04), `remux-server`, 4 núcleos.
   Toolchain xsdk em `~/xsdk-gcc` (GCC 15.3.0); árvore do xsdk em
