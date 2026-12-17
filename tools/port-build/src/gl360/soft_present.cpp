@@ -79,11 +79,9 @@ Replay& replay() {
     return r;
 }
 
-// A word of guest memory.
+// A word of guest memory, in the host's order (the console's memory is little-endian).
 std::uint32_t word(std::uint32_t at) {
-    std::uint32_t value = 0;
-    std::memcpy(&value, G(at), 4);
-    return value;
+    return openrac_ld_u32(G(at));
 }
 
 // Appends `bytes` of game memory at `at` to `out`.
@@ -194,13 +192,10 @@ std::uint32_t unpack_bits(std::uint32_t vl) {
     }
 }
 
-// The code's word, read from `stream` at `at`.
+// The code's word, read from `stream` at `at`, in the host's order (the stream holds the console's
+// little-endian words).
 std::uint32_t read_word(const std::vector<std::uint8_t>& stream, std::size_t at) {
-    std::uint32_t value = 0;
-    if (at + 4 <= stream.size()) {
-        std::memcpy(&value, stream.data() + at, 4);
-    }
-    return value;
+    return at + 4 <= stream.size() ? openrac_ld_u32(stream.data() + at) : 0;
 }
 
 // Keeps only the DIRECT data of a VIF stream: the codes the direct renderer reads, with the
@@ -349,8 +344,10 @@ void present(std::uint32_t* pixels, int width, int height, int pitch) {
         // The rows above and below the picture are black.
         if (y < top || y >= top + shown_height) {
             for (int x = 0; x < width; ++x) {
-                pixels[tiled_offset(static_cast<std::uint32_t>(x), static_cast<std::uint32_t>(y), pitch_texels)] =
-                    0xFF000000u;
+                openrac_st_u32(
+                    pixels + tiled_offset(static_cast<std::uint32_t>(x), static_cast<std::uint32_t>(y), pitch_texels),
+                    0xFF000000u
+                );
             }
             continue;
         }
@@ -361,8 +358,10 @@ void present(std::uint32_t* pixels, int width, int height, int pitch) {
             // The sides are black; the picture is scaled into the middle.
             const bool inside = x >= left && x < left + shown_width;
             const int source_x = inside ? std::min((x - left) * kWidth / shown_width, kWidth - 1) : 0;
-            pixels[tiled_offset(static_cast<std::uint32_t>(x), static_cast<std::uint32_t>(y), pitch_texels)] =
-                inside ? source_row[source_x] : 0xFF000000u;
+            openrac_st_u32(
+                pixels + tiled_offset(static_cast<std::uint32_t>(x), static_cast<std::uint32_t>(y), pitch_texels),
+                inside ? source_row[source_x] : 0xFF000000u
+            );
         }
     }
 
