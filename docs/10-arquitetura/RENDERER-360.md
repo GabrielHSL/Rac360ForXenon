@@ -105,6 +105,12 @@ console e é o que permite comparar saída.
      fragment - e o `xsc` recusa helper com controle de fluxo/`if`. Ou seja:
      esses shaders exigem reescrita para o subconjunto do `xsc`, ou um par
      Xenos mínimo escrito à mão para o replay do GS.
+   - **Bisseção do `direct.frag` (2026-12-16)**: com uma `main` mínima tudo compila;
+     das sondas mínimas: amostragem de textura simples e `if` sobre **varying**
+     compilam; o que o `xsc` recusa é a leitura de um **uniform `int`**
+     (`uniform int textured` lido como `float(textured)` ou em comparação),
+     enquanto um uniform `float` compila. É o próximo ponto: entender como um
+     int uniform deve ser declarado/lido (a doc do xsc fala de `b#`/`i#`).
 3. **Primeiro shader do GS** traduzido (triângulo texturizado do mundo).
 4. **Título desenha** (menus) e depois **um nível**, comparando com o build x86.
 5. **Medir fps** e otimizar (VU1, batches, eDRAM).

@@ -1203,3 +1203,13 @@ Rodar no console o XEX com o runtime de 32 bits (janelas) e ler o log.
 ### Resultado
 - `tfrag`/`tie` (vert e frag) passam no glslang e o `xsc` recusa os 4.
 - Próximo: bisseccionar o que o xsc recusa.
+
+## 2026-12-16 · Sessão 65 — Bisseção do direct.frag: int uniform
+
+### O que foi feito
+- Bissecção do `direct.frag`: com main mínima compila; trechos comuns do mundo compilam.
+- Sondas mínimas: `texture()` simples OK; `if` sobre varying OK; uniform `float` OK;
+  leitura de uniform `int` (conversão ou comparação) **recusada**.
+
+### Pendência
+- Descobrir a forma aceita de int uniform no xsc (doc menciona b#/i#).
