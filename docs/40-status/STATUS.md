@@ -61,7 +61,8 @@ pipeline implementado ainda.
 | M7 · Contrato de plataforma e runtime 360 | Concluído (contrato + PC/360 + teste no console) |
 | M8 · Endianness e conversores | Em andamento (M8.1: memória do guest; M8.2: conversores por formato — o port já linka no 360, ver ADR-010 e P13) |
 | M9 · Float do PS2 | Em andamento (camada `ps2float` com testes x86; uso no port pendente) |
-| M10–M20 | Não iniciados |
+| M10 · Spike de renderização | Em andamento (caminho C escolhido; replay em software integrado ao build 360, sonda Xenos provada) |
+| M11–M20 | Não iniciados |
 
 ## Decisões aprovadas
 
