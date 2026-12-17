@@ -90,7 +90,8 @@ struct Replay {
     bool failed = false;
     std::uint64_t frames = 0;
     std::uint64_t submitted = 0;
-    int pictures_logged = 0;
+    std::uint64_t last_picture_hash = 0;  // the last picture logged
+    int pictures_failed_logged = 0;       // pictures not in memory, logged
     std::vector<PendingPicture> pictures;  // drawn after the next flush
 };
 
@@ -268,8 +269,8 @@ void picture_image(
     if (pixel_at >= ram.size() || ram.size() - pixel_at < pixel_bytes
         || (palette_bytes != 0
             && (palette_at >= ram.size() || ram.size() - palette_at < palette_bytes))) {
-        if (r.pictures_logged < 8) {
-            ++r.pictures_logged;
+        if (r.pictures_failed_logged < 8) {
+            ++r.pictures_failed_logged;
             log::info(
                 "replay: picture {}x{} bits {} at {:x} not in memory, not drawn",
                 image->width,
@@ -284,22 +285,14 @@ void picture_image(
     const std::uint8_t* const pixels = ram.data() + pixel_at;
     const std::uint8_t* const palette = palette_bytes != 0 ? ram.data() + palette_at : nullptr;
 
-    // The first pictures, in the log.
-    if (r.pictures_logged < 8) {
-        ++r.pictures_logged;
-        log::info(
-            "replay: picture {}x{} bits {} swizzled {} at {:x}, rect {},{}..{},{} drawn",
-            image->width,
-            image->height,
-            image->bits,
-            image->swizzled,
-            image->pixels,
-            rect != nullptr ? static_cast<int>(rect[0]) : 0,
-            rect != nullptr ? static_cast<int>(rect[1]) : 0,
-            rect != nullptr ? static_cast<int>(rect[2]) : image->width,
-            rect != nullptr ? static_cast<int>(rect[3]) : image->height
-        );
-    }
+    // Each new picture, in the log: the same content again is not.
+    const auto hash_pixels = [](const std::vector<std::uint32_t>& pixels) {
+        std::uint64_t hash = 0xCBF29CE484222325ull;
+        for (const std::uint32_t pixel : pixels) {
+            hash = (hash ^ pixel) * 0x100000001B3ull;
+        }
+        return hash;
+    };
 
     // Where it goes: the rectangle, or the picture's own area, in the frame's pixels.
     PendingPicture picture;
@@ -357,6 +350,23 @@ void picture_image(
                 | static_cast<std::uint32_t>(red) << 16 | static_cast<std::uint32_t>(green) << 8
                 | blue;
         }
+    }
+
+    // The content as it last came is logged once.
+    const std::uint64_t hash = hash_pixels(picture.pixels);
+    if (hash != r.last_picture_hash) {
+        r.last_picture_hash = hash;
+        log::info(
+            "replay: picture {}x{} bits {} at {:x}, rect {},{}..{},{} drawn",
+            image->width,
+            image->height,
+            image->bits,
+            image->pixels,
+            picture.left,
+            picture.top,
+            picture.right,
+            picture.bottom
+        );
     }
 
     // Sixteen pictures a frame at most; a longer list drops the rest.

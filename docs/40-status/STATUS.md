@@ -10,10 +10,10 @@ Atualizado em: **2026-12-17**
   desenha o 2D do jogo no console: texto legal, "Press Start" e o menu sim/não com os ícones
   dos botões respondem ao pad. As pictures nativas (boot, fundos) foram implementadas e o
   frame é medido (desenho × escala) no log. O frame ainda está lento.
-- **Próximo passo exato:** rodar o XEX reempacotado no console e ler o `default.log`:
-  confirmar as pictures (fundos deixam de ser pretos; o log das 8 primeiras diz o que desenhou)
-  e comparar os microssegundos de desenho e de escala com os 382–872 ms / ~50 ms medidos antes
-  das otimizações do rasterizador e da escala. Se houver fault, simbolizar o IAR com
+- **Próximo passo exato:** separar o display buffer (bloco 0) do draw buffer (0xE00) no replay,
+  como o console os tem: hoje o replay funde os dois numa superfície e o clear do 2D apaga a
+  boot picture que o jogo desenha no display. Depois, otimizar o desenho (centenas de ms por
+  frame; a escala já caiu de ~50 ms para ~13 ms). Se houver fault, simbolizar o IAR com
   `~/xsdk-gcc/bin/powerpc-xsdk-elf-addr2line -f -C -e /tmp/opencode/port-build-360b/openrac-rac1-pal 0x....`
   Depois: comparar o frame do replay com o build OpenGL no PC e seguir para a Xenos como
   otimização (sonda e shaders já provados).

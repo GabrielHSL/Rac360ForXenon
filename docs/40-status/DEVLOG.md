@@ -1351,7 +1351,10 @@ Rodar no console o XEX com o runtime de 32 bits (janelas) e ler o log.
   retângulo (ou por que não desenharam). Uma boot picture de 512x448 32 bits é decodificada da
   memória; ela era desenhada no frame na hora do registro e o clear do GS, executado depois no
   flush, a apagava. As pictures passaram a ficar numa fila e são desenhadas depois do flush, na
-  ordem em que o jogo as registrou.
+  ordem em que o jogo as registrou. Medido: a picture aparece por um frame (6.295 pixels acesos)
+  e o jogo não a reenvia; o frame é limpo a cada tick, então ela não persiste. Isso aponta para
+  a próxima fidelidade: no console o display buffer (bloco 0) e o draw buffer (0xE00) são
+  superfícies separadas que o replay hoje funde numa só.
 
 ### Resultado
 - No console: texto legal, "Press Start", menu sim/não com ícones dos botões — o jogo está
