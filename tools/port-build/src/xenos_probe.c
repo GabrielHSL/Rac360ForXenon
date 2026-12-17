@@ -28,23 +28,23 @@ enum {
 	FRAME_MS = 16,
 	FENCE_TIMEOUT_MS = 1000,
 	CLEAR_ARGB = 0xFF202020,
-	VERTEX_FLOATS = 11,
+	VERTEX_FLOATS = 12,
 	STRIDE_BYTES = VERTEX_FLOATS * 4,
 };
 
 /* direct360.vert's inputs: position in clip space, stq, the chip's colour, fog. */
 static const float triangle[3][VERTEX_FLOATS] = {
-	{ 0.0f, 0.75f, 0.0f, 0.5f, 0.5f, 1.0f, 1.0f, 0.0f, 0.0f, 1.0f, 0.0f },
-	{ -0.75f, -0.75f, 0.0f, 0.5f, 0.9f, 1.0f, 0.0f, 1.0f, 0.0f, 1.0f, 0.0f },
-	{ 0.75f, -0.75f, 0.0f, 0.9f, 0.5f, 1.0f, 0.0f, 0.0f, 1.0f, 1.0f, 0.0f },
+	{ 0.0f, 0.75f, 0.0f, 1.0f, 0.5f, 0.5f, 1.0f, 1.0f, 1.0f, 0.0f, 0.0f, 1.0f },
+	{ -0.75f, -0.75f, 0.0f, 1.0f, 0.5f, 0.9f, 1.0f, 0.0f, 1.0f, 0.0f, 1.0f, 1.0f },
+	{ 0.75f, -0.75f, 0.0f, 1.0f, 0.9f, 0.5f, 1.0f, 0.0f, 0.0f, 1.0f, 1.0f, 1.0f },
 };
 
 /* The usages xsc gives each location: 0 is POSITION, 1 COLOR, 2 TEXCOORD, then TEXCOORD 1... */
 static const XsdkVertexElement layout[] = {
-	{ .usage = XSDK_USAGE_POSITION, .usage_index = 0, .format = XSDK_VERTEX_FLOAT3, .offset_bytes = 0 },
-	{ .usage = XSDK_USAGE_COLOR, .usage_index = 0, .format = XSDK_VERTEX_FLOAT3, .offset_bytes = 12 },
-	{ .usage = XSDK_USAGE_TEXCOORD, .usage_index = 0, .format = XSDK_VERTEX_FLOAT4, .offset_bytes = 24 },
-	{ .usage = XSDK_USAGE_TEXCOORD, .usage_index = 1, .format = XSDK_VERTEX_FLOAT1, .offset_bytes = 40 },
+	{ .usage = XSDK_USAGE_POSITION, .usage_index = 0, .format = XSDK_VERTEX_FLOAT4, .offset_bytes = 0 },
+	{ .usage = XSDK_USAGE_COLOR, .usage_index = 0, .format = XSDK_VERTEX_FLOAT4, .offset_bytes = 16 },
+	{ .usage = XSDK_USAGE_TEXCOORD, .usage_index = 0, .format = XSDK_VERTEX_FLOAT4, .offset_bytes = 32 },
+	{ .usage = XSDK_USAGE_TEXCOORD, .usage_index = 1, .format = XSDK_VERTEX_FLOAT1, .offset_bytes = 44 },
 };
 
 /* The triangle's vertices in GPU memory, or NULL. */
@@ -88,6 +88,12 @@ int main(void)
 			&vertex, layout, sizeof layout / sizeof layout[0], (const uint32_t[]){ STRIDE_BYTES }));
 	xsdk_log_write("probe: shaders %s", patched ? "loaded and patched" : "not loaded");
 
+	/* The literal constants the shaders read: a register left unwritten holds 0. */
+	if (loaded) {
+		xsdk_gpu_set_vertex_constants(
+			DIRECT360_VERTEX_LITERAL0, direct360_vertex_literal0, 1);
+		xsdk_gpu_set_pixel_constants(DIRECT360_PIXEL_LITERAL0, direct360_pixel_literal0, 1);
+	}
 	volatile uint32_t *const vertices = upload_triangle();
 	const uint32_t buffer_bytes = xsdk_gpu_resolve_bytes(WIDTH, HEIGHT);
 	volatile uint32_t *const buffers[BUFFERS] = { xsdk_gpu_alloc(buffer_bytes), xsdk_gpu_alloc(buffer_bytes) };

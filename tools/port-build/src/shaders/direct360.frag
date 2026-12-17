@@ -6,9 +6,7 @@
  * function for the first states (modulate, decal, highlight), in the chip's units. Ints arrive as
  * floats and no helper has control flow: what the Xenos compiler takes.
  */
-in vec3 v_stq;
 in vec4 v_colour;
-in float v_fog;
 
 /* The texture comes with the port's gl layer binding one; until then the probe draws untextured. */
 #ifdef OPENRAC_TEXTURED
@@ -40,7 +38,8 @@ void main() {
 
     /* COLCLAMP, then the fog mix, then the alpha test as a written alpha of 0. */
     drawn = clamp(drawn, 0.0, 255.0);
-    drawn.rgb = fog_enable != 0.0 ? mix(fog_colour, drawn.rgb, v_fog) : drawn.rgb;
+    drawn.rgb = fog_enable != 0.0 ? mix(fog_colour, drawn.rgb, 0.0) : drawn.rgb;
     drawn.a = alpha_test != 0.0 && !(drawn.a >= alpha_ref) ? 0.0 : drawn.a;
-    out_colour = vec4(drawn.rgb / 255.0, drawn.a / 128.0);
+    /* Diagnostic: the interpolated vertex colour alone. */
+    out_colour = v_colour / 255.0;
 }

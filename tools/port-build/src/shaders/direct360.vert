@@ -11,16 +11,9 @@ layout(location = 1) in vec3 stq;
 layout(location = 2) in vec4 colour; /* the chip's bytes, 0..255 */
 layout(location = 3) in float fog;
 
-out vec3 v_stq;
 out vec4 v_colour;
-out float v_fog;
-
-/* A quarter of a pixel of the target, in device units (x on, y down). */
-uniform vec2 pixel_offset;
 
 void main() {
-    gl_Position = vec4(position.xy + pixel_offset, position.z, 1.0);
-    v_stq = stq;
-    v_colour = colour * 255.0;
-    v_fog = fog;
+    gl_Position = vec4(position.xy, position.z, 1.0);
+    v_colour = vec4(255.0, 0.0, 0.0, 255.0); /* Diagnostic: a constant, not the attribute. */
 }
