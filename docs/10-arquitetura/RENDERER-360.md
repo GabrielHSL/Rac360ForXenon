@@ -117,6 +117,12 @@ console e é o que permite comparar saída.
      ints como `float` no pipeline do 360 (o backend `openrac::gl` guarda o
      valor como float); com isso o `direct.frag` passa no glslang mas o `xsc`
      ainda recusa, então há ao menos outra construção a isolar.
+   - **Minimização automática do `direct.frag` (2026-12-16)**: reduzindo o shader
+     linha a linha enquanto o `xsc` recusa, o caso mínimo caiu num helper
+     `sample_scaled_picture` com `if` + retorno antecipado. Sondas: helper com
+     `if`/return é **recusado**; helper simples e helper com `dFdx`/`dFdy` são
+     aceitos. Regra de portação: nenhum controle de fluxo dentro de helpers
+     (usar expressões/ternários ou mover o branch para a main).
 3. **Primeiro shader do GS** traduzido (triângulo texturizado do mundo).
 4. **Título desenha** (menus) e depois **um nível**, comparando com o build x86.
 5. **Medir fps** e otimizar (VU1, batches, eDRAM).

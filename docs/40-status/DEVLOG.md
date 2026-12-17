@@ -1213,3 +1213,13 @@ Rodar no console o XEX com o runtime de 32 bits (janelas) e ler o log.
 
 ### Pendência
 - Descobrir a forma aceita de int uniform no xsc (doc menciona b#/i#).
+
+## 2026-12-16 · Sessão 66 — Minimização do direct.frag: helper com if é a recusa
+
+### O que foi feito
+- Minimização automática do `direct.frag` mantendo "glslang compila e xsc recusa".
+- O caso mínimo: helper `sample_scaled_picture` com `if` e retorno antecipado.
+- Sondas confirmando: helper com `if`/return recusado; helper simples OK; helper com `dFdx`/`dFdy` OK.
+
+### Consequência
+- Regra para portar os shaders: sem controle de fluxo em helpers (ternário ou branch na main).
