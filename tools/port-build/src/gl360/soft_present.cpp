@@ -20,6 +20,7 @@
 #include "renderer/direct/direct.h"
 #include "renderer/renderer.h"
 #include "soft_gl.h"
+#include "soft_vif.h"
 
 namespace openrac::replay {
 namespace {
@@ -178,91 +179,6 @@ std::vector<std::uint8_t> capture(std::uint32_t root) {
     return stream;
 }
 
-// The bits of one UNPACK field of width `vl`: 32, 16 or 8, and 16 for V4-5.
-std::uint32_t unpack_bits(std::uint32_t vl) {
-    switch (vl) {
-        case 0:
-            return 32;
-        case 1:
-            return 16;
-        case 2:
-            return 8;
-        default:
-            return 16;
-    }
-}
-
-// The code's word, read from `stream` at `at`, in the host's order (the stream holds the console's
-// little-endian words).
-std::uint32_t read_word(const std::vector<std::uint8_t>& stream, std::size_t at) {
-    return at + 4 <= stream.size() ? openrac_ld_u32(stream.data() + at) : 0;
-}
-
-// Keeps only the DIRECT data of a VIF stream: the codes the direct renderer reads, with the
-// payloads, and drops the VU1 codes (UNPACK, MPG, MSCAL) and their data by their sizes.
-std::vector<std::uint8_t> direct_only(const std::vector<std::uint8_t>& stream) {
-    std::vector<std::uint8_t> out;
-    std::size_t at = 0;
-
-    // Each VIF code, with the data it carries (VIF codes: documented).
-    while (at + 4 <= stream.size()) {
-        const std::uint32_t code = read_word(stream, at);
-        const std::uint32_t command = (code >> 24) & 0x7Fu;
-        const std::uint32_t immediate = code & 0xFFFFu;
-        at += 4;
-
-        // Codes with no data.
-        if (command <= 0x07 || command == 0x10 || command == 0x11 || command == 0x13
-            || command == 0x14 || command == 0x15 || command == 0x17) {
-            continue;
-        }
-
-        // STMASK: one word.
-        if (command == 0x20) {
-            at += 4;
-            continue;
-        }
-
-        // STROW and STCOL: four words.
-        if (command == 0x30 || command == 0x31) {
-            at += 16;
-            continue;
-        }
-
-        // DIRECT and DIRECTHL: the GIF data the 2D path sends, kept whole.
-        if (command == 0x50 || command == 0x51) {
-            const std::size_t size = std::size_t{immediate == 0 ? 65536u : immediate} * 16;
-            const std::size_t kept = std::min(size, stream.size() > at ? stream.size() - at : 0);
-            out.insert(out.end(), stream.begin() + static_cast<std::ptrdiff_t>(at) - 4,
-                       stream.begin() + static_cast<std::ptrdiff_t>(at + kept));
-            at += kept;
-            continue;
-        }
-
-        // UNPACK: NUM vectors of VN+1 components of VL's width.
-        if (command >= 0x60) {
-            const std::uint32_t vn = (command >> 2) & 3u;
-            const std::uint32_t vl = command & 3u;
-            const std::uint32_t count = immediate == 0 ? 256u : immediate;
-            const std::uint32_t components = vl == 3 ? 1u : vn + 1;
-            const std::size_t size =
-                ((static_cast<std::size_t>(count) * components * unpack_bits(vl) + 31) / 32) * 4;
-            at += size;
-            continue;
-        }
-
-        // MPG: a program of NUM double words.
-        if (command == 0x4A) {
-            at += std::size_t{immediate == 0 ? 256u : immediate} * 8;
-            continue;
-        }
-
-        // Any other code carries nothing the replay reads.
-    }
-
-    return out;
-}
-
 // Makes the replay's renderer and frame, once. False when it could not.
 bool start() {
     Replay& r = replay();
@@ -305,7 +221,7 @@ void submit(std::uint32_t chain) {
 
     Replay& r = replay();
     const std::vector<std::uint8_t> stream = capture(chain);
-    const std::vector<std::uint8_t> packets = direct_only(stream);
+    const std::vector<std::uint8_t> packets = soft::direct_only(stream);
 
     // A list with no DIRECT data draws nothing.
     if (packets.empty()) {
@@ -313,6 +229,26 @@ void submit(std::uint32_t chain) {
     }
 
     ++r.submitted;
+
+    // The first lists' heads, to see what the chain and the filter gave.
+    if (r.submitted <= 4) {
+        const auto word_at = [](const std::vector<std::uint8_t>& bytes, std::size_t at) {
+            return at + 4 <= bytes.size() ? openrac_ld_u32(bytes.data() + at) : 0u;
+        };
+        log::info(
+            "replay: list {} of {} bytes ({} DIRECT): vif {:08x} {:08x} {:08x} {:08x} -> {:08x} {:08x}",
+            r.submitted,
+            stream.size(),
+            packets.size(),
+            word_at(stream, 0),
+            word_at(stream, 4),
+            word_at(stream, 8),
+            word_at(stream, 12),
+            word_at(packets, 0),
+            word_at(packets, 4)
+        );
+    }
+
     if (!r.direct->submit(packets)) {
         // The interpreter logs its own error once.
     }
@@ -325,8 +261,21 @@ void present(std::uint32_t* pixels, int width, int height, int pitch) {
 
     Replay& r = replay();
     renderer::RenderState state{r.textures, renderer::RenderTarget{0, kWidth, kHeight}, {}};
+
+    // What the list left for this frame, before the flush draws it.
+    const std::size_t queued_draws = r.direct->interpreter().draws().size();
+    const std::size_t queued_vertices = r.direct->interpreter().vertices().size();
     r.direct->flush(state);
     ++r.frames;
+
+    // How much of the frame is not black, from time to time: a frame with draws still lit says
+    // the replay drew, one all black says they drew nothing.
+    std::uint32_t lit = 0;
+    if (r.frames % 120 == 1) {
+        for (const std::uint32_t pixel : r.frame) {
+            lit += (pixel & 0x00FFFFFFu) != 0 ? 1u : 0u;
+        }
+    }
 
     // The picture keeps its shape in the display's middle, the sides black. The front buffer is
     // Xenos tiled, so each pixel goes at its tiled offset.
@@ -367,8 +316,16 @@ void present(std::uint32_t* pixels, int width, int height, int pitch) {
 
     // What is happening, every 120 frames.
     if (r.frames % 120 == 1) {
-        log::info("replay: frame {} ({} lists, {}x{} shown)", r.frames, r.submitted, shown_width,
-                  shown_height);
+        log::info(
+            "replay: frame {} ({} lists, {}x{} shown, {} draws, {} vertices, {} lit)",
+            r.frames,
+            r.submitted,
+            shown_width,
+            shown_height,
+            queued_draws,
+            queued_vertices,
+            lit
+        );
     }
 }
 

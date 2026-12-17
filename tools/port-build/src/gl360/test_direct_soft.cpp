@@ -19,6 +19,8 @@
 
 #include <cstdint>
 #include <cstdio>
+#include <fstream>
+#include <iterator>
 #include <vector>
 
 #include "renderer/direct/direct.h"
@@ -26,8 +28,9 @@
 #include "renderer/renderer.h"
 #include "renderer_gif_builder.h"
 #include "soft_gl.h"
+#include "soft_vif.h"
 
-int main() {
+int main(int argc, char** argv) {
     using namespace openrac::renderer;
     namespace gs = openrac::renderer::gs;
     namespace test = openrac::test;
@@ -49,6 +52,49 @@ int main() {
     if (!direct.init(state, error)) {
         std::printf("FAIL: init: %s\n", error.c_str());
         return 1;
+    }
+
+    // A VIF dump on the command line (OPENRAC_DUMP_VIF of a PC run): the real display lists,
+    // filtered as the console's replay does and drawn here.
+    if (argc > 1) {
+        std::ifstream file(argv[1], std::ios::binary);
+        const std::vector<std::uint8_t> stream{
+            std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
+        const std::vector<std::uint8_t> packets = openrac::soft::direct_only(stream);
+        std::printf("vif dump: %zu bytes -> %zu DIRECT bytes\n", stream.size(), packets.size());
+        if (!direct.submit(packets)) {
+            std::printf("FAIL: the filtered stream was not read: %s\n",
+                        direct.interpreter().error().c_str());
+            return 1;
+        }
+
+        // What the interpreter made of it.
+        std::size_t on_screen = 0;
+        std::size_t textured = 0;
+        for (const DirectDraw& d : direct.interpreter().draws()) {
+            if (d.state.target == 0) {
+                ++on_screen;
+            }
+            textured += d.state.textured ? 1 : 0;
+        }
+        std::printf(
+            "draws %zu (%zu on screen, %zu textured), vertices %zu\n",
+            direct.interpreter().draws().size(),
+            on_screen,
+            textured,
+            direct.interpreter().vertices().size()
+        );
+
+        // Two flushes: the list is one long stream, and a draw can span the split.
+        direct.flush(state);
+        direct.flush(state);
+
+        std::uint32_t lit = 0;
+        for (const std::uint32_t pixel : pixels) {
+            lit += (pixel & 0x00FFFFFFu) != 0 ? 1u : 0u;
+        }
+        std::printf("%s: %u lit pixel(s) of %d\n", lit != 0 ? "PASS" : "FAIL", lit, kWidth * kHeight);
+        return lit != 0 ? 0 : 1;
     }
 
     // The draw environment (depth always passing) and a red sprite from (10,10) to (50,50).
