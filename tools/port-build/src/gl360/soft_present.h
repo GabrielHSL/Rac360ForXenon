@@ -11,11 +11,20 @@
 
 #include <cstdint>
 
+#include "openrac/ui_item.h"
+
 namespace openrac::replay {
 
 // The game's display changed: where its draw buffer starts (a GS block) and how many lines it
 // has, as the frontend tells the renderer (program/game_host.cpp).
 void set_draw_buffer(std::uint32_t block, int lines);
+
+// A picture the game's code asked the 2D layer to draw (openrac_frame_picture_image): decoded from
+// game memory and put in the replay's frame, as the window's frontend draws it. `rect` is in the
+// game's 2D pixels, null for the picture's own area.
+void picture_image(
+    const openrac_game_ui_image* image, const float* rect, std::uint32_t rgba, int blend
+);
 
 // A display list sent to VIF1: its first DMA tag in game memory. Reads it, keeps the DIRECT data
 // and hands it to the direct renderer.

@@ -636,7 +636,7 @@
      target_include_directories(${target} PRIVATE "${OPENRAC_GAME_DIR}/common")
 --- a/port/CMakeLists.txt
 +++ b/port/CMakeLists.txt
-@@ -739,6 +739,65 @@
+@@ -739,6 +739,66 @@
  add_test(NAME gpu_test_config
           COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/tools/test_gpu_tests.py")
  
@@ -692,7 +692,8 @@
 +    "${openrac_gl360_dir}/soft_vif.cpp"
 +  )
 +  target_include_directories(openrac_renderer_360 PUBLIC
-+    "${CMAKE_CURRENT_SOURCE_DIR}" "${openrac_360_generated}" "${openrac_gl360_dir}")
++    "${CMAKE_CURRENT_SOURCE_DIR}" "${openrac_360_generated}" "${openrac_gl360_dir}"
++    "${CMAKE_CURRENT_SOURCE_DIR}/game/common/include")
 +  target_link_libraries(openrac_renderer_360 PUBLIC
 +    openrac_common openrac_runtime openrac_sharp_cells openrac_renderer_graph
 +    PRIVATE openrac_renderer_360_shader_text)
@@ -2722,6 +2723,17 @@
  #ifdef OPENRAC_FRONTEND
          // A window with the pad connected gives its state; anything else reads as no pad.
          if (g_window && frontend::pad(port, buttons, analog)) {
+@@ -1361,6 +1422,10 @@
+         (void)rect;
+         (void)rgba;
+         (void)blend;
++#if defined(OPENRAC_XSDK_RENDER)
++        // The replay draws the picture itself, from the game's memory.
++        openrac::replay::picture_image(image, rect, rgba, blend);
++#endif
+     });
+ }
+ 
 --- a/port/game/common/program/options.cpp
 +++ b/port/game/common/program/options.cpp
 @@ -408,6 +408,15 @@

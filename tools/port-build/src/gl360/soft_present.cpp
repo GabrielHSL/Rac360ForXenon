@@ -8,11 +8,13 @@
 #include "soft_present.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <cstring>
 #include <format>
 #include <memory>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -221,6 +223,120 @@ void set_draw_buffer(std::uint32_t block, int lines) {
     renderer::set_draw_buffer_block(block, lines);
 }
 
+void picture_image(
+    const openrac_game_ui_image* image, const float* rect, std::uint32_t rgba, int blend
+) {
+    // A picture with no description or no shape draws nothing.
+    if (image == nullptr || image->width == 0 || image->height == 0) {
+        return;
+    }
+
+    // The game's memory, read only.
+    const std::span<const std::uint8_t> ram{
+        static_cast<const std::uint8_t*>(G(0)), openrac_guest_ram_size};
+
+    // A description this cannot hold draws nothing.
+    if (image->bits != 4 && image->bits != 8 && image->bits != 32) {
+        return;
+    }
+
+    const std::size_t pixel_bytes =
+        (static_cast<std::size_t>(image->width) * image->height * image->bits + 7) / 8;
+    const std::size_t palette_bytes = image->bits == 32 ? 0 : (image->bits == 4 ? 16u : 256u) * 4;
+    const std::uint32_t pixel_at = openrac_guest_ram_address_for_size(image->pixels, openrac_guest_ram_size);
+    const std::uint32_t palette_at = openrac_guest_ram_address_for_size(image->palette, openrac_guest_ram_size);
+
+    // Pixels or palette not all in memory: nothing to draw.
+    if (pixel_at >= ram.size() || ram.size() - pixel_at < pixel_bytes
+        || (palette_bytes != 0
+            && (palette_at >= ram.size() || ram.size() - palette_at < palette_bytes))) {
+        return;
+    }
+
+    const std::uint8_t* const pixels = ram.data() + pixel_at;
+    const std::uint8_t* const palette = palette_bytes != 0 ? ram.data() + palette_at : nullptr;
+
+    // Where it goes: the rectangle, or the picture's own area, in the frame's pixels.
+    const int left = rect != nullptr ? static_cast<int>(rect[0]) : 0;
+    const int top = rect != nullptr ? static_cast<int>(rect[1]) : 0;
+    const int right = rect != nullptr ? static_cast<int>(rect[2]) : image->width;
+    const int bottom = rect != nullptr ? static_cast<int>(rect[3]) : image->height;
+
+    Replay& r = replay();
+    const std::uint32_t modulation_r = (rgba >> 0) & 0xFFu;
+    const std::uint32_t modulation_g = (rgba >> 8) & 0xFFu;
+    const std::uint32_t modulation_b = (rgba >> 16) & 0xFFu;
+    const std::uint32_t modulation_a = (rgba >> 24) & 0xFFu;
+    const bool opaque = blend == 0;  // OPENRAC_BLEND_OPAQUE
+
+    // The game's stored order of a 256-colour palette to its colour order: within each 32 entries,
+    // entries 8 to 15 and 16 to 23 trade places (bits 3 and 4 of the index) (ui_images.cpp).
+    const auto stored_entry = [](std::uint32_t index) {
+        return ((index >> 3) & 1) != ((index >> 4) & 1) ? index ^ 0x18u : index;
+    };
+
+    for (int y = std::max(top, 0); y < std::min(bottom, kHeight); ++y) {
+        const int source_y = std::clamp((y - top) * image->height / std::max(bottom - top, 1), 0, image->height - 1);
+        for (int x = std::max(left, 0); x < std::min(right, kWidth); ++x) {
+            const int source_x = std::clamp((x - left) * image->width / std::max(right - left, 1), 0, image->width - 1);
+            const std::size_t index = static_cast<std::size_t>(source_y) * image->width + source_x;
+            std::uint8_t red = 0;
+            std::uint8_t green = 0;
+            std::uint8_t blue = 0;
+            std::uint8_t alpha = 0x80;
+
+            // A 32-bit texel is RGBA bytes; a smaller one is a palette index.
+            if (image->bits == 32) {
+                const std::uint8_t* const texel = pixels + index * 4;
+                red = texel[0];
+                green = texel[1];
+                blue = texel[2];
+                alpha = texel[3];
+            } else {
+                std::uint32_t entry = 0;
+                if (image->bits == 8) {
+                    entry = pixels[index];
+                    if (image->swizzled != 0) {
+                        entry = stored_entry(entry);
+                    }
+                } else {
+                    const std::uint8_t pair = pixels[index / 2];
+                    entry = (index & 1) != 0 ? pair >> 4 : pair & 0xFu;
+                }
+                const std::uint8_t* const colour = palette + entry * 4;
+                red = colour[0];
+                green = colour[1];
+                blue = colour[2];
+                alpha = colour[3];
+            }
+
+            // The colour, modulated by rgba (0x80 is 1.0), and blended over the frame unless opaque.
+            const auto modulate = [](std::uint32_t value, std::uint32_t by) {
+                return std::min<std::uint32_t>(value * by / 0x80u, 0xFFu);
+            };
+            const std::uint32_t source_r = modulate(red, modulation_r);
+            const std::uint32_t source_g = modulate(green, modulation_g);
+            const std::uint32_t source_b = modulate(blue, modulation_b);
+            const std::uint32_t source_a = modulate(alpha, modulation_a);
+
+            std::uint32_t& target = r.frame[static_cast<std::size_t>(y) * kWidth + x];
+            if (opaque || source_a == 0x80) {
+                target = source_a << 24 | source_r << 16 | source_g << 8 | source_b;
+            } else {
+                const std::uint32_t weight = std::min(source_a, 0x80u);
+                const auto mix = [weight](std::uint32_t src, std::uint32_t dst, unsigned shift) {
+                    const std::uint32_t s = (src >> shift) & 0xFFu;
+                    const std::uint32_t d = (dst >> shift) & 0xFFu;
+                    return std::min((s * weight + d * (0x80u - weight)) / 0x80u, 0xFFu);
+                };
+                target = mix(source_a << 24, target, 24) << 24
+                    | mix(source_r << 16, target, 16) << 16
+                    | mix(source_g << 8, target, 8) << 8 | mix(source_b, target, 0);
+            }
+        }
+    }
+}
+
 void submit(std::uint32_t chain) {
     if (!start() || chain == 0) {
         return;
@@ -308,7 +424,9 @@ void present(std::uint32_t* pixels, int width, int height, int pitch) {
         }
     }
 
+    const auto flush_began = std::chrono::steady_clock::now();
     r.direct->flush(state);
+    const auto flush_ended = std::chrono::steady_clock::now();
     ++r.frames;
 
     // How much of the frame is not black, from time to time: a frame with draws still lit says
@@ -398,8 +516,15 @@ void present(std::uint32_t* pixels, int width, int height, int pitch) {
         }
     }
 
-    // What is happening, every 120 frames.
+    const auto scale_ended = std::chrono::steady_clock::now();
+
+    // What is happening, every 120 frames, with how long its two halves took.
     if (r.frames % 120 == 1) {
+        const auto flush_us =
+            std::chrono::duration_cast<std::chrono::microseconds>(flush_ended - flush_began).count();
+        const auto scale_us =
+            std::chrono::duration_cast<std::chrono::microseconds>(scale_ended - flush_ended).count();
+        log::info("replay: {} us drawing, {} us scaling", flush_us, scale_us);
         log::info(
             "replay: frame {} ({} lists, {}x{} shown, {} draws, {} vertices, {} lit)",
             r.frames,
