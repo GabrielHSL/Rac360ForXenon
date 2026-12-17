@@ -79,12 +79,14 @@ console e é o que permite comparar saída.
    - `glslang` 16.3.0 foi compilado do fonte que o build do port já traz
      (`/tmp/opencode/glslang-build/StandAlone/glslang`); o `libxsc.so` do host
      existe em `out/work/xsdk/build/host/libxsc.so`.
-   - **Medido (2026-12-16)**: dos 18 `.vert`/`.frag`, 13 passam no `glslang -G
+   - **Medido (2026-12-16)**: dos 18 `.vert`/`.frag`, com os aliases `mp_*`
+     injetados como o `shader_precision.h` faz (fp32), 14 passam no `glslang -G
      --auto-map-locations` e **5 chegam a microcódigo Xenos** pelo `xsc`. O
-     `xsc` aceita SPIR-V de OpenGL (não é preciso reescrever para UBOs). As 13
-     falhas são por shader: erros do glslang em alguns e `xsc: refused`/
-     `malformed` em outros - cada um precisa ser portado. O header Xenos gerado
-     começa com o mesmo magic (`0x102A1101`) do shader da sonda.
+     `xsc` aceita SPIR-V de OpenGL (não é preciso reescrever para UBOs). As
+     falhas restantes: `xsc: refused` (recurso não suportado), `xsc: malformed`
+     e 3 erros do glslang (`tfrag.vert`, `tfrag.frag`, `tie.frag`) - cada shader
+     é um caso a portar. O header Xenos gerado começa com o mesmo magic
+     (`0x102A1101`) do shader da sonda.
 3. **Primeiro shader do GS** traduzido (triângulo texturizado do mundo).
 4. **Título desenha** (menus) e depois **um nível**, comparando com o build x86.
 5. **Medir fps** e otimizar (VU1, batches, eDRAM).

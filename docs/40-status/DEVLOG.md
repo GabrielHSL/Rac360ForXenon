@@ -1192,3 +1192,4 @@ Rodar no console o XEX com o runtime de 32 bits (janelas) e ler o log.
 - 13/18 passam no glslang; 5 chegam a microcódigo Xenos pelo xsc. As 13 falhas
   restantes são por shader (erros do glslang ou `xsc: refused/malformed`).
 - O header Xenos gerado tem o mesmo magic da sonda do triângulo.
+- Com os aliases `mp_*` injetados (fp32): 14/18 no glslang e ainda 5 no xsc; o resto é `xsc: refused/malformed` ou falta de define nos shaders de mundo.
