@@ -1270,3 +1270,5 @@ Rodar no console o XEX com o runtime de 32 bits (janelas) e ler o log.
 
 ### Pendência
 - P13: restam `mods.cpp` (API de mods) e `asm_part.h` (partes no Android), ambos não-boot, e a validação visual de um nível (renderer).
+- Textura do chip no replay: `ps2_texture.{h,cpp}` lê o pixel pelo `swizzle::nibble_address` do próprio port (sem reimplementar o layout), com teste no PC (round-trip de cada texel e unicidade de endereço) - PASS.
+  Comando: `g++ -std=c++20 -I port -I port/runtime/include -I port/game/common/include -I tools/port-build/src/gl360 tools/port-build/src/gl360/ps2_texture.cpp port/renderer/textures/texture.cpp tools/port-build/src/gl360/test_ps2_texture.cpp -o /tmp/test && /tmp/test`
