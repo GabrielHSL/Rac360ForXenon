@@ -76,6 +76,7 @@ struct Replay {
     bool failed = false;
     std::uint64_t frames = 0;
     std::uint64_t submitted = 0;
+    int pictures_logged = 0;
 };
 
 Replay& replay() {
@@ -231,6 +232,8 @@ void picture_image(
         return;
     }
 
+    Replay& r = replay();
+
     // The game's memory, read only.
     const std::span<const std::uint8_t> ram{
         static_cast<const std::uint8_t*>(G(0)), openrac_guest_ram_size};
@@ -250,11 +253,38 @@ void picture_image(
     if (pixel_at >= ram.size() || ram.size() - pixel_at < pixel_bytes
         || (palette_bytes != 0
             && (palette_at >= ram.size() || ram.size() - palette_at < palette_bytes))) {
+        if (r.pictures_logged < 8) {
+            ++r.pictures_logged;
+            log::info(
+                "replay: picture {}x{} bits {} at {:x} not in memory, not drawn",
+                image->width,
+                image->height,
+                image->bits,
+                image->pixels
+            );
+        }
         return;
     }
 
     const std::uint8_t* const pixels = ram.data() + pixel_at;
     const std::uint8_t* const palette = palette_bytes != 0 ? ram.data() + palette_at : nullptr;
+
+    // The first pictures, in the log.
+    if (r.pictures_logged < 8) {
+        ++r.pictures_logged;
+        log::info(
+            "replay: picture {}x{} bits {} swizzled {} at {:x}, rect {},{}..{},{} drawn",
+            image->width,
+            image->height,
+            image->bits,
+            image->swizzled,
+            image->pixels,
+            rect != nullptr ? static_cast<int>(rect[0]) : 0,
+            rect != nullptr ? static_cast<int>(rect[1]) : 0,
+            rect != nullptr ? static_cast<int>(rect[2]) : image->width,
+            rect != nullptr ? static_cast<int>(rect[3]) : image->height
+        );
+    }
 
     // Where it goes: the rectangle, or the picture's own area, in the frame's pixels.
     const int left = rect != nullptr ? static_cast<int>(rect[0]) : 0;
@@ -262,7 +292,6 @@ void picture_image(
     const int right = rect != nullptr ? static_cast<int>(rect[2]) : image->width;
     const int bottom = rect != nullptr ? static_cast<int>(rect[3]) : image->height;
 
-    Replay& r = replay();
     const std::uint32_t modulation_r = (rgba >> 0) & 0xFFu;
     const std::uint32_t modulation_g = (rgba >> 8) & 0xFFu;
     const std::uint32_t modulation_b = (rgba >> 16) & 0xFFu;
@@ -450,69 +479,30 @@ void present(std::uint32_t* pixels, int width, int height, int pitch) {
     const int top = (height - shown_height) / 2;
     const auto pitch_texels = static_cast<std::uint32_t>(pitch);
 
+    // Each destination column and row's source, worked out once: the scale is the same for all.
+    std::vector<int> columns(static_cast<std::size_t>(width));
+    for (int x = 0; x < width; ++x) {
+        columns[static_cast<std::size_t>(x)] = x >= left && x < left + shown_width
+            ? std::min((x - left) * kWidth / shown_width, kWidth - 1)
+            : -1;
+    }
+    std::vector<int> rows(static_cast<std::size_t>(height));
     for (int y = 0; y < height; ++y) {
-        // The rows above and below the picture are black.
-        if (y < top || y >= top + shown_height) {
-            for (int x = 0; x < width; ++x) {
-                openrac_st_u32(
-                    pixels + tiled_offset(static_cast<std::uint32_t>(x), static_cast<std::uint32_t>(y), pitch_texels),
-                    0xFF000000u
-                );
-            }
-            continue;
-        }
-
-        const int source_y = std::min((y - top) * kHeight / shown_height, kHeight - 1);
-        const std::uint32_t* const source_row = r.frame.data() + source_y * kWidth;
-        for (int x = 0; x < width; ++x) {
-            // The sides are black; the picture is scaled into the middle.
-            const bool inside = x >= left && x < left + shown_width;
-            const int source_x = inside ? std::min((x - left) * kWidth / shown_width, kWidth - 1) : 0;
-            openrac_st_u32(
-                pixels + tiled_offset(static_cast<std::uint32_t>(x), static_cast<std::uint32_t>(y), pitch_texels),
-                inside ? source_row[source_x] : 0xFF000000u
-            );
-        }
+        rows[static_cast<std::size_t>(y)] = y >= top && y < top + shown_height
+            ? std::min((y - top) * kHeight / shown_height, kHeight - 1)
+            : -1;
     }
 
-    // The frame as a coarse colour map, every 120 frames: R/G/B by the dominant channel, a
-    // capital when bright.
-    if (r.frames % 120 == 1) {
-        constexpr int kMapWidth = 48;
-        constexpr int kMapHeight = 14;
-        for (int row = 0; row < kMapHeight; ++row) {
-            std::string line;
-            for (int column = 0; column < kMapWidth; ++column) {
-                const int x0 = column * kWidth / kMapWidth;
-                const int x1 = std::max((column + 1) * kWidth / kMapWidth, x0 + 1);
-                const int y0 = row * kHeight / kMapHeight;
-                const int y1 = std::max((row + 1) * kHeight / kMapHeight, y0 + 1);
-                std::uint32_t red = 0;
-                std::uint32_t green = 0;
-                std::uint32_t blue = 0;
-                for (int y = y0; y < y1; ++y) {
-                    for (int x = x0; x < x1; ++x) {
-                        const std::uint32_t pixel = r.frame[static_cast<std::size_t>(y) * kWidth + x];
-                        red += (pixel >> 16) & 0xFF;
-                        green += (pixel >> 8) & 0xFF;
-                        blue += pixel & 0xFF;
-                    }
-                }
-                const std::uint32_t cells = static_cast<std::uint32_t>((x1 - x0) * (y1 - y0));
-                red /= cells;
-                green /= cells;
-                blue /= cells;
-                const std::uint32_t most = std::max({red, green, blue});
-                // A dark cell is a space; else the dominant channel, upper case when bright.
-                if (most < 8) {
-                    line += ' ';
-                } else if (most < 64) {
-                    line += red == most ? 'r' : green == most ? 'g' : blue == most ? 'b' : 'w';
-                } else {
-                    line += red == most ? 'R' : green == most ? 'G' : blue == most ? 'B' : 'W';
-                }
-            }
-            log::info("replay: |{}|", line);
+    for (int y = 0; y < height; ++y) {
+        const int source_y = rows[static_cast<std::size_t>(y)];
+        const std::uint32_t* const source_row =
+            source_y >= 0 ? r.frame.data() + source_y * kWidth : nullptr;
+        for (int x = 0; x < width; ++x) {
+            const int source_x = columns[static_cast<std::size_t>(x)];
+            openrac_st_u32(
+                pixels + tiled_offset(static_cast<std::uint32_t>(x), static_cast<std::uint32_t>(y), pitch_texels),
+                source_row != nullptr && source_x >= 0 ? source_row[source_x] : 0xFF000000u
+            );
         }
     }
 

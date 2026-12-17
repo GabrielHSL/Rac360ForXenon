@@ -11,8 +11,9 @@ Atualizado em: **2026-12-17**
   dos botões respondem ao pad. As pictures nativas (boot, fundos) foram implementadas e o
   frame é medido (desenho × escala) no log. O frame ainda está lento.
 - **Próximo passo exato:** rodar o XEX reempacotado no console e ler o `default.log`:
-  confirmar as pictures (fundos deixam de ser pretos) e ver os microssegundos de desenho e de
-  escala a cada 120 frames para otimizar o que pesa. Se houver fault, simbolizar o IAR com
+  confirmar as pictures (fundos deixam de ser pretos; o log das 8 primeiras diz o que desenhou)
+  e comparar os microssegundos de desenho e de escala com os 382–872 ms / ~50 ms medidos antes
+  das otimizações do rasterizador e da escala. Se houver fault, simbolizar o IAR com
   `~/xsdk-gcc/bin/powerpc-xsdk-elf-addr2line -f -C -e /tmp/opencode/port-build-360b/openrac-rac1-pal 0x....`
   Depois: comparar o frame do replay com o build OpenGL no PC e seguir para a Xenos como
   otimização (sonda e shaders já provados).

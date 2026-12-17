@@ -1340,6 +1340,13 @@ Rodar no console o XEX com o runtime de 32 bits (janelas) e ler o log.
   ordem guardada) da memória do jogo e a põe no frame com o retângulo, a modulação e o blend.
 - **Medição**: o log a cada 120 frames traz os microssegundos de desenho e de escala para o
   display, mais o frame em mapa de cor e os 16 primeiros draws com cor e caixa.
+- **Desempenho (medido no console)**: 382–872 ms de desenho e ~50 ms de escala por frame; o
+  rasterizador em software é o gargalo (pixels de tela cheia com textura e blend). Otimizações
+  feitas: bordas incrementais por pixel, uma leitura do estado por triângulo, sem divisão de
+  perspectiva quando os w são 1 e sem divisão de Q quando os q são 1; na escala, o mapeamento de
+  colunas e linhas de destino é pré-computado (antes era uma divisão por pixel).
+- **Log das pictures**: as primeiras 8 pictures dizem tamanho, bits, swizzle, endereço e
+  retângulo (ou por que não desenharam).
 
 ### Resultado
 - No console: texto legal, "Press Start", menu sim/não com ícones dos botões — o jogo está
