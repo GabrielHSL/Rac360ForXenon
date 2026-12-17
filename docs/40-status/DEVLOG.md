@@ -1257,3 +1257,4 @@ Rodar no console o XEX com o runtime de 32 bits (janelas) e ler o log.
 ### Próximo
 - Texturas (PSMCT32 primeiro), alpha test, blend e a ponte com o interpretador GS do port.
 - Estendido: textura (modulate, unidade 0x80), alpha test e blend por alpha de origem; testes novos no PC (textura, alpha test rejeitando, blend misturando) - PASS.
+- Interpolação com correção de perspectiva (w por vértice), com teste comparando ao caso plano: PASS.

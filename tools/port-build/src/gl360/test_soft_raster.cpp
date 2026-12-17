@@ -107,6 +107,19 @@ int main() {
     openrac::soft::triangle(target, depth, faint, blended);
     check(((pixels[8 * kWidth + 8] >> 16) & 0xFF) >= 120u, "the blend mixes with the target");
 
+    // Perspective: with v0 at twice the depth, a pixel near the middle takes less of its colour
+    // than the flat interpolation would give (1/3 of it: 85).
+    openrac::soft::clear(target, 0xFF000000u);
+    openrac::soft::clear_depth(depth);
+    const openrac::soft::Vertex perspective[3] = {
+        {0.0f, 0.0f, 0.5f, 255.0f, 0.0f, 0.0f, 255.0f, 0.0f, 0.0f, 2.0f},
+        {12.0f, 0.0f, 0.5f, 0.0f, 0.0f, 0.0f, 255.0f, 0.0f, 0.0f, 1.0f},
+        {0.0f, 12.0f, 0.5f, 0.0f, 0.0f, 0.0f, 255.0f, 0.0f, 0.0f, 1.0f},
+    };
+    openrac::soft::triangle(target, depth, perspective);
+    const std::uint32_t near_middle = (pixels[4 * kWidth + 4] >> 16) & 0xFF;
+    check(near_middle < 70u && near_middle > 30u, "the perspective weights take less of the far colour");
+
     std::printf("%s: %d failure(s)\n", failures == 0 ? "PASS" : "FAIL", failures);
     return failures == 0 ? 0 : 1;
 }

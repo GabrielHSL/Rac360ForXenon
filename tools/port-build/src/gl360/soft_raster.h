@@ -37,6 +37,7 @@ struct Vertex {
     float a = 0;
     float u = 0;
     float v = 0;
+    float w = 1;  // the perspective divisor: the chip interpolates with 1/w
 };
 
 // A texture as the replay hands it: 32-bit pixels, 0xAARRGGBB, a row at a time.

@@ -87,15 +87,19 @@ void triangle(Target target, DepthBuffer depth, const Vertex (&v)[3], const Draw
             }
             depth.depth[at] = z;
 
-            float r = w0 * v[0].r + w1 * v[1].r + w2 * v[2].r;
-            float g = w0 * v[0].g + w1 * v[1].g + w2 * v[2].g;
-            float b = w0 * v[0].b + w1 * v[1].b + w2 * v[2].b;
-            float a = w0 * v[0].a + w1 * v[1].a + w2 * v[2].a;
+            // Perspective-correct: the weights are over 1/w, then divided by their sum.
+            const float inv_w = w0 / v[0].w + w1 / v[1].w + w2 / v[2].w;
+            const float k0 = w0 / v[0].w / inv_w, k1 = w1 / v[1].w / inv_w, k2 = w2 / v[2].w / inv_w;
+
+            float r = k0 * v[0].r + k1 * v[1].r + k2 * v[2].r;
+            float g = k0 * v[0].g + k1 * v[1].g + k2 * v[2].g;
+            float b = k0 * v[0].b + k1 * v[1].b + k2 * v[2].b;
+            float a = k0 * v[0].a + k1 * v[1].a + k2 * v[2].a;
 
             // The chip's texture function: modulate, 0x80 a unit.
             if (state.textured && state.texture.valid()) {
-                const float u = w0 * v[0].u + w1 * v[1].u + w2 * v[2].u;
-                const float vv = w0 * v[0].v + w1 * v[1].v + w2 * v[2].v;
+                const float u = k0 * v[0].u + k1 * v[1].u + k2 * v[2].u;
+                const float vv = k0 * v[0].v + k1 * v[1].v + k2 * v[2].v;
                 const int tx = std::clamp(static_cast<int>(u * static_cast<float>(state.texture.width)), 0,
                                          state.texture.width - 1);
                 const int ty = std::clamp(static_cast<int>(vv * static_cast<float>(state.texture.height)), 0,
