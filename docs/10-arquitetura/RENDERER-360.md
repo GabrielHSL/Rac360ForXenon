@@ -111,6 +111,12 @@ console e é o que permite comparar saída.
      (`uniform int textured` lido como `float(textured)` ou em comparação),
      enquanto um uniform `float` compila. É o próximo ponto: entender como um
      int uniform deve ser declarado/lido (a doc do xsc fala de `b#`/`i#`).
+     Testadas as alternativas: int em bloco std140, `bool`, `uint`, `ivec4`,
+     int como contador de loop e int no vertex - **todas recusadas**
+     (`uniform uint` chega a `malformed`). A adaptação escolhida é declarar os
+     ints como `float` no pipeline do 360 (o backend `openrac::gl` guarda o
+     valor como float); com isso o `direct.frag` passa no glslang mas o `xsc`
+     ainda recusa, então há ao menos outra construção a isolar.
 3. **Primeiro shader do GS** traduzido (triângulo texturizado do mundo).
 4. **Título desenha** (menus) e depois **um nível**, comparando com o build x86.
 5. **Medir fps** e otimizar (VU1, batches, eDRAM).
