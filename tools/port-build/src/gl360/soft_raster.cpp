@@ -41,7 +41,7 @@ void clear_depth(DepthBuffer depth) {
     std::fill_n(depth.depth, static_cast<std::size_t>(depth.width) * depth.height, 1.0f);
 }
 
-void triangle(Target target, DepthBuffer depth, const Vertex (&v)[3]) {
+void triangle(Target target, DepthBuffer depth, const Vertex (&v)[3], const DrawState& state) {
     if (!target.valid() || !depth.valid()) {
         return;
     }
@@ -87,14 +87,47 @@ void triangle(Target target, DepthBuffer depth, const Vertex (&v)[3]) {
             }
             depth.depth[at] = z;
 
-            const float r = w0 * v[0].r + w1 * v[1].r + w2 * v[2].r;
-            const float g = w0 * v[0].g + w1 * v[1].g + w2 * v[2].g;
-            const float b = w0 * v[0].b + w1 * v[1].b + w2 * v[2].b;
-            const float a = w0 * v[0].a + w1 * v[1].a + w2 * v[2].a;
+            float r = w0 * v[0].r + w1 * v[1].r + w2 * v[2].r;
+            float g = w0 * v[0].g + w1 * v[1].g + w2 * v[2].g;
+            float b = w0 * v[0].b + w1 * v[1].b + w2 * v[2].b;
+            float a = w0 * v[0].a + w1 * v[1].a + w2 * v[2].a;
 
-            target.pixels[static_cast<std::ptrdiff_t>(y) * target.pitch_pixels + x] =
-                static_cast<std::uint32_t>(channel(a)) << 24 | static_cast<std::uint32_t>(channel(r)) << 16
+            // The chip's texture function: modulate, 0x80 a unit.
+            if (state.textured && state.texture.valid()) {
+                const float u = w0 * v[0].u + w1 * v[1].u + w2 * v[2].u;
+                const float vv = w0 * v[0].v + w1 * v[1].v + w2 * v[2].v;
+                const int tx = std::clamp(static_cast<int>(u * static_cast<float>(state.texture.width)), 0,
+                                         state.texture.width - 1);
+                const int ty = std::clamp(static_cast<int>(vv * static_cast<float>(state.texture.height)), 0,
+                                         state.texture.height - 1);
+                const std::uint32_t texel = state.texture.pixels[ty * state.texture.width + tx];
+                r = r * static_cast<float>((texel >> 16) & 0xFF) / 128.0f;
+                g = g * static_cast<float>((texel >> 8) & 0xFF) / 128.0f;
+                b = b * static_cast<float>(texel & 0xFF) / 128.0f;
+                a = a * static_cast<float>(texel >> 24) / 128.0f;
+            }
+
+            // The alpha test: a pixel failing it writes nothing.
+            if (state.alpha_test != 0.0f && !(a >= state.alpha_test)) {
+                continue;
+            }
+
+            const std::uint32_t source = static_cast<std::uint32_t>(channel(a)) << 24
+                | static_cast<std::uint32_t>(channel(r)) << 16
                 | static_cast<std::uint32_t>(channel(g)) << 8 | channel(b);
+            std::uint32_t& pixel = target.pixels[static_cast<std::ptrdiff_t>(y) * target.pitch_pixels + x];
+            if (state.blend) {
+                const std::uint32_t alpha = channel(a);
+                const auto mix = [alpha](std::uint32_t src, std::uint32_t dst, unsigned shift) {
+                    const std::uint32_t s = (src >> shift) & 0xFFu;
+                    const std::uint32_t d = (dst >> shift) & 0xFFu;
+                    return std::min((s * alpha + d * (255u - alpha)) / 255u, 255u);
+                };
+                pixel = mix(source, pixel, 24) << 24 | mix(source, pixel, 16) << 16
+                    | mix(source, pixel, 8) << 8 | mix(source, pixel, 0);
+            } else {
+                pixel = source;
+            }
         }
     }
 }

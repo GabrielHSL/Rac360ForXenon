@@ -68,6 +68,45 @@ int main() {
     openrac::soft::triangle(target, depth, farther);
     check(pixels[8 * kWidth + 8] == 0xFF0A141Eu, "the farther triangle is rejected");
 
+    // A textured triangle, with a texture of 0x80 (one unit, so modulate keeps the colour).
+    const std::uint32_t texels[4] = {0xFF808080u, 0xFF808080u, 0xFF808080u, 0xFF808080u};
+    openrac::soft::DrawState textured;
+
+    textured.textured = true;
+    textured.texture = {texels, 2, 2};
+    openrac::soft::clear(target, 0xFF000000u);
+    openrac::soft::clear_depth(depth);
+    const openrac::soft::Vertex whole[3] = {
+        {0.0f, 0.0f, 0.5f, 100.0f, 0.0f, 0.0f, 255.0f, 0.25f, 0.25f},
+        {0.0f, 16.0f, 0.5f, 100.0f, 0.0f, 0.0f, 255.0f, 0.25f, 0.25f},
+        {16.0f, 16.0f, 0.5f, 100.0f, 0.0f, 0.0f, 255.0f, 0.25f, 0.25f},
+    };
+    openrac::soft::triangle(target, depth, whole, textured);
+    check(((pixels[8 * kWidth + 8] >> 16) & 0xFF) == 100u, "a textured pixel keeps the modulated colour");
+
+    // The alpha test: a pixel below the reference writes nothing.
+    openrac::soft::clear(target, 0xFF000000u);
+    openrac::soft::clear_depth(depth);
+    openrac::soft::DrawState tested;
+
+    tested.alpha_test = 200.0f;
+    const openrac::soft::Vertex faint[3] = {
+        {0.0f, 0.0f, 0.5f, 255.0f, 0.0f, 0.0f, 128.0f, 0.0f, 0.0f},
+        {0.0f, 16.0f, 0.5f, 255.0f, 0.0f, 0.0f, 128.0f, 0.0f, 0.0f},
+        {16.0f, 16.0f, 0.5f, 255.0f, 0.0f, 0.0f, 128.0f, 0.0f, 0.0f},
+    };
+    openrac::soft::triangle(target, depth, faint, tested);
+    check(pixels[8 * kWidth + 8] == 0xFF000000u, "the alpha test rejects a faint pixel");
+
+    // The blend: half alpha of white over black is half grey.
+    openrac::soft::clear(target, 0xFF000000u);
+    openrac::soft::clear_depth(depth);
+    openrac::soft::DrawState blended;
+
+    blended.blend = true;
+    openrac::soft::triangle(target, depth, faint, blended);
+    check(((pixels[8 * kWidth + 8] >> 16) & 0xFF) >= 120u, "the blend mixes with the target");
+
     std::printf("%s: %d failure(s)\n", failures == 0 ? "PASS" : "FAIL", failures);
     return failures == 0 ? 0 : 1;
 }
