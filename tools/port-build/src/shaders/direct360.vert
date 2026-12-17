@@ -15,5 +15,5 @@ out vec4 v_colour;
 
 void main() {
     gl_Position = vec4(position.xy, position.z, 1.0);
-    v_colour = vec4(position * 0.5 + 0.5, 1.0) * 255.0; /* Diagnostic: from the position. */
+    v_colour = colour * 255.0;
 }

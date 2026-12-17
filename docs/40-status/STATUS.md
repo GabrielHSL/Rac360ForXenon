@@ -1,20 +1,24 @@
 # Status do desenvolvimento
 
-Atualizado em: **2026-12-16**
+Atualizado em: **2026-12-17**
 
 ## Handoff (retomar daqui)
 
-- **Última sessão:** 2026-12-16 · Sessão 68 (renderer: sonda Xenos e shaders validados; replay em software escolhido).
-- **Estado:** o port **roda no console** (memória de 32 bits, disco, nível, display
-  com imagem, áudio, input) e o M8.2 (endianness) está implementado no modelo A:
-  código gerado, C à mão e camada de assets. No renderer, a sonda GPU desenha no
-  console com os nossos shaders; a depuração fina dos atributos na Xenos foi
-  parada e o rumo escolhido é o **replay em software no PPE**, testável no PC.
-- **Próximo passo exato:** implementar o replay em software: um `openrac::gl` em
-  software (ou um rasterizador próprio) que consome o que o interpretador GS do
-  port produz e desenha no frame que o `Display` já apresenta; validar no PC
-  contra o build OpenGL de referência antes de levar ao console. Depois, Xenos
-  como otimização (sonda e shaders já provados).
+- **Última sessão:** 2026-12-17 · Sessão 71 (replay em software: `openrac::gl` implementado e o renderer integrado ao build 360).
+- **Estado:** o port **roda no console** (memória de 32 bits, disco, nível, display,
+  áudio, input) e o M8.2 (endianness) está implementado no modelo A. O renderer agora tem o
+  backend de software do `openrac::gl` (`tools/port-build/src/gl360/soft_gl.cpp`) e o build 360
+  compila e linka o `renderer/direct` sobre ele (`openrac_renderer_360`, `OPENRAC_XSDK_RENDER`):
+  a lista VIF1 do jogo é caminhada, filtrada para os DIRECT e redesenhada; o frame sai no
+  layout tiled do display.
+- **Próximo passo exato:** rodar o XEX reempacotado no console e ler o `default.log`. Esperado:
+  o título desenha em vez de só a cor de clear, sem fault. Se houver fault, simbolizar o IAR
+  com `~/xsdk-gcc/bin/powerpc-xsdk-elf-addr2line -f -C -e /tmp/opencode/port-build-360b/openrac-rac1-pal 0x....`
+  Depois: comparar o frame do replay com o build OpenGL no PC e seguir para a Xenos como
+  otimização (sonda e shaders já provados).
+- **Validação feita nesta máquina (sem console):** `test_soft_gl` e `test_direct_soft` no PC
+  (PASS), build 360 de `openrac-rac1-pal` linkando, e os 5 testes do runtime no PC
+  (`runtime`, `expanded_memory`, `guest_split`, `ee_ops`, `memory_elf`) passando.
 - **Bloqueio:** nenhum de build; os de semântica estão em P13/P21.
 - **Ambiente:** Linux Mint 22.2 (Ubuntu 24.04), `remux-server`, 4 núcleos.
   Toolchain xsdk em `~/xsdk-gcc` (GCC 15.3.0); árvore do xsdk em

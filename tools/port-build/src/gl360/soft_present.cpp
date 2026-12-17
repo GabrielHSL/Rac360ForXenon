@@ -1,0 +1,385 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) 2026 the Rac360ForXenon contributors
+//
+// The 360 replay's feed (soft_present.h): guest memory read as a DMA source chain, the VIF codes
+// filtered down to the DIRECT data the 2D path sends, the port's DirectRenderer over the
+// software GL, and the frame scaled into the display.
+
+#include "soft_present.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <cstring>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include "common/log.h"
+#include "openrac/guest.h"
+#include "renderer/direct/direct.h"
+#include "renderer/renderer.h"
+#include "soft_gl.h"
+
+namespace openrac::replay {
+namespace {
+
+// The Xenos tiled layout of a 32-bit surface, from xenia:src/xenia/gpu/texture_address.h:174-238
+// by way of the xsdk (src/tiled.c), rewritten here for positive coordinates:
+//
+// Copyright (c) 2015, Ben Vanik. All rights reserved. Redistribution and use in source and binary
+// forms, with or without modification, are permitted provided that the copyright notice, this
+// list of conditions and the disclaimer are kept. Neither the name of the project nor the names
+// of its contributors may be used to endorse derived products. The software is provided "as is",
+// without warranty of any kind, express or implied.
+constexpr unsigned kMacroTileLog2 = 5;
+constexpr unsigned kMacroTileTexels = 1u << kMacroTileLog2;
+constexpr unsigned kMacroTileBlocksLog2 = 6;
+
+// Spreads the offset's bits around the bank, pipe and row bits.
+std::uint32_t combine(std::uint32_t outer_inner_bytes, std::uint32_t bank, std::uint32_t pipe, std::uint32_t y_lsb) {
+    return y_lsb << 4 | pipe << 6 | bank << 11 | (outer_inner_bytes & 0xFu)
+        | (outer_inner_bytes >> 4 & 1u) << 5 | (outer_inner_bytes >> 5 & 7u) << 8
+        | (outer_inner_bytes >> 8) << 12;
+}
+
+// The word offset of texel (x, y) in a tiled 32-bit surface `pitch_texels` wide.
+std::uint32_t tiled_offset(std::uint32_t x, std::uint32_t y, std::uint32_t pitch_texels) {
+    constexpr unsigned kBytesPerTexelLog2 = 2;  // 32-bit words
+    const std::uint32_t outer_blocks =
+        ((y >> kMacroTileLog2) * (pitch_texels >> kMacroTileLog2) + (x >> kMacroTileLog2))
+        << kMacroTileBlocksLog2;
+    const std::uint32_t inner_blocks = (y >> 1 & 7u) << 3 | (x & 7u);
+    const std::uint32_t bank = y >> 4 & 1u;
+    const std::uint32_t pipe = (x >> 3 & 3u) ^ (y >> 3 & 1u) << 1;
+    return combine(
+               (outer_blocks | inner_blocks) << kBytesPerTexelLog2, bank, pipe, y & 1u
+           )
+        >> kBytesPerTexelLog2;
+}
+
+// The game's picture, as the direct renderer's config gives it (512 x 448 for PAL).
+constexpr int kWidth = 512;
+constexpr int kHeight = 448;
+
+// What the replay keeps between frames: the texture pool, the direct renderer and its frame.
+struct Replay {
+    renderer::TexturePool textures;
+    std::unique_ptr<renderer::DirectRenderer> direct;
+    std::vector<std::uint32_t> frame = std::vector<std::uint32_t>(kWidth * kHeight);
+    std::vector<float> depth = std::vector<float>(kWidth * kHeight);
+    bool started = false;
+    bool failed = false;
+    std::uint64_t frames = 0;
+    std::uint64_t submitted = 0;
+};
+
+Replay& replay() {
+    static Replay r;
+    return r;
+}
+
+// A word of guest memory.
+std::uint32_t word(std::uint32_t at) {
+    std::uint32_t value = 0;
+    std::memcpy(&value, G(at), 4);
+    return value;
+}
+
+// Appends `bytes` of game memory at `at` to `out`.
+void append(std::vector<std::uint8_t>& out, std::uint32_t at, std::uint32_t bytes) {
+    at = openrac_guest_ram_address_for_size(at, openrac_guest_ram_size);
+
+    // Data past the end of the game's memory is not read.
+    if (at + bytes > openrac_guest_ram_size) {
+        return;
+    }
+
+    const auto* const data = static_cast<const std::uint8_t*>(G(at));
+    out.insert(out.end(), data, data + bytes);
+}
+
+// Appends `bytes` of the scratchpad (16 KB at 0x70000000) at `at`.
+void append_scratchpad(std::vector<std::uint8_t>& out, std::uint32_t at, std::uint32_t bytes) {
+    at &= 0x3FF0;
+
+    // Data past the 16 KB scratchpad is not read.
+    if (at + bytes > 0x4000u) {
+        return;
+    }
+
+    const auto* const data = static_cast<const std::uint8_t*>(G(0x70000000u));
+    out.insert(out.end(), data + at, data + at + bytes);
+}
+
+// Walks the DMA source chain at `root` into one VIF stream, as the DMA controller follows it.
+std::vector<std::uint8_t> capture(std::uint32_t root) {
+    std::vector<std::uint8_t> stream;
+    std::uint32_t stack[2] = {0, 0};
+    int depth = 0;
+    std::uint32_t tag_at = openrac_guest_ram_address_for_size(root, openrac_guest_ram_size) & ~0xFu;
+
+    // Each tag of the chain until it ends; 20000 tags at most, which no list reaches.
+    for (int steps = 0; tag_at != 0 && steps < 20000; ++steps) {
+        const std::uint32_t lo = word(tag_at);
+        const std::uint32_t hi = word(tag_at + 4);
+        const bool from_scratchpad = (hi & 0x80000000u) != 0;
+        const std::uint32_t address = hi & 0x7FFFFFF0u;
+        const std::uint32_t qwc = lo & 0xFFFFu;
+        const std::uint32_t id = (lo >> 28) & 7u;
+        const std::uint32_t after = tag_at + 16;
+
+        // The tag's two VIF codes.
+        append(stream, tag_at + 8, 8);
+
+        // The chain going on in the scratchpad is not followed.
+        if (from_scratchpad && (id == 2 || id == 5)) {
+            break;
+        }
+
+        // The tag's payload, and where the chain goes (the DMAC's source chain, documented).
+        std::uint32_t next = 0;
+        switch (id) {
+            case 0:  // refe
+                from_scratchpad ? append_scratchpad(stream, address, qwc * 16)
+                                : append(stream, address, qwc * 16);
+                break;
+            case 1:  // cnt
+                append(stream, after, qwc * 16);
+                next = after + qwc * 16;
+                break;
+            case 2:  // next
+                append(stream, after, qwc * 16);
+                next = address;
+                break;
+            case 3:  // ref
+            case 4:  // refs
+                from_scratchpad ? append_scratchpad(stream, address, qwc * 16)
+                                : append(stream, address, qwc * 16);
+                next = after;
+                break;
+            case 5:  // call
+                append(stream, after, qwc * 16);
+                if (depth < 2) {
+                    stack[depth++] = after + qwc * 16;
+                }
+                next = address;
+                break;
+            case 6:  // ret
+                append(stream, after, qwc * 16);
+                next = depth > 0 ? stack[--depth] : 0;
+                break;
+            default:  // end
+                append(stream, after, qwc * 16);
+                break;
+        }
+
+        tag_at = next;
+    }
+
+    return stream;
+}
+
+// The bits of one UNPACK field of width `vl`: 32, 16 or 8, and 16 for V4-5.
+std::uint32_t unpack_bits(std::uint32_t vl) {
+    switch (vl) {
+        case 0:
+            return 32;
+        case 1:
+            return 16;
+        case 2:
+            return 8;
+        default:
+            return 16;
+    }
+}
+
+// The code's word, read from `stream` at `at`.
+std::uint32_t read_word(const std::vector<std::uint8_t>& stream, std::size_t at) {
+    std::uint32_t value = 0;
+    if (at + 4 <= stream.size()) {
+        std::memcpy(&value, stream.data() + at, 4);
+    }
+    return value;
+}
+
+// Keeps only the DIRECT data of a VIF stream: the codes the direct renderer reads, with the
+// payloads, and drops the VU1 codes (UNPACK, MPG, MSCAL) and their data by their sizes.
+std::vector<std::uint8_t> direct_only(const std::vector<std::uint8_t>& stream) {
+    std::vector<std::uint8_t> out;
+    std::size_t at = 0;
+
+    // Each VIF code, with the data it carries (VIF codes: documented).
+    while (at + 4 <= stream.size()) {
+        const std::uint32_t code = read_word(stream, at);
+        const std::uint32_t command = (code >> 24) & 0x7Fu;
+        const std::uint32_t immediate = code & 0xFFFFu;
+        at += 4;
+
+        // Codes with no data.
+        if (command <= 0x07 || command == 0x10 || command == 0x11 || command == 0x13
+            || command == 0x14 || command == 0x15 || command == 0x17) {
+            continue;
+        }
+
+        // STMASK: one word.
+        if (command == 0x20) {
+            at += 4;
+            continue;
+        }
+
+        // STROW and STCOL: four words.
+        if (command == 0x30 || command == 0x31) {
+            at += 16;
+            continue;
+        }
+
+        // DIRECT and DIRECTHL: the GIF data the 2D path sends, kept whole.
+        if (command == 0x50 || command == 0x51) {
+            const std::size_t size = std::size_t{immediate == 0 ? 65536u : immediate} * 16;
+            const std::size_t kept = std::min(size, stream.size() > at ? stream.size() - at : 0);
+            out.insert(out.end(), stream.begin() + static_cast<std::ptrdiff_t>(at) - 4,
+                       stream.begin() + static_cast<std::ptrdiff_t>(at + kept));
+            at += kept;
+            continue;
+        }
+
+        // UNPACK: NUM vectors of VN+1 components of VL's width.
+        if (command >= 0x60) {
+            const std::uint32_t vn = (command >> 2) & 3u;
+            const std::uint32_t vl = command & 3u;
+            const std::uint32_t count = immediate == 0 ? 256u : immediate;
+            const std::uint32_t components = vl == 3 ? 1u : vn + 1;
+            const std::size_t size =
+                ((static_cast<std::size_t>(count) * components * unpack_bits(vl) + 31) / 32) * 4;
+            at += size;
+            continue;
+        }
+
+        // MPG: a program of NUM double words.
+        if (command == 0x4A) {
+            at += std::size_t{immediate == 0 ? 256u : immediate} * 8;
+            continue;
+        }
+
+        // Any other code carries nothing the replay reads.
+    }
+
+    return out;
+}
+
+// Makes the replay's renderer and frame, once. False when it could not.
+bool start() {
+    Replay& r = replay();
+
+    if (r.started) {
+        return !r.failed;
+    }
+
+    r.started = true;
+    soft::set_screen(
+        {r.frame.data(), r.depth.data(), kWidth, kHeight, kWidth}
+    );
+    // The chip clears depth to its far value 0, tested with GEQUAL.
+    std::fill(r.depth.begin(), r.depth.end(), 0.0f);
+
+    r.direct = std::make_unique<renderer::DirectRenderer>(
+        "hud",
+        renderer::Bucket::Hud,
+        renderer::DirectConfig{kWidth, kHeight, 0},
+        renderer::DirectRenderer::Input::Vif
+    );
+    renderer::RenderState state{
+        r.textures, renderer::RenderTarget{0, kWidth, kHeight}, {}
+    };
+    std::string error;
+    if (!r.direct->init(state, error)) {
+        log::warn("replay: {}", error);
+        r.failed = true;
+    }
+
+    return !r.failed;
+}
+
+}  // namespace
+
+void submit(std::uint32_t chain) {
+    if (!start() || chain == 0) {
+        return;
+    }
+
+    Replay& r = replay();
+    const std::vector<std::uint8_t> stream = capture(chain);
+    const std::vector<std::uint8_t> packets = direct_only(stream);
+
+    // A list with no DIRECT data draws nothing.
+    if (packets.empty()) {
+        return;
+    }
+
+    ++r.submitted;
+    if (!r.direct->submit(packets)) {
+        // The interpreter logs its own error once.
+    }
+}
+
+void present(std::uint32_t* pixels, int width, int height, int pitch) {
+    if (!start() || pixels == nullptr || width <= 0 || height <= 0) {
+        return;
+    }
+
+    Replay& r = replay();
+    renderer::RenderState state{r.textures, renderer::RenderTarget{0, kWidth, kHeight}, {}};
+    r.direct->flush(state);
+    ++r.frames;
+
+    // The picture keeps its shape in the display's middle, the sides black. The front buffer is
+    // Xenos tiled, so each pixel goes at its tiled offset.
+    const float scale = std::min(
+        static_cast<float>(width) / static_cast<float>(kWidth),
+        static_cast<float>(height) / static_cast<float>(kHeight)
+    );
+    const int shown_width = std::min(static_cast<int>(static_cast<float>(kWidth) * scale), width);
+    const int shown_height = std::min(static_cast<int>(static_cast<float>(kHeight) * scale), height);
+    const int left = (width - shown_width) / 2;
+    const int top = (height - shown_height) / 2;
+    const auto pitch_texels = static_cast<std::uint32_t>(pitch);
+
+    for (int y = 0; y < height; ++y) {
+        // The rows above and below the picture are black.
+        if (y < top || y >= top + shown_height) {
+            for (int x = 0; x < width; ++x) {
+                pixels[tiled_offset(static_cast<std::uint32_t>(x), static_cast<std::uint32_t>(y), pitch_texels)] =
+                    0xFF000000u;
+            }
+            continue;
+        }
+
+        const int source_y = std::min((y - top) * kHeight / shown_height, kHeight - 1);
+        const std::uint32_t* const source_row = r.frame.data() + source_y * kWidth;
+        for (int x = 0; x < width; ++x) {
+            // The sides are black; the picture is scaled into the middle.
+            const bool inside = x >= left && x < left + shown_width;
+            const int source_x = inside ? std::min((x - left) * kWidth / shown_width, kWidth - 1) : 0;
+            pixels[tiled_offset(static_cast<std::uint32_t>(x), static_cast<std::uint32_t>(y), pitch_texels)] =
+                inside ? source_row[source_x] : 0xFF000000u;
+        }
+    }
+
+    // What is happening, every 120 frames.
+    if (r.frames % 120 == 1) {
+        log::info("replay: frame {} ({} lists, {}x{} shown)", r.frames, r.submitted, shown_width,
+                  shown_height);
+    }
+}
+
+void shutdown() {
+    Replay& r = replay();
+    r.direct.reset();
+    r.started = false;
+    r.failed = false;
+    r.frames = 0;
+    r.submitted = 0;
+}
+
+}  // namespace openrac::replay

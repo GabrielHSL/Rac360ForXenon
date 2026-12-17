@@ -1274,3 +1274,46 @@ Rodar no console o XEX com o runtime de 32 bits (janelas) e ler o log.
   Comando: `g++ -std=c++20 -I port -I port/runtime/include -I port/game/common/include -I tools/port-build/src/gl360 tools/port-build/src/gl360/ps2_texture.cpp port/renderer/textures/texture.cpp tools/port-build/src/gl360/test_ps2_texture.cpp -o /tmp/test && /tmp/test`
 - `ps2_texture`: `decode` converte a textura do chip inteira para linhas ARGB (o rasterizador amostra linear), com teste comparando cada pixel ao `texel32` - PASS.
 - `direct.cpp` compila isolado no host (`-fsyntax-only` com `-I port -I port/runtime/include -I port/game/common/include -I sdk/include -I generated`) e o objeto pede exatamente 48 funções de `openrac::gl` (nenhuma de shader) - inventário no RENDERER-360.md.
+
+## 2026-12-17 · Sessão 71 — Replay em software: o `openrac::gl` e o renderer no build 360
+
+### O que foi feito
+- `tools/port-build/src/gl360/soft_gl.{h,cpp}`: o backend `openrac::gl` em software sobre o
+  rasterizador. Modelo de objetos (texturas 0xAARRGGBB, buffers, VAOs por location, FBOs,
+  renderbuffers de cor/profundidade, objetos de shader/programa), estado fixo (viewport, scissor,
+  depth, blend com fatores/equação, máscaras de cor, clear) e `glDrawArrays`/`glDrawElements`
+  executando o par `direct.vert`/`direct.frag`: atributos 0 posição, 1 stq, 2 cor, 3 fog; Q dividido
+  por pixel; textura com filtro/wrap; `tfx`, `tcc`, fog, alpha test com os comparadores do GLSL e
+  `source_scale`. `load()` ignora o loader e devolve true. A tabela inteira do `gl.h` está
+  preenchida (as raras entram como stubs).
+- `soft_raster.{h,cpp}` estendido com o estado que o replay usa: blend do GL (fatores, equação,
+  cor constante), função/máscara de profundidade, máscara de cor, alpha test por comparador, fog,
+  filtro linear e wrap de textura, divisão S/Q e os caminhos de distância de fonte e
+  `source_scale`. Os campos novos têm defaults que preservam o primeiro passe; o teste antigo
+  continua PASS.
+- `soft_shader.cpp`: a classe `Shader` do port (build/use/uniform/release) sobre os programas do
+  GL em software; o programa é reconhecido pelo texto GLSL (o par direto e a variante mascarada).
+  Nada de `program_cache`, `shader_variants` ou `gl_warmup` no 360.
+- `soft_present.{h,cpp}` e `soft_support.cpp`: o feed do replay (cadeia DMA → stream VIF → só os
+  DIRECT → `DirectRenderer::submit`), o presente na frente do display no layout tiled da Xenos
+  (a fórmula do `xsdk_tiled_2d`) e as definições mínimas que o renderer pedia (`readable`,
+  `record_colour`, `FrameView::valid`, efeitos de tela).
+- `port/CMakeLists.txt` (patch 0003): alvo `openrac_renderer_360` no build xsdk com
+  `renderer/direct`, o pool de texturas e dependências, os nossos `soft_*`, o texto dos shaders
+  diretos embutido; `port/cmake/Games.cmake` liga o alvo ao jogo com `OPENRAC_XSDK_RENDER=1`, e
+  `program/game_host.cpp`/`program/vsync.cpp` alimentam e apresentam o replay nesse modo.
+- `tools/port-build/shim/xxhash.h`: FNV-1a no lugar do xxHash no 360 (o caminho de packs PCSX2,
+  que o pacote do console não tem), já que a dependência não é baixada nesse build.
+
+### Resultado
+- `soft_gl` compila isolado com o comando do RENDERER-360.md; `test_soft_gl` (programa direto,
+  VAO, textura, FBO, cópia e blend) - **PASS**.
+- `test_direct_soft` no PC, com o `DirectRenderer` e o `GifInterpreter` reais sobre o GL em
+  software, o pool de texturas real: sprite vermelho e sprite texturizado - **PASS**.
+- Build 360 (`openrac-rac1-pal`) linka com o renderer dentro; o build PC segue igual e os 5
+  testes pedidos (`runtime`, `expanded_memory`, `guest_split`, `ee_ops`, `memory_elf`) passam.
+
+### Pendência
+- Rodar o XEX novo no console e ler o `default.log` (o título deve desenhar em vez da cor de
+  clear). O `rac1_hud_panels_test` do build PC falha por símbolos do próprio teste (`G`,
+  `openrac_ld_s32`), sem relação com esta sessão.

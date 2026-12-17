@@ -1,0 +1,34 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) 2026 the Rac360ForXenon contributors
+//
+// The software GL's frame (soft_gl.cpp): the pixels the replay draws into, set by the 360
+// presenter from the display's front buffer, and read back to show it.
+
+#pragma once
+
+#include <cstdint>
+
+namespace openrac::soft {
+
+// The default framebuffer (GL name 0): 32-bit pixels, 0xAARRGGBB, first row on top, and the depth
+// of each pixel.
+struct Screen {
+    std::uint32_t* pixels = nullptr;
+    float* depth = nullptr;
+    int width = 0;
+    int height = 0;
+    int pitch_pixels = 0;
+
+    [[nodiscard]] bool valid() const {
+        return pixels != nullptr && depth != nullptr && width > 0 && height > 0
+               && pitch_pixels >= width;
+    }
+};
+
+// Points the default framebuffer at `screen` (kept until changed).
+void set_screen(const Screen& screen);
+
+// The default framebuffer now.
+Screen screen();
+
+}  // namespace openrac::soft

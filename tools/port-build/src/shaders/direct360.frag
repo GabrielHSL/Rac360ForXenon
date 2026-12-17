@@ -40,6 +40,6 @@ void main() {
     drawn = clamp(drawn, 0.0, 255.0);
     drawn.rgb = fog_enable != 0.0 ? mix(fog_colour, drawn.rgb, 0.0) : drawn.rgb;
     drawn.a = alpha_test != 0.0 && !(drawn.a >= alpha_ref) ? 0.0 : drawn.a;
-    /* Diagnostic: the interpolated vertex colour alone. */
-    out_colour = v_colour / 255.0;
+    /* Diagnostic: one channel, so a wrong source shows as a wrong gradient. */
+    out_colour = vec4(v_colour.r / 255.0, 0.0, 0.0, 1.0);
 }

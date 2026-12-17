@@ -1,0 +1,2119 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) 2026 the Rac360ForXenon contributors
+//
+// The software backend of openrac::gl for the 360 replay (docs/10-arquitetura/RENDERER-360.md):
+// the GL the port's renderer calls, implemented over the software rasterizer (soft_raster.h)
+// instead of a GPU. The objects a renderer makes - textures, buffers, vertex arrays,
+// framebuffers, renderbuffers, shader and program objects - are plain host memory here, and
+// glDrawArrays runs the direct shader (direct.vert/direct.frag) over them.
+//
+// load() ignores the context's loader (there is no GL on the console) and returns true; the
+// function table points at the implementations below from the start.
+//
+// Pixels are 0xAARRGGBB everywhere, first row on top: the display's frame, the textures and the
+// renderbuffers. GL's own window coordinates (first row at the bottom) are converted where GL's
+// entry points take or give them (glScissor, glReadPixels, glCopyTexSubImage2D).
+
+#include "soft_gl.h"
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <cstring>
+#include <set>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "renderer/gl/gl.h"
+#include "soft_program.h"
+#include "soft_raster.h"
+
+namespace gl_software {
+
+using namespace openrac::gl;
+
+// ---- objects ----
+
+// A texture: an image in 0xAARRGGBB, or depth when it is a depth texture, and how it is sampled.
+struct TextureObject {
+    bool used = false;
+    int width = 0;
+    int height = 0;
+    std::vector<std::uint32_t> pixels;
+    std::vector<float> depths;
+    bool is_depth = false;
+    unsigned min_filter = GL_NEAREST;
+    unsigned mag_filter = GL_NEAREST;
+    unsigned wrap_s = GL_REPEAT;
+    unsigned wrap_t = GL_REPEAT;
+};
+
+// A sampler object: the filter and wrap it overrides its unit's texture with.
+struct SamplerObject {
+    bool used = false;
+    unsigned min_filter = GL_NEAREST;
+    unsigned mag_filter = GL_NEAREST;
+    unsigned wrap_s = GL_REPEAT;
+    unsigned wrap_t = GL_REPEAT;
+};
+
+// A buffer: its bytes.
+struct BufferObject {
+    bool used = false;
+    unsigned target = 0;
+    std::vector<std::uint8_t> data;
+};
+
+// One vertex attribute's source, as glVertexAttribPointer set it.
+struct AttribPointer {
+    bool enabled = false;
+    unsigned buffer = 0;
+    int size = 4;
+    unsigned type = GL_FLOAT;
+    bool normalized = false;
+    int stride = 0;
+    std::ptrdiff_t offset = 0;
+    bool integer = false;
+    unsigned divisor = 0;
+};
+
+// A vertex array: its attributes and element buffer.
+struct VertexArrayObject {
+    bool used = false;
+    std::array<AttribPointer, 16> attributes{};
+    unsigned element_buffer = 0;
+};
+
+// A renderbuffer: colour or depth storage.
+struct RenderbufferObject {
+    bool used = false;
+    int width = 0;
+    int height = 0;
+    bool is_depth = false;
+    std::vector<std::uint32_t> pixels;
+    std::vector<float> depths;
+};
+
+// A framebuffer: what it draws into.
+struct FramebufferObject {
+    bool used = false;
+    unsigned colour_texture = 0;
+    unsigned colour_renderbuffer = 0;
+    unsigned depth_texture = 0;
+    unsigned depth_renderbuffer = 0;
+};
+
+// A shader object: its text.
+struct ShaderObject {
+    bool used = false;
+    unsigned type = 0;
+    std::string source;
+};
+
+// A program: its attached shaders' text, its kind once linked, and its uniforms.
+struct ProgramObject {
+    bool used = false;
+    std::vector<unsigned> shaders;
+    openrac::soft::ProgramKind kind = openrac::soft::ProgramKind::None;
+    openrac::soft::UniformValues uniforms{};
+};
+
+// The objects, by GL name (the name is the index plus one).
+std::vector<TextureObject>& textures() {
+    static std::vector<TextureObject> objects(1);
+    return objects;
+}
+
+std::vector<SamplerObject>& samplers() {
+    static std::vector<SamplerObject> objects(1);
+    return objects;
+}
+
+std::vector<BufferObject>& buffers() {
+    static std::vector<BufferObject> objects(1);
+    return objects;
+}
+
+std::vector<VertexArrayObject>& vertex_arrays() {
+    static std::vector<VertexArrayObject> objects(1);
+    return objects;
+}
+
+std::vector<RenderbufferObject>& renderbuffers() {
+    static std::vector<RenderbufferObject> objects(1);
+    return objects;
+}
+
+std::vector<FramebufferObject>& framebuffers() {
+    static std::vector<FramebufferObject> objects(1);
+    return objects;
+}
+
+std::vector<ShaderObject>& shader_objects() {
+    static std::vector<ShaderObject> objects(1);
+    return objects;
+}
+
+std::vector<ProgramObject>& program_objects() {
+    static std::vector<ProgramObject> objects(1);
+    return objects;
+}
+
+// A new name for `objects`, reusing a freed one.
+template <typename T>
+unsigned make_name(std::vector<T>& objects) {
+    for (std::size_t i = 1; i < objects.size(); ++i) {
+        if (!objects[i].used) {
+            objects[i] = T{};
+            objects[i].used = true;
+            return static_cast<unsigned>(i);
+        }
+    }
+
+    objects.emplace_back();
+    objects.back().used = true;
+    return static_cast<unsigned>(objects.size() - 1);
+}
+
+// The object of `name`, or null.
+template <typename T>
+T* object_at(std::vector<T>& objects, unsigned name) {
+    return name != 0 && name < objects.size() && objects[name].used ? &objects[name] : nullptr;
+}
+
+// ---- state ----
+
+// What the GL entry points have set.
+struct State {
+    openrac::soft::Screen screen{};
+    unsigned draw_framebuffer = 0;
+    unsigned read_framebuffer = 0;
+    unsigned current_vertex_array = 0;
+    unsigned bound_array_buffer = 0;
+    unsigned bound_renderbuffer = 0;
+    unsigned bound_program = 0;
+    int active_unit = 0;
+    std::array<unsigned, 8> bound_textures{};
+    std::array<unsigned, 8> bound_samplers{};
+    std::array<int, 4> viewport{0, 0, 0, 0};
+    bool scissor = false;
+    std::array<int, 4> scissor_box{0, 0, 0, 0};
+    bool depth_test = false;
+    unsigned depth_func = GL_LESS;
+    bool depth_mask = true;
+    bool blend = false;
+    unsigned blend_src = GL_ONE;
+    unsigned blend_dst = GL_ZERO;
+    unsigned blend_src_alpha = GL_ONE;
+    unsigned blend_dst_alpha = GL_ZERO;
+    unsigned blend_equation = GL_FUNC_ADD;
+    std::array<float, 4> blend_colour{0, 0, 0, 0};
+    std::array<bool, 4> colour_mask{true, true, true, true};
+    std::array<float, 4> clear_colour{0, 0, 0, 0};
+    double clear_depth = 1.0;
+    int clear_stencil = 0;
+    std::set<unsigned> caps;
+    unsigned cull_face = GL_BACK;
+    unsigned front_face = GL_CCW;
+    int unpack_alignment = 4;
+    int pack_alignment = 4;
+};
+
+State& state() {
+    static State s;
+    return s;
+}
+
+// Whether GL capability `cap` is enabled.
+bool cap(unsigned cap_name) {
+    return state().caps.contains(cap_name);
+}
+
+// ---- views of what is drawn into and read ----
+
+// A colour image.
+struct ColourView {
+    std::uint32_t* pixels = nullptr;
+    int width = 0;
+    int height = 0;
+    int pitch = 0;
+
+    [[nodiscard]] bool valid() const { return pixels != nullptr && width > 0 && height > 0; }
+};
+
+// A depth image.
+struct DepthView {
+    float* depth = nullptr;
+    int width = 0;
+    int height = 0;
+
+    [[nodiscard]] bool valid() const { return depth != nullptr && width > 0 && height > 0; }
+};
+
+// The colour `framebuffer` draws into.
+ColourView colour_view(unsigned framebuffer) {
+    State& s = state();
+
+    // 0 is the default framebuffer: the screen.
+    if (framebuffer == 0) {
+        return ColourView{s.screen.pixels, s.screen.width, s.screen.height, s.screen.pitch_pixels};
+    }
+
+    FramebufferObject* const fbo = object_at(framebuffers(), framebuffer);
+
+    // A framebuffer deleted or never made has no colour.
+    if (fbo == nullptr) {
+        return {};
+    }
+
+    if (fbo->colour_texture != 0) {
+        TextureObject* const texture = object_at(textures(), fbo->colour_texture);
+
+        if (texture != nullptr) {
+            return ColourView{texture->pixels.data(), texture->width, texture->height, texture->width};
+        }
+    }
+
+    if (fbo->colour_renderbuffer != 0) {
+        RenderbufferObject* const rb = object_at(renderbuffers(), fbo->colour_renderbuffer);
+
+        if (rb != nullptr) {
+            return ColourView{rb->pixels.data(), rb->width, rb->height, rb->width};
+        }
+    }
+
+    return {};
+}
+
+// The depth `framebuffer` tests and writes.
+DepthView depth_view(unsigned framebuffer) {
+    State& s = state();
+
+    // 0 is the default framebuffer: the screen.
+    if (framebuffer == 0) {
+        return DepthView{s.screen.depth, s.screen.width, s.screen.height};
+    }
+
+    FramebufferObject* const fbo = object_at(framebuffers(), framebuffer);
+
+    // A framebuffer deleted or never made has no depth.
+    if (fbo == nullptr) {
+        return {};
+    }
+
+    if (fbo->depth_renderbuffer != 0) {
+        RenderbufferObject* const rb = object_at(renderbuffers(), fbo->depth_renderbuffer);
+
+        if (rb != nullptr && rb->is_depth) {
+            return DepthView{rb->depths.data(), rb->width, rb->height};
+        }
+    }
+
+    if (fbo->depth_texture != 0) {
+        TextureObject* const texture = object_at(textures(), fbo->depth_texture);
+
+        if (texture != nullptr && texture->is_depth) {
+            return DepthView{texture->depths.data(), texture->width, texture->height};
+        }
+    }
+
+    return {};
+}
+
+// The texture bound to `unit`, or null.
+TextureObject* bound_texture(unsigned unit) {
+    return object_at(textures(), state().bound_textures[unit]);
+}
+
+// The sampler bound to `unit`, or null.
+SamplerObject* bound_sampler(unsigned unit) {
+    return object_at(samplers(), state().bound_samplers[unit]);
+}
+
+// The program in use, or null.
+ProgramObject* current_program_object() {
+    return object_at(program_objects(), state().bound_program);
+}
+
+// A uniform's slot of the program in use, or null.
+float* uniform_slot(GLint location, int components) {
+    ProgramObject* const program = current_program_object();
+
+    // No program, or an absent uniform: GL ignores the write.
+    if (program == nullptr || location < 0
+        || static_cast<std::size_t>(location) >= openrac::soft::kUniformCount) {
+        return nullptr;
+    }
+
+    (void)components;
+    return program->uniforms[static_cast<std::size_t>(location)].data();
+}
+
+// ---- value helpers ----
+
+// A float clamped to a byte, rounded.
+std::uint32_t byte_of(float value) {
+    return static_cast<std::uint32_t>(std::clamp(value, 0.0f, 255.0f) + 0.5f);
+}
+
+// One channel of an 0xAARRGGBB pixel.
+float channel_of(std::uint32_t pixel, unsigned shift) {
+    return static_cast<float>((pixel >> shift) & 0xFFu);
+}
+
+// The size of one component of an attribute type in bytes, 0 for an unknown type.
+int component_size(unsigned type) {
+    switch (type) {
+        case GL_UNSIGNED_BYTE:
+            return 1;
+        case GL_SHORT:
+        case GL_UNSIGNED_SHORT:
+            return 2;
+        case GL_INT:
+        case GL_UNSIGNED_INT:
+        case GL_FLOAT:
+            return 4;
+        default:
+            return 0;
+    }
+}
+
+// One component of a vertex attribute, as a float.
+float read_component(const std::uint8_t* data, std::size_t size, unsigned type, bool normalized) {
+    switch (type) {
+        case GL_UNSIGNED_BYTE: {
+            if (size < 1) {
+                return 0;
+            }
+            const float value = static_cast<float>(*data);
+            return normalized ? value / 255.0f : value;
+        }
+        case GL_SHORT: {
+            if (size < 2) {
+                return 0;
+            }
+            std::int16_t value = 0;
+            std::memcpy(&value, data, 2);
+            return normalized ? std::max(static_cast<float>(value) / 32767.0f, -1.0f)
+                              : static_cast<float>(value);
+        }
+        case GL_UNSIGNED_SHORT: {
+            if (size < 2) {
+                return 0;
+            }
+            std::uint16_t value = 0;
+            std::memcpy(&value, data, 2);
+            return normalized ? static_cast<float>(value) / 65535.0f : static_cast<float>(value);
+        }
+        case GL_INT: {
+            if (size < 4) {
+                return 0;
+            }
+            std::int32_t value = 0;
+            std::memcpy(&value, data, 4);
+            return static_cast<float>(value);
+        }
+        case GL_UNSIGNED_INT: {
+            if (size < 4) {
+                return 0;
+            }
+            std::uint32_t value = 0;
+            std::memcpy(&value, data, 4);
+            return static_cast<float>(value);
+        }
+        case GL_FLOAT: {
+            if (size < 4) {
+                return 0;
+            }
+            float value = 0;
+            std::memcpy(&value, data, 4);
+            return value;
+        }
+        default:
+            return 0;
+    }
+}
+
+// Whether `internal_format` is a depth format.
+bool depth_format(int internal_format) {
+    return internal_format == GL_DEPTH_COMPONENT || internal_format == GL_DEPTH_COMPONENT24
+        || internal_format == GL_DEPTH24_STENCIL8 || internal_format == GL_DEPTH_COMPONENT32F
+        || internal_format == GL_DEPTH32F_STENCIL8;
+}
+
+// The pixels of a client image as our 0xAARRGGBB, `w` by `h`.
+std::vector<std::uint32_t> upload_pixels(
+    int w, int h, unsigned format, unsigned type, const void* pixels
+) {
+    std::vector<std::uint32_t> out(static_cast<std::size_t>(std::max(w, 0)) * std::max(h, 0), 0);
+
+    // No data: the storage is kept, zeroed.
+    if (pixels == nullptr) {
+        return out;
+    }
+
+    const auto* bytes = static_cast<const std::uint8_t*>(pixels);
+
+    // RGBA bytes is the format the renderer uploads.
+    if (format == GL_RGBA && type == GL_UNSIGNED_BYTE) {
+        for (std::size_t i = 0; i < out.size(); ++i) {
+            out[i] = static_cast<std::uint32_t>(bytes[i * 4 + 3]) << 24
+                | static_cast<std::uint32_t>(bytes[i * 4 + 0]) << 16
+                | static_cast<std::uint32_t>(bytes[i * 4 + 1]) << 8
+                | static_cast<std::uint32_t>(bytes[i * 4 + 2]);
+        }
+        return out;
+    }
+
+    // RGB bytes: opaque.
+    if (format == GL_RGB && type == GL_UNSIGNED_BYTE) {
+        for (std::size_t i = 0; i < out.size(); ++i) {
+            out[i] = 0xFF000000u | static_cast<std::uint32_t>(bytes[i * 3 + 0]) << 16
+                | static_cast<std::uint32_t>(bytes[i * 3 + 1]) << 8
+                | static_cast<std::uint32_t>(bytes[i * 3 + 2]);
+        }
+        return out;
+    }
+
+    // RG bytes: red and green, opaque.
+    if (format == GL_RG && type == GL_UNSIGNED_BYTE) {
+        for (std::size_t i = 0; i < out.size(); ++i) {
+            out[i] = 0xFF000000u | static_cast<std::uint32_t>(bytes[i * 2 + 0]) << 16
+                | static_cast<std::uint32_t>(bytes[i * 2 + 1]) << 8;
+        }
+        return out;
+    }
+
+    // Any other format: whatever four bytes a pixel has, as they are (never the 2D path's).
+    for (std::size_t i = 0; i < out.size(); ++i) {
+        std::uint32_t word = 0;
+        if ((i + 1) * 4 <= static_cast<std::size_t>(w) * h * 4) {
+            std::memcpy(&word, bytes + i * 4, 4);
+        }
+        out[i] = word;
+    }
+    return out;
+}
+
+// ---- the direct shader ----
+
+// A vertex after the direct vertex shader: clip position, the varyings and the fog term.
+struct VsOut {
+    float x = 0;
+    float y = 0;
+    float z = 0;
+    float s = 0;
+    float t = 0;
+    float q = 1;
+    float r = 0;
+    float g = 0;
+    float b = 0;
+    float a = 0;
+    float fog = 1;
+};
+
+// Reads attribute `location` of vertex `index` from the vertex array into `out`, `count`
+// components. A disabled attribute is GL's default (0, 0, 0, 1).
+void read_attribute(
+    const VertexArrayObject& vao, unsigned location, int index, float* out, int count
+) {
+    const AttribPointer& attribute = vao.attributes[location];
+    BufferObject* const buffer = object_at(buffers(), attribute.buffer);
+    const int size = component_size(attribute.type);
+
+    // An attribute never pointed at is GL's default value.
+    if (!attribute.enabled || buffer == nullptr || size == 0) {
+        for (int c = 0; c < count; ++c) {
+            out[c] = c == 3 ? 1.0f : 0.0f;
+        }
+        return;
+    }
+
+    const std::size_t stride = attribute.stride != 0
+                                  ? static_cast<std::size_t>(attribute.stride)
+                                  : static_cast<std::size_t>(attribute.size) * size;
+    // With a divisor the attribute advances once each `divisor` vertices.
+    const std::size_t element =
+        attribute.divisor != 0 ? static_cast<std::size_t>(index) / attribute.divisor
+                               : static_cast<std::size_t>(index);
+    const std::size_t base = static_cast<std::size_t>(attribute.offset) + element * stride;
+
+    for (int c = 0; c < count; ++c) {
+        // Past size components a vertex attribute is (0, 0, 0, 1).
+        if (c >= attribute.size) {
+            out[c] = c == 3 ? 1.0f : 0.0f;
+            continue;
+        }
+
+        const std::size_t at = base + static_cast<std::size_t>(c) * size;
+        out[c] = at < buffer->data.size()
+                     ? read_component(
+                           buffer->data.data() + at, buffer->data.size() - at, attribute.type,
+                           attribute.normalized
+                       )
+                     : 0.0f;
+    }
+}
+
+// Runs the direct vertex shader on vertex `index` of the vertex array.
+VsOut run_vertex_shader(const VertexArrayObject& vao, int index) {
+    const openrac::soft::UniformValues& uniforms = openrac::soft::active_uniforms();
+    VsOut out;
+    float position[3] = {0, 0, 0};
+    float stq[3] = {0, 0, 1};
+    float colour[4] = {1, 1, 1, 1};
+    float fog = 1;
+
+    read_attribute(vao, 0, index, position, 3);
+    read_attribute(vao, 1, index, stq, 3);
+    read_attribute(vao, 2, index, colour, 4);
+    read_attribute(vao, 3, index, &fog, 1);
+
+    // gl_Position = vec4(position.xy + pixel_offset, position.z, 1.0)
+    out.x = position[0] + uniforms[openrac::soft::kPixelOffset][0];
+    out.y = position[1] + uniforms[openrac::soft::kPixelOffset][1];
+    out.z = position[2];
+    out.s = stq[0];
+    out.t = stq[1];
+    out.q = stq[2];
+    // v_colour = colour * 255; v_fog = fog.
+    out.r = colour[0] * 255.0f;
+    out.g = colour[1] * 255.0f;
+    out.b = colour[2] * 255.0f;
+    out.a = colour[3] * 255.0f;
+    out.fog = fog;
+    return out;
+}
+
+// Fills the rasterizer's state from GL's and the active program's uniforms.
+openrac::soft::DrawState draw_state() {
+    State& s = state();
+    const openrac::soft::UniformValues& uniforms = openrac::soft::active_uniforms();
+    openrac::soft::DrawState out;
+
+    out.gl_state = true;
+    out.textured = uniforms[openrac::soft::kTextured][0] != 0.0f;
+    out.tcc = uniforms[openrac::soft::kTcc][0] != 0.0f;
+    out.combine = static_cast<openrac::soft::TextureFunction>(
+        static_cast<int>(uniforms[openrac::soft::kTfx][0])
+    );
+    out.tex_alpha_scale = uniforms[openrac::soft::kTexAlphaScale][0];
+    out.fog = uniforms[openrac::soft::kFogEnable][0] != 0.0f;
+    out.fog_colour[0] = uniforms[openrac::soft::kFogColour][0];
+    out.fog_colour[1] = uniforms[openrac::soft::kFogColour][1];
+    out.fog_colour[2] = uniforms[openrac::soft::kFogColour][2];
+    out.alpha_test_compare = static_cast<int>(uniforms[openrac::soft::kAlphaTest][0]);
+    out.alpha_ref = uniforms[openrac::soft::kAlphaRef][0];
+    out.alpha_keep_failing = uniforms[openrac::soft::kAlphaKeepFailing][0] != 0.0f;
+    out.distance_field = static_cast<int>(uniforms[openrac::soft::kDistanceField][0]);
+    out.sharpen_alpha = static_cast<int>(uniforms[openrac::soft::kSharpenAlpha][0]);
+    out.source_scale = static_cast<int>(uniforms[openrac::soft::kSourceScale][0]);
+    out.source_fix = uniforms[openrac::soft::kSourceFix][0];
+    out.blend = cap(GL_BLEND);
+    out.blend_src = s.blend_src;
+    out.blend_dst = s.blend_dst;
+    out.blend_src_alpha = s.blend_src_alpha;
+    out.blend_dst_alpha = s.blend_dst_alpha;
+    out.blend_equation = s.blend_equation;
+    std::copy(s.blend_colour.begin(), s.blend_colour.end(), out.blend_colour);
+    std::copy(s.colour_mask.begin(), s.colour_mask.end(), out.colour_mask);
+    out.depth_test = cap(GL_DEPTH_TEST);
+    out.depth_func = s.depth_func;
+    out.depth_mask = s.depth_mask;
+
+    // Unit 0's texture, sampled as its sampler (or itself) says.
+    if (TextureObject* const texture = bound_texture(0); texture != nullptr) {
+        out.texture = {texture->pixels.data(), texture->width, texture->height};
+        const SamplerObject* const sampler = bound_sampler(0);
+        const unsigned min_filter = sampler != nullptr ? sampler->min_filter : texture->min_filter;
+        const unsigned mag_filter = sampler != nullptr ? sampler->mag_filter : texture->mag_filter;
+        const unsigned wrap_s = sampler != nullptr ? sampler->wrap_s : texture->wrap_s;
+        const unsigned wrap_t = sampler != nullptr ? sampler->wrap_t : texture->wrap_t;
+        out.texture.linear = mag_filter == GL_LINEAR || min_filter == GL_LINEAR;
+        out.texture.clamp_s = wrap_s == GL_CLAMP_TO_EDGE;
+        out.texture.clamp_t = wrap_t == GL_CLAMP_TO_EDGE;
+    }
+
+    // Unit 1's texture, the distance field.
+    if (TextureObject* const field = bound_texture(1); field != nullptr) {
+        out.field = {field->pixels.data(), field->width, field->height};
+        out.field.linear = true;
+        out.field.clamp_s = true;
+        out.field.clamp_t = true;
+    }
+
+    return out;
+}
+
+// Draws the primitives `indices` make, as `mode` assembles them.
+void draw_indexed(unsigned mode, const std::vector<int>& indices) {
+    // No program, no draw.
+    if (openrac::soft::active_program_kind() == openrac::soft::ProgramKind::None) {
+        return;
+    }
+
+    VertexArrayObject* const vao = object_at(vertex_arrays(), state().current_vertex_array);
+
+    // GL needs a vertex array for its attributes.
+    if (vao == nullptr) {
+        return;
+    }
+
+    const ColourView colour = colour_view(state().draw_framebuffer);
+    const DepthView depth = depth_view(state().draw_framebuffer);
+
+    // Nothing to draw into.
+    if (!colour.valid() || !depth.valid()) {
+        return;
+    }
+
+    // The viewport: NDC to the target's pixels (first row on top here).
+    const int vx = state().viewport[0];
+    const int vy = state().viewport[1];
+    const int vw = state().viewport[2] != 0 ? state().viewport[2] : colour.width;
+    const int vh = state().viewport[3] != 0 ? state().viewport[3] : colour.height;
+    const float half_w = static_cast<float>(vw) * 0.5f;
+    const float half_h = static_cast<float>(vh) * 0.5f;
+
+    const auto window = [&](const VsOut& v) {
+        openrac::soft::Vertex out;
+        out.x = (v.x + 1.0f) * half_w + static_cast<float>(vx);
+        // GL's window y is from the bottom; the image's rows are from the top.
+        out.y =
+            static_cast<float>(colour.height) - ((v.y + 1.0f) * half_h + static_cast<float>(vy));
+        out.z = (v.z + 1.0f) * 0.5f;
+        out.r = v.r;
+        out.g = v.g;
+        out.b = v.b;
+        out.a = v.a;
+        out.u = v.s;
+        out.v = v.t;
+        out.q = v.q;
+        out.w = 1;
+        out.fog = v.fog;
+        return out;
+    };
+
+    // The scissor, in the target's pixels: GL's box has its first row at the bottom.
+    int clip_x0 = 0;
+    int clip_y0 = 0;
+    int clip_x1 = colour.width;
+    int clip_y1 = colour.height;
+    if (state().scissor) {
+        clip_x0 = std::clamp(state().scissor_box[0], 0, colour.width);
+        clip_y0 = std::clamp(
+            colour.height - (state().scissor_box[1] + state().scissor_box[3]), 0, colour.height
+        );
+        clip_x1 = std::clamp(state().scissor_box[0] + state().scissor_box[2], 0, colour.width);
+        clip_y1 = std::clamp(colour.height - state().scissor_box[1], 0, colour.height);
+    }
+
+    // The part drawn into: the target cut to the scissor.
+    if (clip_x1 <= clip_x0 || clip_y1 <= clip_y0) {
+        return;
+    }
+
+    const openrac::soft::Target target{
+        colour.pixels + static_cast<std::ptrdiff_t>(clip_y0) * colour.pitch + clip_x0,
+        clip_x1 - clip_x0,
+        clip_y1 - clip_y0,
+        colour.pitch
+    };
+    const openrac::soft::DepthBuffer depth_buffer{
+        depth.depth + static_cast<std::ptrdiff_t>(clip_y0) * depth.width + clip_x0,
+        clip_x1 - clip_x0,
+        clip_y1 - clip_y0
+    };
+    const float offset_x = static_cast<float>(clip_x0);
+    const float offset_y = static_cast<float>(clip_y0);
+    const openrac::soft::DrawState raster_state = draw_state();
+
+    // Whether a triangle of this winding is a front face, and drawn.
+    const bool cull = cap(GL_CULL_FACE);
+    const auto drawn_face = [&](float area) {
+        if (!cull) {
+            return true;
+        }
+
+        // Our rows go down, GL's up: a GL counter-clockwise triangle has a negative area here.
+        const bool front = state().front_face == GL_CCW ? area < 0.0f : area > 0.0f;
+        const unsigned face = state().cull_face;
+
+        if (front) {
+            return face != GL_FRONT && face != GL_FRONT_AND_BACK;
+        }
+
+        return face != GL_BACK && face != GL_FRONT_AND_BACK;
+    };
+
+    // Draws the triangle of three indices.
+    const auto triangle = [&](int i0, int i1, int i2) {
+        openrac::soft::Vertex v[3] = {
+            window(run_vertex_shader(*vao, i0)),
+            window(run_vertex_shader(*vao, i1)),
+            window(run_vertex_shader(*vao, i2))
+        };
+
+        // Into the scissored target's coordinates.
+        for (openrac::soft::Vertex& vertex : v) {
+            vertex.x -= offset_x;
+            vertex.y -= offset_y;
+        }
+
+        // The winding, as the first edge of the triangle sees it.
+        const float area =
+            (v[1].x - v[0].x) * (v[2].y - v[0].y) - (v[1].y - v[0].y) * (v[2].x - v[0].x);
+        if (!drawn_face(area)) {
+            return;
+        }
+
+        openrac::soft::triangle(target, depth_buffer, v, raster_state);
+    };
+
+    switch (mode) {
+        case GL_TRIANGLES:
+            for (std::size_t i = 0; i + 2 < indices.size(); i += 3) {
+                triangle(indices[i], indices[i + 1], indices[i + 2]);
+            }
+            break;
+        case GL_TRIANGLE_STRIP:
+            for (std::size_t i = 0; i + 2 < indices.size(); ++i) {
+                // Every other triangle turns the other way to keep the strip's faces.
+                if ((i & 1) == 0) {
+                    triangle(indices[i], indices[i + 1], indices[i + 2]);
+                } else {
+                    triangle(indices[i + 1], indices[i], indices[i + 2]);
+                }
+            }
+            break;
+        case GL_TRIANGLE_FAN:
+            for (std::size_t i = 1; i + 1 < indices.size(); ++i) {
+                triangle(indices[0], indices[i], indices[i + 1]);
+            }
+            break;
+        default:
+            // Points and lines cover no area: nothing yet.
+            break;
+    }
+}
+
+// ---- GL entry points ----
+
+// glTexBuffer: a texture from a buffer is not a 2D path texture.
+void glTexBuffer(GLenum, GLenum, GLuint) {}
+
+// glGetUniformBlockIndex: no uniform blocks.
+GLuint glGetUniformBlockIndex(GLuint, const GLchar*) {
+    return 0;
+}
+
+// glUniformBlockBinding: no uniform blocks.
+void glUniformBlockBinding(GLuint, GLuint, GLuint) {}
+
+// glBindBufferBase: no buffer objects are read by the software programs.
+void glBindBufferBase(GLenum, GLuint, GLuint) {}
+
+// glGetString: what the software context is.
+const GLubyte* glGetString(GLenum name) {
+    static const GLubyte vendor[] = "Rac360ForXenon";
+    static const GLubyte renderer[] = "OpenRAC software replay";
+    static const GLubyte version[] = "4.1.0";
+    static const GLubyte shading[] = "4.10";
+    static const GLubyte extensions[] = "";
+
+    switch (name) {
+        case GL_VENDOR:
+            return vendor;
+        case GL_RENDERER:
+            return renderer;
+        case GL_VERSION:
+            return version;
+        case GL_SHADING_LANGUAGE_VERSION:
+            return shading;
+        case GL_EXTENSIONS:
+            return extensions;
+        default:
+            return nullptr;
+    }
+}
+
+// glGetStringi: no extensions are listed.
+const GLubyte* glGetStringi(GLenum, GLuint) {
+    return nullptr;
+}
+
+// glGetIntegerv: the values the port asks about.
+void glGetIntegerv(GLenum pname, GLint* data) {
+    if (data == nullptr) {
+        return;
+    }
+
+    switch (pname) {
+        case GL_MAX_TEXTURE_SIZE:
+            *data = 2048;
+            break;
+        case GL_MAX_SAMPLES:
+        case GL_MAX_SHADER_STORAGE_BUFFER_BINDINGS:
+        case GL_MAX_TEXTURE_BUFFER_SIZE:
+            *data = 1;
+            break;
+        case GL_NUM_EXTENSIONS:
+            *data = 0;
+            break;
+        case GL_MAJOR_VERSION:
+            *data = 4;
+            break;
+        case GL_MINOR_VERSION:
+            *data = 1;
+            break;
+        case GL_UNPACK_ALIGNMENT:
+            *data = state().unpack_alignment;
+            break;
+        case GL_PACK_ALIGNMENT:
+            *data = state().pack_alignment;
+            break;
+        case GL_VIEWPORT:
+            for (int i = 0; i < 4; ++i) {
+                data[i] = state().viewport[static_cast<std::size_t>(i)];
+            }
+            break;
+        case GL_SAMPLES:
+            *data = 1;
+            break;
+        default:
+            *data = 0;
+            break;
+    }
+}
+
+// glGetFloatv: the values the port asks about.
+void glGetFloatv(GLenum pname, GLfloat* data) {
+    if (data == nullptr) {
+        return;
+    }
+
+    switch (pname) {
+        case GL_MAX_TEXTURE_MAX_ANISOTROPY:
+            *data = 1.0f;
+            break;
+        default:
+            *data = 0.0f;
+            break;
+    }
+}
+
+// glGetError: nothing goes wrong here.
+GLenum glGetError() {
+    return GL_NO_ERROR;
+}
+
+// glEnable.
+void glEnable(GLenum cap_name) {
+    state().caps.insert(cap_name);
+}
+
+// glDisable.
+void glDisable(GLenum cap_name) {
+    state().caps.erase(cap_name);
+}
+
+// glClear: the colour and depth of what is bound, cut to the scissor and the masks.
+void glClear(GLbitfield mask) {
+    const ColourView colour = colour_view(state().draw_framebuffer);
+    const DepthView depth = depth_view(state().draw_framebuffer);
+
+    // The region cleared: the whole target, or the scissor.
+    int x0 = 0;
+    int y0 = 0;
+    int x1 = colour.width;
+    int y1 = colour.height;
+    if (state().scissor) {
+        const int height = colour.height;
+        x0 = std::clamp(state().scissor_box[0], 0, colour.width);
+        y0 = std::clamp(height - (state().scissor_box[1] + state().scissor_box[3]), 0, height);
+        x1 = std::clamp(state().scissor_box[0] + state().scissor_box[2], 0, colour.width);
+        y1 = std::clamp(height - state().scissor_box[1], 0, height);
+    }
+
+    // The depth first: clear depth is GL's window depth, the same 0..1.
+    if ((mask & GL_DEPTH_BUFFER_BIT) != 0 && depth.valid()) {
+        const int wide = std::min(depth.width, x1) - std::min(depth.width, x0);
+        if (wide > 0) {
+            for (int y = y0; y < std::min(y1, depth.height); ++y) {
+                float* row = depth.depth + static_cast<std::ptrdiff_t>(y) * depth.width + x0;
+                std::fill_n(row, wide, static_cast<float>(state().clear_depth));
+            }
+        }
+    }
+
+    // Then the colour, a channel at a time as the colour mask allows.
+    if ((mask & GL_COLOR_BUFFER_BIT) != 0 && colour.valid()) {
+        const std::uint32_t clear = byte_of(state().clear_colour[3] * 255.0f) << 24
+            | byte_of(state().clear_colour[0] * 255.0f) << 16
+            | byte_of(state().clear_colour[1] * 255.0f) << 8
+            | byte_of(state().clear_colour[2] * 255.0f);
+        const std::uint32_t mask_word = (state().colour_mask[3] ? 0xFF000000u : 0u)
+            | (state().colour_mask[0] ? 0x00FF0000u : 0u)
+            | (state().colour_mask[1] ? 0x0000FF00u : 0u)
+            | (state().colour_mask[2] ? 0x000000FFu : 0u);
+
+        for (int y = y0; y < std::min(y1, colour.height); ++y) {
+            std::uint32_t* row = colour.pixels + static_cast<std::ptrdiff_t>(y) * colour.pitch;
+            for (int x = x0; x < std::min(x1, colour.width); ++x) {
+                row[x] = (row[x] & ~mask_word) | (clear & mask_word);
+            }
+        }
+    }
+}
+
+// glClearColor.
+void glClearColor(GLfloat r, GLfloat g, GLfloat b, GLfloat a) {
+    state().clear_colour = {r, g, b, a};
+}
+
+// glClearDepth.
+void glClearDepth(GLdouble depth) {
+    state().clear_depth = depth;
+}
+
+// glClearStencil.
+void glClearStencil(GLint s) {
+    state().clear_stencil = s;
+}
+
+// glViewport.
+void glViewport(GLint x, GLint y, GLsizei width, GLsizei height) {
+    state().viewport = {x, y, width, height};
+}
+
+// glScissor: GL's corner is the lower left.
+void glScissor(GLint x, GLint y, GLsizei width, GLsizei height) {
+    state().scissor_box = {x, y, width, height};
+}
+
+// glDepthFunc.
+void glDepthFunc(GLenum func) {
+    state().depth_func = func;
+}
+
+// glDepthMask.
+void glDepthMask(GLboolean flag) {
+    state().depth_mask = flag != 0;
+}
+
+// glStencilFunc: the software renderer has no stencil.
+void glStencilFunc(GLenum, GLint, GLuint) {}
+
+// glStencilOpSeparate: no stencil.
+void glStencilOpSeparate(GLenum, GLenum, GLenum, GLenum) {}
+
+// glStencilMask: no stencil.
+void glStencilMask(GLuint) {}
+
+// glColorMask.
+void glColorMask(GLboolean r, GLboolean g, GLboolean b, GLboolean a) {
+    state().colour_mask = {r != 0, g != 0, b != 0, a != 0};
+}
+
+// glBlendFuncSeparate.
+void glBlendFuncSeparate(GLenum src_rgb, GLenum dst_rgb, GLenum src_a, GLenum dst_a) {
+    state().blend_src = src_rgb;
+    state().blend_dst = dst_rgb;
+    state().blend_src_alpha = src_a;
+    state().blend_dst_alpha = dst_a;
+}
+
+// glBlendEquation.
+void glBlendEquation(GLenum mode) {
+    state().blend_equation = mode;
+}
+
+// glBlendColor.
+void glBlendColor(GLfloat r, GLfloat g, GLfloat b, GLfloat a) {
+    state().blend_colour = {r, g, b, a};
+}
+
+// glCullFace.
+void glCullFace(GLenum mode) {
+    state().cull_face = mode;
+}
+
+// glFrontFace.
+void glFrontFace(GLenum mode) {
+    state().front_face = mode;
+}
+
+// glPixelStorei.
+void glPixelStorei(GLenum pname, GLint param) {
+    if (pname == GL_UNPACK_ALIGNMENT) {
+        state().unpack_alignment = param;
+    } else if (pname == GL_PACK_ALIGNMENT) {
+        state().pack_alignment = param;
+    }
+}
+
+// glReadPixels: from the read framebuffer, GL's rows from the bottom.
+void glReadPixels(GLint x, GLint y, GLsizei width, GLsizei height, GLenum format, GLenum type, void* pixels) {
+    const ColourView colour = colour_view(state().read_framebuffer);
+    const DepthView depth = depth_view(state().read_framebuffer);
+    if (pixels == nullptr || !colour.valid()) {
+        return;
+    }
+
+    // The depth is read as floats.
+    if (format == GL_DEPTH_COMPONENT) {
+        auto* out = static_cast<float*>(pixels);
+        for (int j = 0; j < height; ++j) {
+            const int row = colour.height - 1 - (y + j);
+            for (int i = 0; i < width; ++i) {
+                const int column = x + i;
+                out[static_cast<std::ptrdiff_t>(j) * width + i] =
+                    depth.valid() && row >= 0 && row < depth.height && column >= 0
+                        && column < depth.width
+                    ? depth.depth[static_cast<std::ptrdiff_t>(row) * depth.width + column]
+                    : 1.0f;
+            }
+        }
+        return;
+    }
+
+    // RGBA bytes is what the renderer asks for.
+    auto* out = static_cast<std::uint8_t*>(pixels);
+    const bool rgba = format == GL_RGBA && type == GL_UNSIGNED_BYTE;
+    for (int j = 0; j < height; ++j) {
+        const int row = colour.height - 1 - (y + j);
+        for (int i = 0; i < width; ++i) {
+            const int column = x + i;
+            const std::uint32_t pixel = row >= 0 && row < colour.height && column >= 0
+                    && column < colour.width
+                ? colour.pixels[static_cast<std::ptrdiff_t>(row) * colour.pitch + column]
+                : 0;
+            if (rgba) {
+                std::uint8_t* const at = out + (static_cast<std::ptrdiff_t>(j) * width + i) * 4;
+                at[0] = static_cast<std::uint8_t>((pixel >> 16) & 0xFF);
+                at[1] = static_cast<std::uint8_t>((pixel >> 8) & 0xFF);
+                at[2] = static_cast<std::uint8_t>(pixel & 0xFF);
+                at[3] = static_cast<std::uint8_t>(pixel >> 24);
+            } else {
+                std::memcpy(out + (static_cast<std::ptrdiff_t>(j) * width + i) * 4, &pixel, 4);
+            }
+        }
+    }
+}
+
+// glCopyTexSubImage2D: the read framebuffer's rows into the bound texture's, GL's order.
+void glCopyTexSubImage2D(
+    GLenum, GLint, GLint xoff, GLint yoff, GLint x, GLint y, GLsizei width, GLsizei height
+) {
+    const ColourView source = colour_view(state().read_framebuffer);
+    TextureObject* const texture = bound_texture(static_cast<unsigned>(state().active_unit));
+
+    if (!source.valid() || texture == nullptr || texture->is_depth || texture->width == 0) {
+        return;
+    }
+
+    for (int j = 0; j < height; ++j) {
+        // GL's row y + j counts from the bottom; the image's from the top.
+        const int source_row = source.height - 1 - (y + j);
+        const int destination_row = yoff + j;
+        if (source_row < 0 || source_row >= source.height || destination_row < 0
+            || destination_row >= texture->height) {
+            continue;
+        }
+
+        for (int i = 0; i < width; ++i) {
+            const int source_column = x + i;
+            const int destination_column = xoff + i;
+            if (source_column < 0 || source_column >= source.width || destination_column < 0
+                || destination_column >= texture->width) {
+                continue;
+            }
+
+            texture->pixels[static_cast<std::size_t>(destination_row) * texture->width
+                            + destination_column] =
+                source.pixels[static_cast<std::ptrdiff_t>(source_row) * source.pitch + source_column];
+        }
+    }
+}
+
+// glFinish: the software draws are done when they return.
+void glFinish() {}
+
+// glGenTextures.
+void glGenTextures(GLsizei n, GLuint* names) {
+    for (GLsizei i = 0; i < n; ++i) {
+        names[i] = make_name(textures());
+    }
+}
+
+// glDeleteTextures.
+void glDeleteTextures(GLsizei n, const GLuint* names) {
+    for (GLsizei i = 0; i < n; ++i) {
+        if (TextureObject* const texture = object_at(textures(), names[i])) {
+            *texture = TextureObject{};
+        }
+    }
+}
+
+// glBindTexture: the active unit's 2D texture.
+void glBindTexture(GLenum, GLuint texture) {
+    const int unit = std::clamp(state().active_unit, 0, 7);
+    state().bound_textures[static_cast<std::size_t>(unit)] = texture;
+}
+
+// glActiveTexture.
+void glActiveTexture(GLenum texture) {
+    state().active_unit = static_cast<int>(texture) - static_cast<int>(GL_TEXTURE0);
+}
+
+// glTexImage2D: the bound texture's storage and first upload.
+void glTexImage2D(
+    GLenum,
+    GLint,
+    GLint internal_format,
+    GLsizei width,
+    GLsizei height,
+    GLint,
+    GLenum format,
+    GLenum type,
+    const void* pixels
+) {
+    TextureObject* const texture = bound_texture(static_cast<unsigned>(state().active_unit));
+
+    // A texture never bound takes nothing.
+    if (texture == nullptr) {
+        return;
+    }
+
+    texture->width = width;
+    texture->height = height;
+    texture->is_depth = depth_format(internal_format);
+    if (texture->is_depth) {
+        texture->depths.assign(static_cast<std::size_t>(std::max(width, 0)) * std::max(height, 0), 1.0f);
+        texture->pixels.clear();
+        // Depth uploads are not read by the 2D path; the storage is what a framebuffer attaches.
+        (void)format;
+        (void)type;
+        (void)pixels;
+    } else {
+        texture->pixels = upload_pixels(width, height, format, type, pixels);
+        texture->depths.clear();
+    }
+}
+
+// glCompressedTexImage2D: a compressed picture is stored empty (the 2D path uploads RGBA8).
+void glCompressedTexImage2D(GLenum, GLint, GLenum, GLsizei width, GLsizei height, GLint, GLsizei, const void*) {
+    TextureObject* const texture = bound_texture(static_cast<unsigned>(state().active_unit));
+
+    if (texture == nullptr) {
+        return;
+    }
+
+    texture->width = width;
+    texture->height = height;
+    texture->is_depth = false;
+    texture->pixels.assign(static_cast<std::size_t>(std::max(width, 0)) * std::max(height, 0), 0);
+    texture->depths.clear();
+}
+
+// glCompressedTexSubImage2D: ignored, as the compressed picture is stored empty.
+void glCompressedTexSubImage2D(GLenum, GLint, GLint, GLint, GLsizei, GLsizei, GLenum, GLsizei, const void*) {}
+
+// glTexSubImage2D: a rectangle of the bound texture.
+void glTexSubImage2D(
+    GLenum,
+    GLint,
+    GLint xoff,
+    GLint yoff,
+    GLsizei width,
+    GLsizei height,
+    GLenum format,
+    GLenum type,
+    const void* pixels
+) {
+    TextureObject* const texture = bound_texture(static_cast<unsigned>(state().active_unit));
+
+    // A texture never given storage takes nothing.
+    if (texture == nullptr || texture->is_depth || texture->width == 0) {
+        return;
+    }
+
+    const std::vector<std::uint32_t> uploaded = upload_pixels(width, height, format, type, pixels);
+    for (int y = 0; y < height; ++y) {
+        const int row = yoff + y;
+        if (row < 0 || row >= texture->height) {
+            continue;
+        }
+
+        for (int x = 0; x < width; ++x) {
+            const int column = xoff + x;
+            if (column < 0 || column >= texture->width) {
+                continue;
+            }
+
+            texture->pixels[static_cast<std::size_t>(row) * texture->width + column] =
+                uploaded[static_cast<std::size_t>(y) * width + x];
+        }
+    }
+}
+
+// glTexParameteri.
+void glTexParameteri(GLenum, GLenum pname, GLint param) {
+    TextureObject* const texture = bound_texture(static_cast<unsigned>(state().active_unit));
+    if (texture == nullptr) {
+        return;
+    }
+
+    switch (pname) {
+        case GL_TEXTURE_MIN_FILTER:
+            texture->min_filter = static_cast<unsigned>(param);
+            break;
+        case GL_TEXTURE_MAG_FILTER:
+            texture->mag_filter = static_cast<unsigned>(param);
+            break;
+        case GL_TEXTURE_WRAP_S:
+            texture->wrap_s = static_cast<unsigned>(param);
+            break;
+        case GL_TEXTURE_WRAP_T:
+            texture->wrap_t = static_cast<unsigned>(param);
+            break;
+        default:
+            break;
+    }
+}
+
+// glTexParameterf.
+void glTexParameterf(GLenum target, GLenum pname, GLfloat param) {
+    glTexParameteri(target, pname, static_cast<GLint>(param));
+}
+
+// glGenerateMipmap: one level only.
+void glGenerateMipmap(GLenum) {}
+
+// glGenSamplers.
+void glGenSamplers(GLsizei count, GLuint* names) {
+    for (GLsizei i = 0; i < count; ++i) {
+        names[i] = make_name(samplers());
+    }
+}
+
+// glDeleteSamplers.
+void glDeleteSamplers(GLsizei count, const GLuint* names) {
+    for (GLsizei i = 0; i < count; ++i) {
+        if (SamplerObject* const sampler = object_at(samplers(), names[i])) {
+            *sampler = SamplerObject{};
+        }
+    }
+}
+
+// glBindSampler.
+void glBindSampler(GLuint unit, GLuint sampler) {
+    if (unit < 8) {
+        state().bound_samplers[unit] = sampler;
+    }
+}
+
+// glSamplerParameteri.
+void glSamplerParameteri(GLuint sampler_name, GLenum pname, GLint param) {
+    SamplerObject* const sampler = object_at(samplers(), sampler_name);
+    if (sampler == nullptr) {
+        return;
+    }
+
+    switch (pname) {
+        case GL_TEXTURE_MIN_FILTER:
+            sampler->min_filter = static_cast<unsigned>(param);
+            break;
+        case GL_TEXTURE_MAG_FILTER:
+            sampler->mag_filter = static_cast<unsigned>(param);
+            break;
+        case GL_TEXTURE_WRAP_S:
+            sampler->wrap_s = static_cast<unsigned>(param);
+            break;
+        case GL_TEXTURE_WRAP_T:
+            sampler->wrap_t = static_cast<unsigned>(param);
+            break;
+        default:
+            break;
+    }
+}
+
+// glGenBuffers.
+void glGenBuffers(GLsizei n, GLuint* names) {
+    for (GLsizei i = 0; i < n; ++i) {
+        names[i] = make_name(buffers());
+    }
+}
+
+// glDeleteBuffers.
+void glDeleteBuffers(GLsizei n, const GLuint* names) {
+    for (GLsizei i = 0; i < n; ++i) {
+        if (BufferObject* const buffer = object_at(buffers(), names[i])) {
+            *buffer = BufferObject{};
+        }
+    }
+}
+
+// glBindBuffer: the array buffer, or the current vertex array's element buffer.
+void glBindBuffer(GLenum target, GLuint buffer) {
+    if (target == GL_ARRAY_BUFFER) {
+        state().bound_array_buffer = buffer;
+    } else if (VertexArrayObject* const vao =
+                   object_at(vertex_arrays(), state().current_vertex_array)) {
+        vao->element_buffer = buffer;
+    }
+}
+
+// The buffer `target` names, or null.
+BufferObject* target_buffer(GLenum target) {
+    const unsigned name = target == GL_ARRAY_BUFFER
+        ? state().bound_array_buffer
+        : object_at(vertex_arrays(), state().current_vertex_array)
+            ? object_at(vertex_arrays(), state().current_vertex_array)->element_buffer
+            : 0;
+    return object_at(buffers(), name);
+}
+
+// glBufferData.
+void glBufferData(GLenum target, GLsizeiptr size, const void* data, GLenum usage) {
+    BufferObject* const buffer = target_buffer(target);
+    if (buffer == nullptr) {
+        return;
+    }
+
+    buffer->target = target;
+    buffer->data.resize(static_cast<std::size_t>(std::max<std::ptrdiff_t>(size, 0)));
+    if (data != nullptr) {
+        std::memcpy(buffer->data.data(), data, buffer->data.size());
+    }
+
+    (void)usage;
+}
+
+// glBufferSubData.
+void glBufferSubData(GLenum target, GLintptr offset, GLsizeiptr size, const void* data) {
+    BufferObject* const buffer = target_buffer(target);
+    if (buffer == nullptr || data == nullptr || offset < 0) {
+        return;
+    }
+
+    const std::size_t at = static_cast<std::size_t>(offset);
+    const std::size_t count = static_cast<std::size_t>(std::max<std::ptrdiff_t>(size, 0));
+    if (at + count > buffer->data.size()) {
+        return;
+    }
+
+    std::memcpy(buffer->data.data() + at, data, count);
+}
+
+// glGenVertexArrays.
+void glGenVertexArrays(GLsizei n, GLuint* names) {
+    for (GLsizei i = 0; i < n; ++i) {
+        names[i] = make_name(vertex_arrays());
+    }
+}
+
+// glDeleteVertexArrays.
+void glDeleteVertexArrays(GLsizei n, const GLuint* names) {
+    for (GLsizei i = 0; i < n; ++i) {
+        if (VertexArrayObject* const vao = object_at(vertex_arrays(), names[i])) {
+            *vao = VertexArrayObject{};
+        }
+    }
+}
+
+// glBindVertexArray.
+void glBindVertexArray(GLuint array) {
+    state().current_vertex_array = array;
+}
+
+// glEnableVertexAttribArray.
+void glEnableVertexAttribArray(GLuint index) {
+    VertexArrayObject* const vao = object_at(vertex_arrays(), state().current_vertex_array);
+    if (vao != nullptr && index < vao->attributes.size()) {
+        vao->attributes[index].enabled = true;
+    }
+}
+
+// glVertexAttribPointer.
+void glVertexAttribPointer(
+    GLuint index, GLint size, GLenum type, GLboolean normalized, GLsizei stride, const void* pointer
+) {
+    VertexArrayObject* const vao = object_at(vertex_arrays(), state().current_vertex_array);
+    if (vao == nullptr || index >= vao->attributes.size()) {
+        return;
+    }
+
+    AttribPointer& attribute = vao->attributes[index];
+    attribute.enabled = attribute.enabled || true;
+    attribute.buffer = state().bound_array_buffer;
+    attribute.size = size;
+    attribute.type = type;
+    attribute.normalized = normalized != 0;
+    attribute.stride = stride;
+    attribute.offset = reinterpret_cast<std::ptrdiff_t>(pointer);
+    attribute.integer = false;
+}
+
+// glVertexAttribIPointer.
+void glVertexAttribIPointer(GLuint index, GLint size, GLenum type, GLsizei stride, const void* pointer) {
+    glVertexAttribPointer(index, size, type, GL_FALSE, stride, pointer);
+    VertexArrayObject* const vao = object_at(vertex_arrays(), state().current_vertex_array);
+    if (vao != nullptr && index < vao->attributes.size()) {
+        vao->attributes[index].integer = true;
+    }
+}
+
+// glVertexAttribDivisor.
+void glVertexAttribDivisor(GLuint index, GLuint divisor) {
+    VertexArrayObject* const vao = object_at(vertex_arrays(), state().current_vertex_array);
+    if (vao != nullptr && index < vao->attributes.size()) {
+        vao->attributes[index].divisor = divisor;
+    }
+}
+
+// glDrawArrays.
+void glDrawArrays(GLenum mode, GLint first, GLsizei count) {
+    std::vector<int> indices(static_cast<std::size_t>(std::max(count, 0)));
+    for (GLsizei i = 0; i < count; ++i) {
+        indices[static_cast<std::size_t>(i)] = first + i;
+    }
+
+    draw_indexed(mode, indices);
+}
+
+// glDrawArraysInstanced: each instance drawn in turn.
+void glDrawArraysInstanced(GLenum mode, GLint first, GLsizei count, GLsizei instances) {
+    for (GLsizei instance = 0; instance < std::max(instances, 1); ++instance) {
+        glDrawArrays(mode, first, count);
+    }
+}
+
+// glDrawElements.
+void glDrawElements(GLenum mode, GLsizei count, GLenum type, const void* indices) {
+    VertexArrayObject* const vao = object_at(vertex_arrays(), state().current_vertex_array);
+    BufferObject* const buffer = vao != nullptr ? object_at(buffers(), vao->element_buffer) : nullptr;
+
+    // No element buffer: the indices are client memory.
+    const std::uint8_t* data = buffer != nullptr ? buffer->data.data() : static_cast<const std::uint8_t*>(indices);
+    const std::size_t available = buffer != nullptr ? buffer->data.size() : static_cast<std::size_t>(count) * 4;
+
+    std::vector<int> values;
+    values.reserve(static_cast<std::size_t>(std::max(count, 0)));
+    for (GLsizei i = 0; i < count; ++i) {
+        const std::size_t at = static_cast<std::size_t>(i) * (type == GL_UNSIGNED_SHORT ? 2 : type == GL_UNSIGNED_INT ? 4 : 1);
+        if (data == nullptr || at >= available) {
+            break;
+        }
+
+        if (type == GL_UNSIGNED_SHORT) {
+            std::uint16_t value = 0;
+            std::memcpy(&value, data + at, 2);
+            values.push_back(value);
+        } else if (type == GL_UNSIGNED_INT) {
+            std::uint32_t value = 0;
+            std::memcpy(&value, data + at, 4);
+            values.push_back(static_cast<int>(value));
+        } else {
+            values.push_back(data[at]);
+        }
+    }
+
+    draw_indexed(mode, values);
+}
+
+// glDrawElementsInstanced: each instance drawn in turn.
+void glDrawElementsInstanced(GLenum mode, GLsizei count, GLenum type, const void* indices, GLsizei instances) {
+    for (GLsizei instance = 0; instance < std::max(instances, 1); ++instance) {
+        glDrawElements(mode, count, type, indices);
+    }
+}
+
+// ---- shader and program objects ----
+
+// glCreateShader.
+GLuint glCreateShader(GLenum type) {
+    const unsigned name = make_name(shader_objects());
+    shader_objects()[name].type = type;
+    return name;
+}
+
+// glShaderSource: the strings joined.
+void glShaderSource(GLuint shader, GLsizei count, const GLchar* const* strings, const GLint* lengths) {
+    ShaderObject* const object = object_at(shader_objects(), shader);
+
+    // An object deleted or never made takes nothing.
+    if (object == nullptr) {
+        return;
+    }
+
+    object->source.clear();
+    for (GLsizei i = 0; i < count; ++i) {
+        const char* const text = strings[i];
+
+        // A null string is nothing.
+        if (text == nullptr) {
+            continue;
+        }
+
+        // A negative length means the string runs to its terminator.
+        if (lengths != nullptr && lengths[i] >= 0) {
+            object->source.append(text, static_cast<std::size_t>(lengths[i]));
+        } else {
+            object->source.append(text);
+        }
+    }
+}
+
+// glCompileShader: the text is kept; nothing compiles.
+void glCompileShader(GLuint) {}
+
+// glGetShaderiv: a shader always compiles here.
+void glGetShaderiv(GLuint, GLenum pname, GLint* params) {
+    if (params != nullptr) {
+        *params = pname == GL_COMPILE_STATUS ? 1 : 0;
+    }
+}
+
+// glGetShaderInfoLog: the empty log.
+void glGetShaderInfoLog(GLuint, GLsizei size, GLsizei* length, GLchar* log) {
+    if (length != nullptr) {
+        *length = 0;
+    }
+
+    if (log != nullptr && size > 0) {
+        log[0] = '\0';
+    }
+}
+
+// glDeleteShader.
+void glDeleteShader(GLuint shader) {
+    if (ShaderObject* const object = object_at(shader_objects(), shader)) {
+        *object = ShaderObject{};
+    }
+}
+
+// glCreateProgram.
+GLuint glCreateProgram() {
+    return make_name(program_objects());
+}
+
+// glAttachShader.
+void glAttachShader(GLuint program, GLuint shader) {
+    if (ProgramObject* const object = object_at(program_objects(), program)) {
+        object->shaders.push_back(shader);
+    }
+}
+
+// glBindAttribLocation: the direct shader's attributes are its layout locations.
+void glBindAttribLocation(GLuint, GLuint, const GLchar*) {}
+
+// True when `text` has `needle`.
+bool has(std::string_view text, std::string_view needle) {
+    return text.find(needle) != std::string_view::npos;
+}
+
+// glLinkProgram: the program's kind is read from its stages' text.
+void glLinkProgram(GLuint program) {
+    ProgramObject* const object = object_at(program_objects(), program);
+
+    // A program deleted or never made links nothing.
+    if (object == nullptr) {
+        return;
+    }
+
+    std::string vertex;
+    std::string fragment;
+
+    for (const unsigned shader : object->shaders) {
+        const ShaderObject* const stage = object_at(shader_objects(), shader);
+
+        // Each stage of the direct pair is kept by its type.
+        if (stage == nullptr) {
+            continue;
+        }
+
+        if (stage->type == GL_VERTEX_SHADER) {
+            vertex = stage->source;
+        } else if (stage->type == GL_FRAGMENT_SHADER) {
+            fragment = stage->source;
+        }
+    }
+
+    // The direct pair is the only program the replay draws with.
+    object->kind =
+        has(vertex, "pixel_offset") && has(vertex, "v_stq") && has(fragment, "alpha_keep_failing")
+        ? (has(fragment, "#define OPENRAC_SAMPLE_MASK") ? openrac::soft::ProgramKind::DirectMasked
+                                                        : openrac::soft::ProgramKind::Direct)
+        : openrac::soft::ProgramKind::None;
+}
+
+// glGetProgramiv: a program links; its log length is empty.
+void glGetProgramiv(GLuint, GLenum pname, GLint* params) {
+    if (params != nullptr) {
+        *params = pname == GL_LINK_STATUS ? 1 : 0;
+    }
+}
+
+// glGetProgramInfoLog: the empty log.
+void glGetProgramInfoLog(GLuint, GLsizei size, GLsizei* length, GLchar* log) {
+    if (length != nullptr) {
+        *length = 0;
+    }
+
+    if (log != nullptr && size > 0) {
+        log[0] = '\0';
+    }
+}
+
+// glDeleteProgram.
+void glDeleteProgram(GLuint program) {
+    if (ProgramObject* const object = object_at(program_objects(), program)) {
+        *object = ProgramObject{};
+    }
+
+    // Deleting the program in use leaves none.
+    if (state().bound_program == program) {
+        state().bound_program = 0;
+    }
+}
+
+// glUseProgram.
+void glUseProgram(GLuint program) {
+    state().bound_program = object_at(program_objects(), program) != nullptr ? program : 0;
+}
+
+// glGetUniformLocation: the direct shader's uniforms by name; nothing for another program.
+GLint glGetUniformLocation(GLuint program, const GLchar* name) {
+    const ProgramObject* const object = object_at(program_objects(), program);
+
+    // Only the direct programs have uniforms here.
+    if (object == nullptr || object->kind == openrac::soft::ProgramKind::None || name == nullptr) {
+        return -1;
+    }
+
+    return openrac::soft::uniform_id_for_name(name);
+}
+
+// glUniform1i.
+void glUniform1i(GLint location, GLint v0) {
+    if (float* const slot = uniform_slot(location, 1)) {
+        slot[0] = static_cast<float>(v0);
+    }
+}
+
+// glUniform1ui.
+void glUniform1ui(GLint location, GLuint v0) {
+    if (float* const slot = uniform_slot(location, 1)) {
+        slot[0] = static_cast<float>(v0);
+    }
+}
+
+// glUniform1f.
+void glUniform1f(GLint location, GLfloat v0) {
+    if (float* const slot = uniform_slot(location, 1)) {
+        slot[0] = v0;
+    }
+}
+
+// glUniform2f.
+void glUniform2f(GLint location, GLfloat v0, GLfloat v1) {
+    if (float* const slot = uniform_slot(location, 2)) {
+        slot[0] = v0;
+        slot[1] = v1;
+    }
+}
+
+// glUniform3f.
+void glUniform3f(GLint location, GLfloat v0, GLfloat v1, GLfloat v2) {
+    if (float* const slot = uniform_slot(location, 3)) {
+        slot[0] = v0;
+        slot[1] = v1;
+        slot[2] = v2;
+    }
+}
+
+// glUniform4f.
+void glUniform4f(GLint location, GLfloat v0, GLfloat v1, GLfloat v2, GLfloat v3) {
+    if (float* const slot = uniform_slot(location, 4)) {
+        slot[0] = v0;
+        slot[1] = v1;
+        slot[2] = v2;
+        slot[3] = v3;
+    }
+}
+
+// glUniform4fv: the first vector.
+void glUniform4fv(GLint location, GLsizei, const GLfloat* value) {
+    if (value != nullptr) {
+        glUniform4f(location, value[0], value[1], value[2], value[3]);
+    }
+}
+
+// glUniformMatrix4fv: no direct uniform is a matrix.
+void glUniformMatrix4fv(GLint, GLsizei, GLboolean, const GLfloat*) {}
+
+// ---- framebuffer objects ----
+
+// glGenFramebuffers.
+void glGenFramebuffers(GLsizei n, GLuint* names) {
+    for (GLsizei i = 0; i < n; ++i) {
+        names[i] = make_name(framebuffers());
+    }
+}
+
+// glDeleteFramebuffers.
+void glDeleteFramebuffers(GLsizei n, const GLuint* names) {
+    for (GLsizei i = 0; i < n; ++i) {
+        if (FramebufferObject* const fbo = object_at(framebuffers(), names[i])) {
+            *fbo = FramebufferObject{};
+        }
+    }
+}
+
+// glBindFramebuffer: both, or the one the target names.
+void glBindFramebuffer(GLenum target, GLuint framebuffer) {
+    if (target == GL_FRAMEBUFFER) {
+        state().draw_framebuffer = framebuffer;
+        state().read_framebuffer = framebuffer;
+    } else if (target == GL_DRAW_FRAMEBUFFER) {
+        state().draw_framebuffer = framebuffer;
+    } else if (target == GL_READ_FRAMEBUFFER) {
+        state().read_framebuffer = framebuffer;
+    }
+}
+
+// glFramebufferTexture2D: the colour or depth texture of the framebuffer bound.
+void glFramebufferTexture2D(GLenum target, GLenum attachment, GLenum, GLuint texture, GLint) {
+    const unsigned name =
+        target == GL_READ_FRAMEBUFFER ? state().read_framebuffer : state().draw_framebuffer;
+    FramebufferObject* const fbo = object_at(framebuffers(), name);
+
+    if (fbo == nullptr) {
+        return;
+    }
+
+    if (attachment == GL_COLOR_ATTACHMENT0) {
+        fbo->colour_texture = texture;
+        fbo->colour_renderbuffer = 0;
+    } else if (attachment == GL_DEPTH_ATTACHMENT || attachment == GL_DEPTH_STENCIL_ATTACHMENT) {
+        fbo->depth_texture = texture;
+        fbo->depth_renderbuffer = 0;
+    }
+}
+
+// glFramebufferRenderbuffer.
+void glFramebufferRenderbuffer(GLenum target, GLenum attachment, GLenum, GLuint renderbuffer) {
+    const unsigned name =
+        target == GL_READ_FRAMEBUFFER ? state().read_framebuffer : state().draw_framebuffer;
+    FramebufferObject* const fbo = object_at(framebuffers(), name);
+
+    if (fbo == nullptr) {
+        return;
+    }
+
+    if (attachment == GL_COLOR_ATTACHMENT0) {
+        fbo->colour_renderbuffer = renderbuffer;
+        fbo->colour_texture = 0;
+    } else if (attachment == GL_DEPTH_ATTACHMENT || attachment == GL_DEPTH_STENCIL_ATTACHMENT) {
+        fbo->depth_renderbuffer = renderbuffer;
+        fbo->depth_texture = 0;
+    }
+}
+
+// glCheckFramebufferStatus: the software targets are always complete.
+GLenum glCheckFramebufferStatus(GLenum) {
+    return GL_FRAMEBUFFER_COMPLETE;
+}
+
+// glGenRenderbuffers.
+void glGenRenderbuffers(GLsizei n, GLuint* names) {
+    for (GLsizei i = 0; i < n; ++i) {
+        names[i] = make_name(renderbuffers());
+    }
+}
+
+// glDeleteRenderbuffers.
+void glDeleteRenderbuffers(GLsizei n, const GLuint* names) {
+    for (GLsizei i = 0; i < n; ++i) {
+        if (RenderbufferObject* const rb = object_at(renderbuffers(), names[i])) {
+            *rb = RenderbufferObject{};
+        }
+    }
+}
+
+// glBindRenderbuffer.
+void glBindRenderbuffer(GLenum, GLuint renderbuffer) {
+    state().bound_renderbuffer = renderbuffer;
+}
+
+// glRenderbufferStorage: colour or depth storage of the bound renderbuffer.
+void glRenderbufferStorage(GLenum, GLenum format, GLsizei width, GLsizei height) {
+    RenderbufferObject* const rb = object_at(renderbuffers(), state().bound_renderbuffer);
+    if (rb == nullptr) {
+        return;
+    }
+
+    rb->width = width;
+    rb->height = height;
+    rb->is_depth = depth_format(static_cast<int>(format))
+        || format == GL_DEPTH_STENCIL || format == GL_STENCIL_ATTACHMENT;
+    if (rb->is_depth) {
+        rb->depths.assign(static_cast<std::size_t>(std::max(width, 0)) * std::max(height, 0), 1.0f);
+        rb->pixels.clear();
+    } else {
+        rb->pixels.assign(static_cast<std::size_t>(std::max(width, 0)) * std::max(height, 0), 0);
+        rb->depths.clear();
+    }
+}
+
+// glRenderbufferStorageMultisample: one sample a pixel here.
+void glRenderbufferStorageMultisample(GLenum target, GLsizei, GLenum format, GLsizei width, GLsizei height) {
+    glRenderbufferStorage(target, format, width, height);
+}
+
+// glBlitFramebuffer: the source read framebuffer's rectangle into the destination's, nearest.
+void glBlitFramebuffer(
+    GLint sx0,
+    GLint sy0,
+    GLint sx1,
+    GLint sy1,
+    GLint dx0,
+    GLint dy0,
+    GLint dx1,
+    GLint dy1,
+    GLbitfield mask,
+    GLenum
+) {
+    const ColourView source = colour_view(state().read_framebuffer);
+    const ColourView destination = colour_view(state().draw_framebuffer);
+    const DepthView source_depth = depth_view(state().read_framebuffer);
+    const DepthView destination_depth = depth_view(state().draw_framebuffer);
+
+    // A rectangle of no size is nothing.
+    if (sx1 <= sx0 || sy1 <= sy0 || dx1 <= dx0 || dy1 <= dy0) {
+        return;
+    }
+
+    // The colour, each destination pixel from its place in the source (both GL's rows from the
+    // bottom).
+    if ((mask & GL_COLOR_BUFFER_BIT) != 0 && source.valid() && destination.valid()) {
+        for (int y = 0; y < dy1 - dy0; ++y) {
+            const int target_row = destination.height - 1 - (dy0 + y);
+            const int source_y = sy0 + (y * (sy1 - sy0)) / (dy1 - dy0);
+            const int source_row = source.height - 1 - source_y;
+            if (target_row < 0 || target_row >= destination.height || source_row < 0
+                || source_row >= source.height) {
+                continue;
+            }
+
+            for (int x = 0; x < dx1 - dx0; ++x) {
+                const int target_column = dx0 + x;
+                const int source_x = sx0 + (x * (sx1 - sx0)) / (dx1 - dx0);
+                if (target_column < 0 || target_column >= destination.width || source_x < 0
+                    || source_x >= source.width) {
+                    continue;
+                }
+
+                destination.pixels[static_cast<std::ptrdiff_t>(target_row) * destination.pitch
+                                   + target_column] =
+                    source.pixels[static_cast<std::ptrdiff_t>(source_row) * source.pitch + source_x];
+            }
+        }
+    }
+
+    // The depth, the same way.
+    if ((mask & GL_DEPTH_BUFFER_BIT) != 0 && source_depth.valid() && destination_depth.valid()) {
+        for (int y = 0; y < dy1 - dy0; ++y) {
+            const int target_row = destination_depth.height - 1 - (dy0 + y);
+            const int source_y = sy0 + (y * (sy1 - sy0)) / (dy1 - dy0);
+            const int source_row = source_depth.height - 1 - source_y;
+            if (target_row < 0 || target_row >= destination_depth.height || source_row < 0
+                || source_row >= source_depth.height) {
+                continue;
+            }
+
+            for (int x = 0; x < dx1 - dx0; ++x) {
+                const int target_column = dx0 + x;
+                const int source_x = sx0 + (x * (sx1 - sx0)) / (dx1 - dx0);
+                if (target_column < 0 || target_column >= destination_depth.width || source_x < 0
+                    || source_x >= source_depth.width) {
+                    continue;
+                }
+
+                destination_depth.depth[static_cast<std::ptrdiff_t>(target_row)
+                                            * destination_depth.width + target_column] =
+                    source_depth.depth[static_cast<std::ptrdiff_t>(source_row) * source_depth.width
+                                       + source_x];
+            }
+        }
+    }
+}
+
+// ---- the optional desktop and extension entries ----
+
+// glPolygonMode: everything is filled.
+void glPolygonMode(GLenum, GLenum) {}
+
+// glInvalidateFramebuffer: nothing to invalidate.
+void glInvalidateFramebuffer(GLenum, GLsizei, const GLenum*) {}
+
+// glFramebufferTexture2DMultisampleEXT: one sample a pixel.
+void glFramebufferTexture2DMultisampleEXT(GLenum target, GLenum attachment, GLenum textarget, GLuint texture, GLint level, GLsizei) {
+    glFramebufferTexture2D(target, attachment, textarget, texture, level);
+}
+
+// glRenderbufferStorageMultisampleEXT: one sample a pixel.
+void glRenderbufferStorageMultisampleEXT(GLenum target, GLsizei, GLenum format, GLsizei width, GLsizei height) {
+    glRenderbufferStorage(target, format, width, height);
+}
+
+// glDispatchCompute: no compute programs.
+void glDispatchCompute(GLuint, GLuint, GLuint) {}
+
+// glMemoryBarrier: nothing is deferred.
+void glMemoryBarrier(GLbitfield) {}
+
+// glGetProgramBinary: no cached binaries.
+void glGetProgramBinary(GLuint, GLsizei, GLsizei* length, GLenum* format, void* binary) {
+    if (length != nullptr) {
+        *length = 0;
+    }
+    (void)format;
+    (void)binary;
+}
+
+// glProgramBinary: a program from a binary is not supported.
+void glProgramBinary(GLuint, GLenum, const void*, GLsizei) {}
+
+// glProgramParameteri: no binary cache hints.
+void glProgramParameteri(GLuint, GLenum, GLint) {}
+
+// glClipControl: depth is the default 0..1 window range.
+void glClipControl(GLenum, GLenum) {}
+
+}  // namespace gl_software
+
+namespace openrac::soft {
+
+// Points the default framebuffer at `screen` (kept until changed).
+void set_screen(const Screen& screen) {
+    gl_software::state().screen = screen;
+}
+
+// The default framebuffer now.
+Screen screen() {
+    return gl_software::state().screen;
+}
+
+// The current program's kind, ProgramKind::None when none is in use.
+ProgramKind active_program_kind() {
+    const gl_software::ProgramObject* const program = gl_software::current_program_object();
+
+    return program != nullptr ? program->kind : ProgramKind::None;
+}
+
+// The current program's uniforms; zero when no program is in use.
+const UniformValues& active_uniforms() {
+    static const UniformValues none{};
+    const gl_software::ProgramObject* const program = gl_software::current_program_object();
+
+    return program != nullptr ? program->uniforms : none;
+}
+
+// The id of the uniform named `name`, -1 for one the direct shader does not declare.
+int uniform_id_for_name(const char* name) {
+    // The table's names are the shader's own identifiers.
+    static constexpr std::pair<const char*, UniformId> kNames[] = {
+        {"textured", kTextured},
+        {"tcc", kTcc},
+        {"tfx", kTfx},
+        {"tex_alpha_scale", kTexAlphaScale},
+        {"fog_enable", kFogEnable},
+        {"fog_colour", kFogColour},
+        {"alpha_test", kAlphaTest},
+        {"alpha_ref", kAlphaRef},
+        {"alpha_keep_failing", kAlphaKeepFailing},
+        {"distance_field", kDistanceField},
+        {"sharpen_alpha", kSharpenAlpha},
+        {"sharp_scale", kSharpScale},
+        {"tex_T0", kTexT0},
+        {"tex_T1", kTexT1},
+        {"pixel_offset", kPixelOffset},
+        {"source_scale", kSourceScale},
+        {"source_fix", kSourceFix},
+    };
+
+    // A null name is no uniform.
+    if (name == nullptr) {
+        return -1;
+    }
+
+    for (const auto& [uniform_name, id] : kNames) {
+        if (std::strcmp(name, uniform_name) == 0) {
+            return static_cast<int>(id);
+        }
+    }
+
+    return -1;
+}
+
+}  // namespace openrac::soft
+
+namespace openrac::gl {
+
+// The GL function table: every entry gl.h declares points at the software implementation of the
+// same name (gl_software), so no loader is needed.
+// NOLINTBEGIN(readability-identifier-naming,cppcoreguidelines-avoid-non-const-global-variables)
+#define OPENRAC_GL_DEFINE(ret, name, params) PFN_##name name = &gl_software::name;
+OPENRAC_GL_FUNCTIONS(OPENRAC_GL_DEFINE)
+OPENRAC_GL_DESKTOP_FUNCTIONS(OPENRAC_GL_DEFINE)
+OPENRAC_GL_ES_OPTIONAL_FUNCTIONS(OPENRAC_GL_DEFINE)
+OPENRAC_GL_COMPUTE_FUNCTIONS(OPENRAC_GL_DEFINE)
+OPENRAC_GL_PROGRAM_BINARY_FUNCTIONS(OPENRAC_GL_DEFINE)
+#undef OPENRAC_GL_DEFINE
+PFN_glClipControl glClipControl = &gl_software::glClipControl;
+// NOLINTEND(readability-identifier-naming,cppcoreguidelines-avoid-non-const-global-variables)
+
+// The software backend needs no loader: every entry is in place.
+bool load(GetProcAddress, std::string&) {
+    return true;
+}
+
+// True once load() has succeeded.
+bool loaded() {
+    return true;
+}
+
+// The software context is the desktop GL the port's sources are written for.
+Api api() {
+    return Api::Desktop;
+}
+
+// There is no Vulkan behind this GL.
+bool is_vulkan() {
+    return false;
+}
+
+// The extensions the software context lists: none.
+bool has_extension(const char*) {
+    return false;
+}
+
+// No driver compiles shaders on threads of its own.
+bool parallel_shader_compile() {
+    return false;
+}
+
+// Enhanced rendering is a Vulkan feature, and this is not Vulkan.
+bool enhanced_rendering_enabled() {
+    return false;
+}
+
+// Sets the choice enhanced_rendering_enabled() returns; nothing here can use it.
+void set_enhanced_rendering(bool) {}
+
+}  // namespace openrac::gl

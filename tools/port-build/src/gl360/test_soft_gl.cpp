@@ -1,0 +1,247 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) 2026 the Rac360ForXenon contributors
+//
+// The software GL's test (soft_gl.cpp, soft_shader.cpp): a program of the direct shader's shape,
+// a vertex array, a texture and a framebuffer, drawn on the host and checked a pixel at a time.
+//
+//   g++ -std=c++20 -O2 -I port -I port/runtime/include -I port/game/common/include -I sdk/include \
+//     tools/port-build/src/gl360/soft_gl.cpp tools/port-build/src/gl360/soft_shader.cpp \
+//     tools/port-build/src/gl360/soft_raster.cpp tools/port-build/src/gl360/test_soft_gl.cpp \
+//     -o /tmp/test_soft_gl && /tmp/test_soft_gl
+
+#include <cstdint>
+#include <cstdio>
+#include <vector>
+
+#include "renderer/gl/gl.h"
+#include "soft_gl.h"
+
+namespace {
+
+using namespace openrac::gl;
+
+int failures = 0;
+
+void check(bool condition, const char* what) {
+    if (!condition) {
+        std::printf("FAIL: %s\n", what);
+        ++failures;
+    }
+}
+
+// The direct vertex shader's shape, as the shader layer recognises it.
+constexpr const char* kVertex = R"(#version 410 core
+layout(location = 0) in vec3 position;
+layout(location = 1) in vec3 stq;
+layout(location = 2) in vec4 colour;
+layout(location = 3) in float fog;
+uniform vec2 pixel_offset;
+out vec3 v_stq;
+void main() {
+    gl_Position = vec4(position.xy + pixel_offset, position.z, 1.0);
+    v_stq = stq;
+})";
+
+// The direct fragment shader's shape.
+constexpr const char* kFragment = R"(#version 410 core
+in vec3 v_stq;
+uniform int textured;
+uniform int alpha_keep_failing;
+void main() {
+    out_colour = vec4(v_stq, 1.0);
+})";
+
+// A 2 x 2 texture in GL's RGBA byte order: red, green / blue, white.
+constexpr std::uint32_t kTexture[4] = {0xFF0000FFu, 0xFF00FF00u, 0xFFFF0000u, 0xFFFFFFFFu};
+
+// Makes the direct-shaped program, returns it.
+GLuint make_program() {
+    const GLuint vertex = glCreateShader(GL_VERTEX_SHADER);
+    const GLuint fragment = glCreateShader(GL_FRAGMENT_SHADER);
+    glShaderSource(vertex, 1, &kVertex, nullptr);
+    glShaderSource(fragment, 1, &kFragment, nullptr);
+    glCompileShader(vertex);
+    glCompileShader(fragment);
+    const GLuint program = glCreateProgram();
+    glAttachShader(program, vertex);
+    glAttachShader(program, fragment);
+    glLinkProgram(program);
+    glUseProgram(program);
+    return program;
+}
+
+// Makes a texture of the 2 x 2 picture above.
+GLuint make_texture() {
+    GLuint texture = 0;
+    glGenTextures(1, &texture);
+    glBindTexture(GL_TEXTURE_2D, texture);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 2, 2, 0, GL_RGBA, GL_UNSIGNED_BYTE, kTexture);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    return texture;
+}
+
+}  // namespace
+
+int main() {
+    // A 32 x 32 frame with depth.
+    constexpr int kWidth = 32;
+    constexpr int kHeight = 32;
+    std::vector<std::uint32_t> pixels(kWidth * kHeight);
+    std::vector<float> depth(kWidth * kHeight);
+
+    openrac::soft::set_screen({pixels.data(), depth.data(), kWidth, kHeight, kWidth});
+
+    // The program, its uniforms and a vertex array of one triangle.
+    const GLuint program = make_program();
+    const GLint offset = glGetUniformLocation(program, "pixel_offset");
+    const GLint textured = glGetUniformLocation(program, "textured");
+    check(offset >= 0, "the pixel offset uniform is found");
+    check(textured >= 0, "the textured uniform is found");
+    glUniform2f(offset, 0.0f, 0.0f);
+    glUniform1i(textured, 1);
+
+    const GLuint texture = make_texture();
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, texture);
+
+    struct Vertex {
+        float x, y, z;
+        float s, t, q;
+        std::uint8_t rgba[4];
+        float fog;
+    };
+    // A triangle covering the whole frame, each corner with a texture coordinate.
+    const Vertex vertices[3] = {
+        {-1.0f, -1.0f, 0.5f, 0.0f, 0.0f, 1.0f, {0x80, 0x80, 0x80, 0x80}, 1.0f},
+        {3.0f, -1.0f, 0.5f, 2.0f, 0.0f, 1.0f, {0x80, 0x80, 0x80, 0x80}, 1.0f},
+        {-1.0f, 3.0f, 0.5f, 0.0f, 2.0f, 1.0f, {0x80, 0x80, 0x80, 0x80}, 1.0f},
+    };
+
+    GLuint vao = 0;
+    GLuint vbo = 0;
+    glGenVertexArrays(1, &vao);
+    glGenBuffers(1, &vbo);
+    glBindVertexArray(vao);
+    glBindBuffer(GL_ARRAY_BUFFER, vbo);
+    glBufferData(GL_ARRAY_BUFFER, sizeof(vertices), vertices, GL_STREAM_DRAW);
+    constexpr auto stride = static_cast<GLsizei>(sizeof(Vertex));
+    glEnableVertexAttribArray(0);
+    glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, stride, reinterpret_cast<const void*>(0));
+    glEnableVertexAttribArray(1);
+    glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, stride, reinterpret_cast<const void*>(12));
+    glEnableVertexAttribArray(2);
+    glVertexAttribPointer(
+        2, 4, GL_UNSIGNED_BYTE, GL_TRUE, stride, reinterpret_cast<const void*>(24)
+    );
+    glEnableVertexAttribArray(3);
+    glVertexAttribPointer(3, 1, GL_FLOAT, GL_FALSE, stride, reinterpret_cast<const void*>(28));
+
+    // The clear, then the triangle.
+    glDisable(GL_SCISSOR_TEST);
+    glDepthFunc(GL_GEQUAL);
+    glDepthMask(GL_TRUE);
+    glEnable(GL_DEPTH_TEST);
+    glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+    glClearDepth(0.0);
+    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    glDrawArrays(GL_TRIANGLES, 0, 3);
+
+    // The texture's four quadrants, modulated by the vertex colour 0x80 (1.0). GL's t=0 is the
+    // texture's first row, which the image shows at its bottom: the top half is the second row.
+    check(pixels[8 * kWidth + 8] == 0xFF0000FFu, "the top-left quadrant is the texture's blue");
+    check(pixels[8 * kWidth + 24] == 0xFFFFFFFFu, "the top-right quadrant is the texture's white");
+    check(pixels[24 * kWidth + 8] == 0xFFFF0000u, "the bottom-left quadrant is the texture's red");
+    check(pixels[24 * kWidth + 24] == 0xFF00FF00u, "the bottom-right quadrant is the texture's green");
+    check(depth[8 * kWidth + 8] > 0.0f, "the triangle wrote its depth");
+
+    // A second triangle behind the first fails the GEQUAL test.
+    glDepthFunc(GL_GEQUAL);
+    const Vertex behind[3] = {
+        {-1.0f, -1.0f, 0.4f, 0.0f, 0.0f, 1.0f, {0xFF, 0x00, 0x00, 0x80}, 1.0f},
+        {3.0f, -1.0f, 0.4f, 2.0f, 0.0f, 1.0f, {0xFF, 0x00, 0x00, 0x80}, 1.0f},
+        {-1.0f, 3.0f, 0.4f, 0.0f, 2.0f, 1.0f, {0xFF, 0x00, 0x00, 0x80}, 1.0f},
+    };
+    glBufferSubData(GL_ARRAY_BUFFER, 0, sizeof(behind), behind);
+    glDrawArrays(GL_TRIANGLES, 0, 3);
+    check(pixels[8 * kWidth + 8] == 0xFF0000FFu, "the nearer triangle keeps its pixel");
+
+    // A nearer triangle with alpha blending half red over it, untextured so the red is pure.
+    glUniform1i(textured, 0);
+    glDepthFunc(GL_GEQUAL);
+    glEnable(GL_BLEND);
+    glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ZERO);
+    glBlendEquation(GL_FUNC_ADD);
+    const Vertex front[3] = {
+        {-1.0f, -1.0f, 0.6f, 0.0f, 0.0f, 1.0f, {0xFF, 0x00, 0x00, 0x40}, 1.0f},
+        {3.0f, -1.0f, 0.6f, 2.0f, 0.0f, 1.0f, {0xFF, 0x00, 0x00, 0x40}, 1.0f},
+        {-1.0f, 3.0f, 0.6f, 0.0f, 2.0f, 1.0f, {0xFF, 0x00, 0x00, 0x40}, 1.0f},
+    };
+    glBufferSubData(GL_ARRAY_BUFFER, 0, sizeof(front), front);
+    glDrawArrays(GL_TRIANGLES, 0, 3);
+    const std::uint32_t blended = pixels[8 * kWidth + 8];
+    check(
+        ((blended >> 16) & 0xFF) > 0x60 && ((blended >> 8) & 0xFF) < 0x20
+            && (blended & 0xFF) > 0x60,
+        "the blend mixes the red over the texel"
+    );
+    glDisable(GL_BLEND);
+    glUniform1i(textured, 1);
+
+    // An off-screen target: cleared, drawn, then copied into a texture and sampled back.
+    GLuint framebuffer = 0;
+    GLuint colour = 0;
+    GLuint depth_buffer = 0;
+    glGenFramebuffers(1, &framebuffer);
+    glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
+    glGenTextures(1, &colour);
+    glBindTexture(GL_TEXTURE_2D, colour);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, kWidth, kHeight, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, colour, 0);
+    glGenRenderbuffers(1, &depth_buffer);
+    glBindRenderbuffer(GL_RENDERBUFFER, depth_buffer);
+    glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH24_STENCIL8, kWidth, kHeight);
+    glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, depth_buffer);
+    check(glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE, "the target is complete");
+
+    glViewport(0, 0, kWidth, kHeight);
+    // The FBO's texture was just bound; the draw samples the 2 x 2 picture again.
+    glBindTexture(GL_TEXTURE_2D, texture);
+    glClearColor(0.0f, 0.0f, 1.0f, 1.0f);
+    glClearDepth(0.0);
+    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    glDepthFunc(GL_GEQUAL);
+    glBufferSubData(GL_ARRAY_BUFFER, 0, sizeof(vertices), vertices);
+    glDrawArrays(GL_TRIANGLES, 0, 3);
+
+    // The target's top-left quadrant, read back (GL's rows from the bottom).
+    std::vector<std::uint8_t> read(static_cast<std::size_t>(kWidth) * kHeight * 4);
+    glReadPixels(0, 0, kWidth, kHeight, GL_RGBA, GL_UNSIGNED_BYTE, read.data());
+    // GL's rows are read from the bottom: row 8 of the array is image row kHeight - 1 - 8.
+    const std::size_t top_left = (static_cast<std::size_t>(8) * kWidth + 8) * 4;
+    check(read[top_left + 0] == 0xFF && read[top_left + 1] == 0 && read[top_left + 2] == 0,
+          "the off-screen target holds the red texel");
+
+    // The target as a texture through a copy, sampled into the screen.
+    GLuint copy = 0;
+    glGenTextures(1, &copy);
+    glBindTexture(GL_TEXTURE_2D, copy);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, kWidth, kHeight, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, framebuffer);
+    glCopyTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 0, 0, kWidth, kHeight);
+
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    glViewport(0, 0, kWidth, kHeight);
+    glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+    glClearDepth(0.0);
+    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, copy);
+    glDrawArrays(GL_TRIANGLES, 0, 3);
+    check(pixels[8 * kWidth + 8] == 0xFF0000FFu, "the copied target samples back as the blue texel");
+
+    std::printf("%s: %d failure(s)\n", failures == 0 ? "PASS" : "FAIL", failures);
+    return failures == 0 ? 0 : 1;
+}

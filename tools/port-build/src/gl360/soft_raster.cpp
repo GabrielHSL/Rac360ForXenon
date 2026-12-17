@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (c) 2026 the Rac360ForXenon contributors
 //
-// The software rasterizer's first pass (soft_raster.h).
+// The software rasterizer (soft_raster.h): triangles filled with perspective-correct
+// interpolation, the depth test, and the fragment stage the replay gives it - the direct
+// shader's texture function, alpha test and fog, and GL's blend.
 
 #include "soft_raster.h"
 
@@ -19,6 +21,180 @@ float edge(const Vertex& a, const Vertex& b, float x, float y) {
 // Clamps a channel of the chip's units to a byte.
 std::uint8_t channel(float value) {
     return static_cast<std::uint8_t>(std::clamp(value, 0.0f, 255.0f));
+}
+
+// One channel of an 0xAARRGGBB pixel.
+float pixel_channel(std::uint32_t pixel, unsigned shift) {
+    return static_cast<float>((pixel >> shift) & 0xFFu);
+}
+
+// The texel at (x, y), the texture's coordinates wrapped or clamped as its state says.
+std::uint32_t texel(const Texture& texture, int x, int y) {
+    // Across: repeat unless clamped.
+    if (texture.clamp_s) {
+        x = std::clamp(x, 0, texture.width - 1);
+    } else {
+        x %= texture.width;
+        if (x < 0) {
+            x += texture.width;
+        }
+    }
+
+    // Down: repeat unless clamped.
+    if (texture.clamp_t) {
+        y = std::clamp(y, 0, texture.height - 1);
+    } else {
+        y %= texture.height;
+        if (y < 0) {
+            y += texture.height;
+        }
+    }
+
+    return texture.pixels[static_cast<std::ptrdiff_t>(y) * texture.width + x];
+}
+
+// Mixes two 0xAARRGGBB pixels, `weight` of `a`.
+std::uint32_t mix_pixels(std::uint32_t a, std::uint32_t b, float weight) {
+    std::uint32_t out = 0;
+
+    for (unsigned shift = 0; shift < 32; shift += 8) {
+        const float value =
+            pixel_channel(a, shift) * weight + pixel_channel(b, shift) * (1.0f - weight);
+        out |= static_cast<std::uint32_t>(std::clamp(value, 0.0f, 255.0f) + 0.5f) << shift;
+    }
+
+    return out;
+}
+
+// Samples the texture at (u, v): nearest, or bilinear when it is linear.
+std::uint32_t sample(const Texture& texture, float u, float v) {
+    // A texture with no pixels samples nothing.
+    if (!texture.valid()) {
+        return 0;
+    }
+
+    const float fx = u * static_cast<float>(texture.width);
+    const float fy = v * static_cast<float>(texture.height);
+
+    // Nearest: the texel the coordinate is in.
+    if (!texture.linear) {
+        return texel(texture, static_cast<int>(std::floor(fx)), static_cast<int>(std::floor(fy)));
+    }
+
+    // Linear: the four texels around the coordinate's centre, weighted.
+    const float px = fx - 0.5f;
+    const float py = fy - 0.5f;
+    const int x = static_cast<int>(std::floor(px));
+    const int y = static_cast<int>(std::floor(py));
+    const float tx = px - static_cast<float>(x);
+    const float ty = py - static_cast<float>(y);
+    const std::uint32_t top = mix_pixels(texel(texture, x, y), texel(texture, x + 1, y), 1.0f - tx);
+    const std::uint32_t bottom =
+        mix_pixels(texel(texture, x, y + 1), texel(texture, x + 1, y + 1), 1.0f - tx);
+
+    return mix_pixels(top, bottom, 1.0f - ty);
+}
+
+// Whether `value` passes the GL depth test `func` against `stored`.
+bool depth_passes(unsigned func, float value, float stored) {
+    // The GL depth function enums (gl.h).
+    switch (func) {
+        case 0x0200:  // GL_NEVER
+            return false;
+        case 0x0201:  // GL_LESS
+            return value < stored;
+        case 0x0202:  // GL_EQUAL
+            return value == stored;
+        case 0x0203:  // GL_LEQUAL
+            return value <= stored;
+        case 0x0204:  // GL_GREATER
+            return value > stored;
+        case 0x0205:  // GL_NOTEQUAL
+            return value != stored;
+        case 0x0206:  // GL_GEQUAL
+            return value >= stored;
+        default:      // GL_ALWAYS
+            return true;
+    }
+}
+
+// The direct shader's alpha test: whether `value` passes the GL compare `compare`.
+bool alpha_passes(int compare, float value, float reference) {
+    switch (compare) {
+        case 2:  // GL_LESS
+            return value < reference;
+        case 3:  // GL_LEQUAL
+            return value <= reference;
+        case 4:  // GL_EQUAL
+            return value == reference;
+        case 5:  // GL_GEQUAL
+            return value >= reference;
+        case 6:  // GL_GREATER
+            return value > reference;
+        case 7:  // GL_NOTEQUAL
+            return value != reference;
+        default:
+            return true;
+    }
+}
+
+// smoothstep, as GLSL computes it.
+float smoothstep(float low, float high, float x) {
+    const float t = std::clamp((x - low) / std::max(high - low, 1e-6f), 0.0f, 1.0f);
+
+    return t * t * (3.0f - 2.0f * t);
+}
+
+// One GL blend factor of source `s`, destination `d`, source alpha `sa`, destination alpha `da`,
+// constant colour `cr` and constant alpha `ca`, for a channel whose source is `s` and
+// destination `d`.
+float blend_factor(unsigned factor, float s, float d, float sa, float da, float cr, float ca) {
+    switch (factor) {
+        case 0:      // GL_ZERO
+            return 0.0f;
+        case 1:      // GL_ONE
+            return 1.0f;
+        case 0x0300:  // GL_SRC_COLOR
+            return s;
+        case 0x0301:  // GL_ONE_MINUS_SRC_COLOR
+            return 1.0f - s;
+        case 0x0302:  // GL_SRC_ALPHA
+            return sa;
+        case 0x0303:  // GL_ONE_MINUS_SRC_ALPHA
+            return 1.0f - sa;
+        case 0x0304:  // GL_DST_ALPHA
+            return da;
+        case 0x0305:  // GL_ONE_MINUS_DST_ALPHA
+            return 1.0f - da;
+        case 0x0306:  // GL_DST_COLOR
+            return d;
+        case 0x0307:  // GL_ONE_MINUS_DST_COLOR
+            return 1.0f - d;
+        case 0x8001:  // GL_CONSTANT_COLOR
+            return cr;
+        case 0x8002:  // GL_ONE_MINUS_CONSTANT_COLOR
+            return 1.0f - cr;
+        case 0x8003:  // GL_CONSTANT_ALPHA
+            return ca;
+        case 0x8004:  // GL_ONE_MINUS_CONSTANT_ALPHA
+            return 1.0f - ca;
+        default:
+            return 1.0f;
+    }
+}
+
+// One channel of a GL blend: the equation applied to the weighted source and destination.
+float blend_channel(
+    unsigned equation, float s, float d, float fs, float fd
+) {
+    switch (equation) {
+        case 0x800A:  // GL_FUNC_SUBTRACT
+            return s * fs - d * fd;
+        case 0x800B:  // GL_FUNC_REVERSE_SUBTRACT
+            return d * fd - s * fs;
+        default:  // GL_FUNC_ADD
+            return s * fs + d * fd;
+    }
 }
 
 }  // namespace
@@ -69,9 +245,9 @@ void triangle(Target target, DepthBuffer depth, const Vertex (&v)[3], const Draw
         for (int x = x0; x <= x1; ++x) {
             const float px = static_cast<float>(x) + 0.5f;
             const float py = static_cast<float>(y) + 0.5f;
-            float w0 = edge(v[1], v[2], px, py) / area;
-            float w1 = edge(v[2], v[0], px, py) / area;
-            float w2 = edge(v[0], v[1], px, py) / area;
+            const float w0 = edge(v[1], v[2], px, py) / area;
+            const float w1 = edge(v[2], v[0], px, py) / area;
+            const float w2 = edge(v[0], v[1], px, py) / area;
 
             // Inside when no weight is negative (the sign of the area already taken out).
             if (w0 < 0.0f || w1 < 0.0f || w2 < 0.0f) {
@@ -81,56 +257,234 @@ void triangle(Target target, DepthBuffer depth, const Vertex (&v)[3], const Draw
             const float z = w0 * v[0].z + w1 * v[1].z + w2 * v[2].z;
             const std::size_t at = static_cast<std::size_t>(y) * depth.width + x;
 
-            // The chip's test: a smaller z is nearer, equal keeps the first.
-            if (z >= depth.depth[at]) {
+            // The chip's test (first pass: a smaller z is nearer, equal keeps the first) or GL's.
+            if (state.gl_state) {
+                if (state.depth_test && !depth_passes(state.depth_func, z, depth.depth[at])) {
+                    continue;
+                }
+            } else if (z >= depth.depth[at]) {
                 continue;
             }
-            depth.depth[at] = z;
 
             // Perspective-correct: the weights are over 1/w, then divided by their sum.
             const float inv_w = w0 / v[0].w + w1 / v[1].w + w2 / v[2].w;
-            const float k0 = w0 / v[0].w / inv_w, k1 = w1 / v[1].w / inv_w, k2 = w2 / v[2].w / inv_w;
+            const float k0 = w0 / v[0].w / inv_w;
+            const float k1 = w1 / v[1].w / inv_w;
+            const float k2 = w2 / v[2].w / inv_w;
 
             float r = k0 * v[0].r + k1 * v[1].r + k2 * v[2].r;
             float g = k0 * v[0].g + k1 * v[1].g + k2 * v[2].g;
             float b = k0 * v[0].b + k1 * v[1].b + k2 * v[2].b;
             float a = k0 * v[0].a + k1 * v[1].a + k2 * v[2].a;
 
-            // The chip's texture function: modulate, 0x80 a unit.
-            if (state.textured && state.texture.valid()) {
-                const float u = k0 * v[0].u + k1 * v[1].u + k2 * v[2].u;
-                const float vv = k0 * v[0].v + k1 * v[1].v + k2 * v[2].v;
-                const int tx = std::clamp(static_cast<int>(u * static_cast<float>(state.texture.width)), 0,
-                                         state.texture.width - 1);
-                const int ty = std::clamp(static_cast<int>(vv * static_cast<float>(state.texture.height)), 0,
-                                         state.texture.height - 1);
-                const std::uint32_t texel = state.texture.pixels[ty * state.texture.width + tx];
-                r = r * static_cast<float>((texel >> 16) & 0xFF) / 128.0f;
-                g = g * static_cast<float>((texel >> 8) & 0xFF) / 128.0f;
-                b = b * static_cast<float>(texel & 0xFF) / 128.0f;
-                a = a * static_cast<float>(texel >> 24) / 128.0f;
-            }
+            // The texture coordinates and their divisor; the fog term.
+            const float s = k0 * v[0].u + k1 * v[1].u + k2 * v[2].u;
+            const float t = k0 * v[0].v + k1 * v[1].v + k2 * v[2].v;
+            const float q = k0 * v[0].q + k1 * v[1].q + k2 * v[2].q;
+            const float fog = k0 * v[0].fog + k1 * v[1].fog + k2 * v[2].fog;
 
-            // The alpha test: a pixel failing it writes nothing.
-            if (state.alpha_test != 0.0f && !(a >= state.alpha_test)) {
-                continue;
-            }
+            // The chip's texture function: modulate, 0x80 a unit (the first pass).
+            if (!state.gl_state) {
+                if (state.textured && state.texture.valid()) {
+                    const std::uint32_t texel_word = sample(state.texture, s, t);
+                    r = r * pixel_channel(texel_word, 16) / 128.0f;
+                    g = g * pixel_channel(texel_word, 8) / 128.0f;
+                    b = b * pixel_channel(texel_word, 0) / 128.0f;
+                    a = a * pixel_channel(texel_word, 24) / 128.0f;
+                }
 
-            const std::uint32_t source = static_cast<std::uint32_t>(channel(a)) << 24
-                | static_cast<std::uint32_t>(channel(r)) << 16
-                | static_cast<std::uint32_t>(channel(g)) << 8 | channel(b);
-            std::uint32_t& pixel = target.pixels[static_cast<std::ptrdiff_t>(y) * target.pitch_pixels + x];
-            if (state.blend) {
-                const std::uint32_t alpha = channel(a);
-                const auto mix = [alpha](std::uint32_t src, std::uint32_t dst, unsigned shift) {
-                    const std::uint32_t s = (src >> shift) & 0xFFu;
-                    const std::uint32_t d = (dst >> shift) & 0xFFu;
-                    return std::min((s * alpha + d * (255u - alpha)) / 255u, 255u);
-                };
-                pixel = mix(source, pixel, 24) << 24 | mix(source, pixel, 16) << 16
-                    | mix(source, pixel, 8) << 8 | mix(source, pixel, 0);
+                // The alpha test: a pixel failing it writes nothing.
+                if (state.alpha_test != 0.0f && !(a >= state.alpha_test)) {
+                    continue;
+                }
             } else {
-                pixel = source;
+                // The direct shader's fragment stage, in the chip's units.
+                const float divisor = q != 0.0f ? q : 1.0f;
+                const float u = s / divisor;
+                const float vv = t / divisor;
+
+                if (state.textured) {
+                    std::uint32_t texel_word = sample(state.texture, u, vv);
+                    float tr = pixel_channel(texel_word, 16);
+                    float tg = pixel_channel(texel_word, 8);
+                    float tb = pixel_channel(texel_word, 0);
+                    float ta = pixel_channel(texel_word, 24);
+
+                    // A distance field: the glyph's edge from it, about a pixel wide.
+                    if (state.distance_field != 0 && state.field.valid()) {
+                        const std::uint32_t f = sample(state.field, u, vv);
+                        const float fa = pixel_channel(f, 24) / 255.0f;
+                        const float fr = pixel_channel(f, 16) / 255.0f;
+                        const float w = 0.02f;
+                        ta = smoothstep(0.5f - w, 0.5f + w, fa) * fr * 128.0f;
+                    } else {
+                        ta *= state.tex_alpha_scale;
+                    }
+
+                    // A pack's soft font over the 2D layer: the edge made crisp.
+                    if (state.sharpen_alpha != 0) {
+                        const float an = ta / 128.0f;
+                        const float w = state.sharpen_alpha == 2 ? 0.03f : 0.1f;
+                        const float edge = state.sharpen_alpha == 2 ? 0.44f : 0.5f;
+                        ta = smoothstep(edge - w, edge + w, an) * 128.0f;
+                    }
+
+                    switch (state.combine) {
+                        case TextureFunction::Modulate:
+                            r = r * tr / 128.0f;
+                            g = g * tg / 128.0f;
+                            b = b * tb / 128.0f;
+                            a = state.tcc ? std::floor(std::floor(a + 0.01f) * std::floor(ta + 0.05f) / 128.0f) : a;
+                            break;
+                        case TextureFunction::Decal:
+                            r = tr;
+                            g = tg;
+                            b = tb;
+                            a = state.tcc ? ta : a;
+                            break;
+                        case TextureFunction::Highlight:
+                            r = r * tr / 128.0f + a;
+                            g = g * tg / 128.0f + a;
+                            b = b * tb / 128.0f + a;
+                            a = state.tcc ? a + ta : a;
+                            break;
+                        case TextureFunction::Highlight2:
+                            r = r * tr / 128.0f + a;
+                            g = g * tg / 128.0f + a;
+                            b = b * tb / 128.0f + a;
+                            a = state.tcc ? ta : a;
+                            break;
+                    }
+                }
+
+                // COLCLAMP.
+                r = std::clamp(r, 0.0f, 255.0f);
+                g = std::clamp(g, 0.0f, 255.0f);
+                b = std::clamp(b, 0.0f, 255.0f);
+                a = std::clamp(a, 0.0f, 255.0f);
+
+                // Fog mixes toward the fog colour.
+                if (state.fog) {
+                    r = state.fog_colour[0] + (r - state.fog_colour[0]) * fog;
+                    g = state.fog_colour[1] + (g - state.fog_colour[1]) * fog;
+                    b = state.fog_colour[2] + (b - state.fog_colour[2]) * fog;
+                }
+
+                // The alpha test: a pixel failing it is discarded.
+                if (state.alpha_test_compare != 0) {
+                    const float value = std::floor(a + 0.5f);
+                    const bool passes = alpha_passes(state.alpha_test_compare, value, state.alpha_ref);
+                    if (passes == state.alpha_keep_failing) {
+                        continue;
+                    }
+                }
+
+                // The blend's weight of the source, applied by the shader.
+                switch (state.source_scale) {
+                    case 1:
+                        r = std::min(std::floor(r * std::floor(a + 0.01f) / 128.0f + 0.001f), 255.0f);
+                        g = std::min(std::floor(g * std::floor(a + 0.01f) / 128.0f + 0.001f), 255.0f);
+                        b = std::min(std::floor(b * std::floor(a + 0.01f) / 128.0f + 0.001f), 255.0f);
+                        break;
+                    case 2:
+                        r = std::min(std::floor(r * state.source_fix + 0.001f), 255.0f);
+                        g = std::min(std::floor(g * state.source_fix + 0.001f), 255.0f);
+                        b = std::min(std::floor(b * state.source_fix + 0.001f), 255.0f);
+                        break;
+                    case 3: {
+                        const float weight = std::min(a / 128.0f, 1.0f) * 255.0f;
+                        r = weight;
+                        g = weight;
+                        b = weight;
+                        break;
+                    }
+                    case 4: {
+                        const float weight = std::min(state.source_fix, 1.0f) * 255.0f;
+                        r = weight;
+                        g = weight;
+                        b = weight;
+                        break;
+                    }
+                    case 5:
+                        r = std::max(r * std::min(a, 128.0f) / 128.0f - 0.498f, 0.0f);
+                        g = std::max(g * std::min(a, 128.0f) / 128.0f - 0.498f, 0.0f);
+                        b = std::max(b * std::min(a, 128.0f) / 128.0f - 0.498f, 0.0f);
+                        break;
+                    default:
+                        break;
+                }
+            }
+
+            std::uint32_t& pixel = target.pixels[static_cast<std::ptrdiff_t>(y) * target.pitch_pixels + x];
+
+            if (!state.gl_state) {
+                // The first pass's blend: source alpha over the target.
+                const std::uint32_t source = static_cast<std::uint32_t>(channel(a)) << 24
+                    | static_cast<std::uint32_t>(channel(r)) << 16
+                    | static_cast<std::uint32_t>(channel(g)) << 8 | channel(b);
+                if (state.blend) {
+                    const std::uint32_t alpha = channel(a);
+                    const auto mix = [alpha](std::uint32_t src, std::uint32_t dst, unsigned shift) {
+                        const std::uint32_t sp = (src >> shift) & 0xFFu;
+                        const std::uint32_t dp = (dst >> shift) & 0xFFu;
+                        return std::min((sp * alpha + dp * (255u - alpha)) / 255u, 255u);
+                    };
+                    pixel = mix(source, pixel, 24) << 24 | mix(source, pixel, 16) << 16
+                        | mix(source, pixel, 8) << 8 | mix(source, pixel, 0);
+                } else {
+                    pixel = source;
+                }
+
+                // The first pass writes depth when it survives.
+                depth.depth[at] = z;
+            } else {
+                // GL's fragment output: colour in 0..1, alpha in 0..1 (an 8-bit target).
+                const float sr = std::clamp(r / 255.0f, 0.0f, 1.0f);
+                const float sg = std::clamp(g / 255.0f, 0.0f, 1.0f);
+                const float sb = std::clamp(b / 255.0f, 0.0f, 1.0f);
+                const float sa = std::clamp(a / 128.0f, 0.0f, 1.0f);
+                float dr = pixel_channel(pixel, 16) / 255.0f;
+                float dg = pixel_channel(pixel, 8) / 255.0f;
+                float db = pixel_channel(pixel, 0) / 255.0f;
+                float da = pixel_channel(pixel, 24) / 255.0f;
+
+                if (state.blend) {
+                    const float cr = state.blend_colour[0];
+                    const float cg = state.blend_colour[1];
+                    const float cb = state.blend_colour[2];
+                    const float ca = state.blend_colour[3];
+                    const float fsr = blend_factor(state.blend_src, sr, dr, sa, da, cr, ca);
+                    const float fsg = blend_factor(state.blend_src, sg, dg, sa, da, cg, ca);
+                    const float fsb = blend_factor(state.blend_src, sb, db, sa, da, cb, ca);
+                    const float fdr = blend_factor(state.blend_dst, sr, dr, sa, da, cr, ca);
+                    const float fdg = blend_factor(state.blend_dst, sg, dg, sa, da, cg, ca);
+                    const float fdb = blend_factor(state.blend_dst, sb, db, sa, da, cb, ca);
+                    const float fsa = blend_factor(state.blend_src_alpha, sr, dr, sa, da, cr, ca);
+                    const float fda = blend_factor(state.blend_dst_alpha, sr, dr, sa, da, cr, ca);
+                    dr = blend_channel(state.blend_equation, sr, dr, fsr, fdr);
+                    dg = blend_channel(state.blend_equation, sg, dg, fsg, fdg);
+                    db = blend_channel(state.blend_equation, sb, db, fsb, fdb);
+                    da = blend_channel(state.blend_equation, sa, da, fsa, fda);
+                } else {
+                    dr = sr;
+                    dg = sg;
+                    db = sb;
+                    da = sa;
+                }
+
+                const auto to_byte = [](float value) {
+                    return static_cast<std::uint32_t>(std::clamp(value, 0.0f, 1.0f) * 255.0f + 0.5f);
+                };
+                const std::uint32_t red = state.colour_mask[0] ? to_byte(dr) : (pixel >> 16) & 0xFFu;
+                const std::uint32_t green = state.colour_mask[1] ? to_byte(dg) : (pixel >> 8) & 0xFFu;
+                const std::uint32_t blue = state.colour_mask[2] ? to_byte(db) : pixel & 0xFFu;
+                const std::uint32_t alpha = state.colour_mask[3] ? to_byte(da) : pixel >> 24;
+                pixel = alpha << 24 | red << 16 | green << 8 | blue;
+
+                // GL writes depth only when the test is on and the mask allows it.
+                if (state.depth_mask) {
+                    depth.depth[at] = z;
+                }
             }
         }
     }

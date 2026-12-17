@@ -1,0 +1,58 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) 2026 the Rac360ForXenon contributors
+//
+// The program state the software GL shares with its shader layer (soft_shader.cpp): which GLSL
+// program is current, as a kind the software draw knows, and the uniforms it was given. The
+// shader layer recognises the port's GLSL sources by their text and maps each uniform name to an
+// id here; the draw reads them by id.
+
+#pragma once
+
+#include <array>
+#include <cstddef>
+
+namespace openrac::soft {
+
+// The programs the software renderer has an implementation of. The port's direct renderer draws
+// with the first two; anything else is a program the replay does not draw.
+enum class ProgramKind {
+    None,
+    Direct,        // renderer/shaders/direct.vert + direct.frag
+    DirectMasked,  // direct.frag with OPENRAC_SAMPLE_MASK (the alpha test's second pass)
+};
+
+// One uniform the direct shader declares, in the order soft_shader.cpp names them.
+enum UniformId {
+    kTextured,
+    kTcc,
+    kTfx,
+    kTexAlphaScale,
+    kFogEnable,
+    kFogColour,
+    kAlphaTest,
+    kAlphaRef,
+    kAlphaKeepFailing,
+    kDistanceField,
+    kSharpenAlpha,
+    kSharpScale,
+    kTexT0,
+    kTexT1,
+    kPixelOffset,
+    kSourceScale,
+    kSourceFix,
+    kUniformCount
+};
+
+// A uniform's four floats (an int is stored in the first, as GL stores it).
+using UniformValues = std::array<std::array<float, 4>, kUniformCount>;
+
+// The current program's kind, ProgramKind::None when none is in use.
+ProgramKind active_program_kind();
+
+// The current program's uniforms; zero when no program is in use.
+const UniformValues& active_uniforms();
+
+// The id of the uniform named `name`, -1 for one the direct shader does not declare.
+int uniform_id_for_name(const char* name);
+
+}  // namespace openrac::soft

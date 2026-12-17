@@ -1,6 +1,6 @@
 # Renderer do 360 pelo caminho C (replay do GS)
 
-- **Status:** em implementação (fatia 2 pela 2b: shader próprio mínimo)
+- **Status:** em implementação (fatia 2 pela 2b: shader próprio mínimo; backend `openrac::gl` em software feito e integrado ao build 360)
 - **Mudança de rumo (2026-12-16):** a rota de portar os shaders do port pelo `xsc`
   foi **posta de lado** (2a) e adotada a **2b**: manter o interpretador GS e o
   encaixe `openrac::gl`, escrevendo o nosso par de shaders Xenos mínimo, que
@@ -158,6 +158,29 @@ Plano do backend de software: (1) as 48 funções sobre o rasterizador
 buffers como vetores, texturas decodificadas por `ps2_texture::decode`; (2) a camada
 de shader com as equivalências em C++ para os shaders que o jogo usa; (3) o
 `DirectRenderer` no build 360, no lugar do backend GL.
+
+## Resultado do backend em software (2026-12-17)
+
+- **`tools/port-build/src/gl360/soft_gl.{h,cpp}`** implementa a tabela de `gl.h` sobre o
+  `soft_raster`: objetos (texturas 0xAARRGGBB, samplers, buffers, VAOs por location, FBOs,
+  renderbuffers de cor/profundidade, shaders e programas), estado fixo e o draw que executa o
+  `direct.vert`/`direct.frag` por vértice/pixel. `load()` devolve true sem loader.
+- **`soft_shader.cpp`** substitui `renderer/gl/shader.cpp` no 360: a classe `Shader` sobre os
+  programas do GL em software, reconhecidos pelo texto GLSL (o par direto e a variante mascarada).
+- **`soft_raster`** ganhou o estado do replay (blend com fatores/equação do GL, função/máscara de
+  profundidade, máscara de cor, alpha test do shader, fog, filtro/wrap, S/Q, distância de fonte,
+  `source_scale`), com defaults que mantêm o primeiro passe.
+- **Integração:** `port/CMakeLists.txt` define `openrac_renderer_360` no build xsdk (direct, pool
+  de texturas e dependências, `soft_*`, texto dos shaders diretos); `Games.cmake` o liga ao jogo
+  com `OPENRAC_XSDK_RENDER=1`; `program/game_host.cpp` entrega a lista VIF1 e `program/vsync.cpp`
+  apresenta o frame.
+- **`soft_present.cpp`** caminha a cadeia DMA em memória do jogo, filtra o stream VIF para os
+  DIRECT (pulando UNPACK/MPG/MSCAL pelos tamanhos), submete ao `DirectRenderer` e escreve o frame
+  de 512x448 no frente do display 720p no layout tiled da Xenos (`xsdk_tiled_2d`, via xenia).
+- **Validação no PC (sem console):** `test_soft_gl` (programa direto, VAO, textura, FBO, cópia,
+  blend) e `test_direct_soft` (o `DirectRenderer` e o `GifInterpreter` reais sobre o GL em
+  software, sprite vermelho e texturizado) - **PASS**. O build 360 linka; o console fica para a
+  próxima execução (P22).
 
 ## Critério de saída
 
