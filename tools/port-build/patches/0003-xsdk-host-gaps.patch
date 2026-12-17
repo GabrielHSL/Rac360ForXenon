@@ -10260,6 +10260,34 @@
  
          sum += d * d;
      }
+--- a/port/renderer/direct/direct.cpp
++++ b/port/renderer/direct/direct.cpp
+@@ -88,10 +88,15 @@
+     return psm == 0x00 || psm == 0x01 || psm == 0x02 || psm == 0x0A;
+ }
+ 
++// A word of the stream, which holds the console's little-endian words, in the host's order (the
++// 360's PowerPC is big-endian; a little-endian host keeps it).
+ std::uint64_t read64(std::span<const std::uint8_t> data, std::size_t offset) {
+     std::uint64_t v = 0;
+ 
+     std::memcpy(&v, data.data() + offset, 8);
++    if constexpr (std::endian::native == std::endian::big) {
++        v = __builtin_bswap64(v);
++    }
+     return v;
+ }
+ 
+@@ -99,6 +104,9 @@
+     std::uint32_t v = 0;
+ 
+     std::memcpy(&v, data.data() + offset, 4);
++    if constexpr (std::endian::native == std::endian::big) {
++        v = __builtin_bswap32(v);
++    }
+     return v;
+ }
+ 
 --- a/port/runtime/crash.cpp
 +++ b/port/runtime/crash.cpp
 @@ -37,8 +37,13 @@
