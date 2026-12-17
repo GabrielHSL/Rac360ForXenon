@@ -24,6 +24,13 @@ std::uint32_t channel_of_byte(float value) {
     return static_cast<std::uint32_t>(std::clamp(value, 0.0f, 255.0f));
 }
 
+// The greatest integer not above `value`, without a library call (on the 360 std::floor of a
+// float is a call to floorf, one a pixel).
+inline int floor_int(float value) {
+    int whole = static_cast<int>(value);
+    return static_cast<float>(whole) > value ? whole - 1 : whole;
+}
+
 // One channel of an 0xAARRGGBB pixel.
 float pixel_channel(std::uint32_t pixel, unsigned shift) {
     return static_cast<float>((pixel >> shift) & 0xFFu);
@@ -79,14 +86,14 @@ std::uint32_t sample(const Texture& texture, float u, float v) {
 
     // Nearest: the texel the coordinate is in.
     if (!texture.linear) {
-        return texel(texture, static_cast<int>(std::floor(fx)), static_cast<int>(std::floor(fy)));
+        return texel(texture, floor_int(fx), floor_int(fy));
     }
 
     // Linear: the four texels around the coordinate's centre, weighted.
     const float px = fx - 0.5f;
     const float py = fy - 0.5f;
-    const int x = static_cast<int>(std::floor(px));
-    const int y = static_cast<int>(std::floor(py));
+    const int x = floor_int(px);
+    const int y = floor_int(py);
     const float tx = px - static_cast<float>(x);
     const float ty = py - static_cast<float>(y);
     const std::uint32_t top = mix_pixels(texel(texture, x, y), texel(texture, x + 1, y), 1.0f - tx);
@@ -365,6 +372,13 @@ void triangle(Target target, DepthBuffer depth, const Vertex (&v)[3], const Draw
     const bool perspective =
         v[0].w != 1.0f || v[1].w != 1.0f || v[2].w != 1.0f;
     const bool divide_q = v[0].q != 1.0f || v[1].q != 1.0f || v[2].q != 1.0f;
+    // What is the same at every corner needs no interpolation.
+    const bool same_rgba =
+        v[0].r == v[1].r && v[0].r == v[2].r && v[0].g == v[1].g && v[0].g == v[2].g
+        && v[0].b == v[1].b && v[0].b == v[2].b && v[0].a == v[1].a && v[0].a == v[2].a;
+    const bool same_st = v[0].u == v[1].u && v[0].u == v[2].u && v[0].v == v[1].v
+        && v[0].v == v[2].v;
+    const bool same_fog = v[0].fog == v[1].fog && v[0].fog == v[2].fog;
     const float w0v = v[0].w;
     const float w1v = v[1].w;
     const float w2v = v[2].w;
@@ -406,17 +420,21 @@ void triangle(Target target, DepthBuffer depth, const Vertex (&v)[3], const Draw
                         k2 = w2 / w2v * inv;
                     }
 
-                    float r = k0 * v[0].r + k1 * v[1].r + k2 * v[2].r;
-                    float g = k0 * v[0].g + k1 * v[1].g + k2 * v[2].g;
-                    float b = k0 * v[0].b + k1 * v[1].b + k2 * v[2].b;
-                    float a = k0 * v[0].a + k1 * v[1].a + k2 * v[2].a;
+                    float r = same_rgba ? v[0].r : k0 * v[0].r + k1 * v[1].r + k2 * v[2].r;
+                    float g = same_rgba ? v[0].g : k0 * v[0].g + k1 * v[1].g + k2 * v[2].g;
+                    float b = same_rgba ? v[0].b : k0 * v[0].b + k1 * v[1].b + k2 * v[2].b;
+                    float a = same_rgba ? v[0].a : k0 * v[0].a + k1 * v[1].a + k2 * v[2].a;
 
                     // The texture coordinates and their divisor, only when a texture is read;
                     // the fog term, only when fog is applied.
-                    const float s = textured ? k0 * v[0].u + k1 * v[1].u + k2 * v[2].u : 0.0f;
-                    const float t = textured ? k0 * v[0].v + k1 * v[1].v + k2 * v[2].v : 0.0f;
+                    const float s = textured && !same_st ? k0 * v[0].u + k1 * v[1].u + k2 * v[2].u
+                                                         : v[0].u;
+                    const float t = textured && !same_st ? k0 * v[0].v + k1 * v[1].v + k2 * v[2].v
+                                                         : v[0].v;
                     const float q = divide_q ? k0 * v[0].q + k1 * v[1].q + k2 * v[2].q : 1.0f;
-                    const float fog = fogged ? k0 * v[0].fog + k1 * v[1].fog + k2 * v[2].fog : 1.0f;
+                    const float fog = fogged && !same_fog
+                        ? k0 * v[0].fog + k1 * v[1].fog + k2 * v[2].fog
+                        : v[0].fog;
 
                     // The chip's texture function: modulate, 0x80 a unit (the first pass).
                     bool drawn = true;
@@ -469,7 +487,7 @@ void triangle(Target target, DepthBuffer depth, const Vertex (&v)[3], const Draw
                                     r = r * tr / 128.0f;
                                     g = g * tg / 128.0f;
                                     b = b * tb / 128.0f;
-                                    a = state.tcc ? std::floor(std::floor(a + 0.01f) * std::floor(ta + 0.05f) / 128.0f) : a;
+                                    a = state.tcc ? static_cast<float>(static_cast<int>(a + 0.01f)) * static_cast<float>(static_cast<int>(ta + 0.05f)) / 128.0f : a;
                                     break;
                                 case TextureFunction::Decal:
                                     r = tr;
@@ -507,7 +525,7 @@ void triangle(Target target, DepthBuffer depth, const Vertex (&v)[3], const Draw
 
                         // The alpha test: a pixel failing it is discarded.
                         if (state.alpha_test_compare != 0) {
-                            const float value = std::floor(a + 0.5f);
+                            const float value = static_cast<float>(static_cast<int>(a + 0.5f));
                             const bool passes = alpha_passes(state.alpha_test_compare, value, state.alpha_ref);
                             if (passes == state.alpha_keep_failing) {
                                 drawn = false;

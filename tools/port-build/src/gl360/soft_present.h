@@ -5,7 +5,7 @@
 // walked out of guest memory, its DIRECT data run through the port's direct renderer over the
 // software GL, and the frame shown on the console's display. The port's program calls it where
 // the window's frontend would (program/game_host.cpp, program/vsync.cpp), under
-// OPENRAC_XSDK_RENDER.
+// OPENRAC_SOFT_REPLAY.
 
 #pragma once
 
@@ -30,8 +30,14 @@ void picture_image(
 // and hands it to the direct renderer.
 void submit(std::uint32_t chain);
 
-// Ends the frame: draws what was submitted into the replay's frame and scales it into the
-// display's front buffer (0xAARRGGBB, first row on top).
+// Ends the frame: draws what was submitted into the replay's frame.
+void draw_frame();
+
+// Writes the replay's frame as a binary PPM picture (the PC harness).
+bool write_frame(const char* path);
+
+// Draws the frame and scales it into the display's front buffer (0xAARRGGBB, first row on top,
+// Xenos tiled).
 void present(std::uint32_t* pixels, int width, int height, int pitch);
 
 // Frees what the replay made; the next submit makes it again.

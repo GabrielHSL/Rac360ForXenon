@@ -93,6 +93,19 @@ struct Replay {
     std::uint64_t last_picture_hash = 0;  // the last picture logged
     int pictures_failed_logged = 0;       // pictures not in memory, logged
     std::vector<PendingPicture> pictures;  // drawn after the next flush
+    // This tick's DIRECT stream, held until the tick ends.
+    std::vector<std::uint8_t> pending;
+    // The draws and vertices the frame last rasterised: an identical list draws nothing again
+    // (menus and titles look static for many ticks, even when their packets differ).
+    std::vector<renderer::DirectDraw> last_draws;
+    std::vector<renderer::DirectVertex> last_vertices;
+    bool has_last = false;
+    // The last scaled picture, in the display's tiled layout, to show again without scaling.
+    std::vector<std::uint32_t> display;
+    int display_width = 0;
+    int display_height = 0;
+    int display_pitch = 0;
+    unsigned surfaces = 0;  // a display change makes the next tick new
 };
 
 Replay& replay() {
@@ -238,6 +251,7 @@ bool start() {
 
 void set_draw_buffer(std::uint32_t block, int lines) {
     renderer::set_draw_buffer_block(block, lines);
+    ++replay().surfaces;
 }
 
 void picture_image(
@@ -449,6 +463,10 @@ void submit(std::uint32_t chain) {
 
     ++r.submitted;
 
+    // The tick's stream is held for the end of the tick (draw_into_frame), where an identical
+    // list to the last tick's is skipped whole.
+    r.pending.insert(r.pending.end(), packets.begin(), packets.end());
+
     // The first lists' heads, to see what the chain and the filter gave.
     if (r.submitted <= 4) {
         const auto word_at = [](const std::vector<std::uint8_t>& bytes, std::size_t at) {
@@ -468,25 +486,25 @@ void submit(std::uint32_t chain) {
         );
     }
 
-    if (!r.direct->submit(packets)) {
-        // The interpreter logs its own error once.
-    }
+
 }
 
-void present(std::uint32_t* pixels, int width, int height, int pitch) {
-    if (!start() || pixels == nullptr || width <= 0 || height <= 0) {
-        return;
-    }
+namespace {
 
-    Replay& r = replay();
+// Draws the frame: what the lists left, then the pictures, with the time it took. Returns false
+// when the tick was the same as the last and nothing was drawn again. Logs the drawing time, the
+// frame's numbers, its colour map and the first draws, every 120 frames.
+bool draw_into_frame(Replay& r) {
     renderer::RenderState state{r.textures, renderer::RenderTarget{0, kWidth, kHeight}, {}};
 
     // What the list left for this frame, before the flush draws it.
     const std::size_t queued_draws = r.direct->interpreter().draws().size();
     const std::size_t queued_vertices = r.direct->interpreter().vertices().size();
+    const bool report = (r.frames + 1) % 120 == 1;
 
-    // Every 120th frame's draws, what each one is.
-    if ((r.frames + 1) % 120 == 1 && queued_draws != 0) {
+    // The report's draws, before the flush clears them.
+    std::string described;
+    if (report && queued_draws != 0) {
         const auto& draws = r.direct->interpreter().draws();
         const auto& vertices = r.direct->interpreter().vertices();
         for (std::size_t i = 0; i < draws.size() && i < 16; ++i) {
@@ -503,8 +521,8 @@ void present(std::uint32_t* pixels, int width, int height, int pitch) {
             }
             const std::uint8_t* const colour =
                 d.count != 0 && d.first < vertices.size() ? vertices[d.first].rgba : nullptr;
-            log::info(
-                "replay: draw {} target {} textured {} count {} rgba {} at {}..{} {}..{}",
+            described += std::format(
+                "\nreplay: draw {} target {} textured {} count {} rgba {} at {}..{} {}..{}",
                 i,
                 d.state.target,
                 d.state.textured,
@@ -520,23 +538,160 @@ void present(std::uint32_t* pixels, int width, int height, int pitch) {
         }
     }
 
-    const auto flush_began = std::chrono::steady_clock::now();
-    r.direct->flush(state);
-    draw_pictures(r);
-    const auto flush_ended = std::chrono::steady_clock::now();
+    const auto began = std::chrono::steady_clock::now();
+    soft::reset_raster_timer();
+
+    // Decode the tick's stream.
+    if (!r.pending.empty() && !r.direct->submit(r.pending)) {
+        // The interpreter logs its own error once.
+    }
+    r.pending.clear();
+
+    // The same draws as the last tick, with no picture to put over them: the frame is what it
+    // was, and the pixels are not made again.
+    const auto& draws = r.direct->interpreter().draws();
+    const auto& vertices = r.direct->interpreter().vertices();
+    const bool same = r.has_last && r.pictures.empty() && draws.size() == r.last_draws.size()
+        && vertices.size() == r.last_vertices.size()
+        && (vertices.empty()
+            || std::memcmp(vertices.data(), r.last_vertices.data(), vertices.size() * sizeof(vertices[0])) == 0)
+        && std::equal(draws.begin(), draws.end(), r.last_draws.begin(), [](const renderer::DirectDraw& a, const renderer::DirectDraw& b) {
+               return a.state == b.state && a.first == b.first && a.count == b.count
+                   && a.mobys == b.mobys && a.snapshot == b.snapshot;
+           });
+
+    if (!same) {
+        // The frame keeps the list it drew, for the next tick's comparison (flush clears these).
+        r.last_draws.assign(draws.begin(), draws.end());
+        r.last_vertices.assign(vertices.begin(), vertices.end());
+        r.has_last = true;
+        r.direct->flush(state);
+        draw_pictures(r);
+    }
+
+    const double raster = soft::raster_seconds();
+    const auto ended = std::chrono::steady_clock::now();
     ++r.frames;
 
-    // How much of the frame is not black, from time to time: a frame with draws still lit says
-    // the replay drew, one all black says they drew nothing.
-    std::uint32_t lit = 0;
-    if (r.frames % 120 == 1) {
+    // The report: the time, the numbers, the colour map and the draws.
+    if (report) {
+        std::uint32_t lit = 0;
         for (const std::uint32_t pixel : r.frame) {
             lit += (pixel & 0x00FFFFFFu) != 0 ? 1u : 0u;
         }
+
+        log::info(
+            "replay: {} us drawing ({} us rasterising, {} us the rest)",
+            std::chrono::duration_cast<std::chrono::microseconds>(ended - began).count(),
+            static_cast<long long>(raster * 1000000.0),
+            std::chrono::duration_cast<std::chrono::microseconds>(ended - began).count()
+                - static_cast<long long>(raster * 1000000.0)
+        );
+        log::info(
+            "replay: frame {} ({} lists, {} draws, {} vertices, {} lit)",
+            r.frames,
+            r.submitted,
+            queued_draws,
+            queued_vertices,
+            lit
+        );
+
+        // A 48 x 14 colour map: R/G/B for the dominant channel of each cell, a space when dark,
+        // a capital when bright.
+        constexpr int kMapWidth = 48;
+        constexpr int kMapHeight = 14;
+        for (int row = 0; row < kMapHeight; ++row) {
+            std::string line;
+            for (int column = 0; column < kMapWidth; ++column) {
+                const int x0 = column * kWidth / kMapWidth;
+                const int x1 = std::max((column + 1) * kWidth / kMapWidth, x0 + 1);
+                const int y0 = row * kHeight / kMapHeight;
+                const int y1 = std::max((row + 1) * kHeight / kMapHeight, y0 + 1);
+                std::uint32_t red = 0;
+                std::uint32_t green = 0;
+                std::uint32_t blue = 0;
+                for (int y = y0; y < y1; ++y) {
+                    for (int x = x0; x < x1; ++x) {
+                        const std::uint32_t pixel =
+                            r.frame[static_cast<std::size_t>(y) * kWidth + x];
+                        red += (pixel >> 16) & 0xFF;
+                        green += (pixel >> 8) & 0xFF;
+                        blue += pixel & 0xFF;
+                    }
+                }
+                const auto cells = static_cast<std::uint32_t>((x1 - x0) * (y1 - y0));
+                red /= cells;
+                green /= cells;
+                blue /= cells;
+                const std::uint32_t most = std::max({red, green, blue});
+                if (most < 8) {
+                    line += ' ';
+                } else if (most < 64) {
+                    line += red == most ? 'r' : green == most ? 'g' : blue == most ? 'b' : 'w';
+                } else {
+                    line += red == most ? 'R' : green == most ? 'G' : blue == most ? 'B' : 'W';
+                }
+            }
+            log::info("replay: |{}|", line);
+        }
+
+        if (!described.empty()) {
+            log::info("{}", described);
+        }
+    }
+
+    return !same;
+}
+
+}  // namespace
+
+void draw_frame() {
+    if (start()) {
+        (void)draw_into_frame(replay());
+    }
+}
+
+bool write_frame(const char* path) {
+    if (path == nullptr) {
+        return false;
+    }
+
+    std::FILE* const file = std::fopen(path, "wb");
+    if (file == nullptr) {
+        return false;
+    }
+
+    // A binary PPM: RGB bytes, the red in the top byte of each 0xAARRGGBB pixel.
+    std::fprintf(file, "P6\n%d %d\n255\n", kWidth, kHeight);
+    for (const std::uint32_t pixel : replay().frame) {
+        const std::uint8_t rgb[3] = {
+            static_cast<std::uint8_t>((pixel >> 16) & 0xFF),
+            static_cast<std::uint8_t>((pixel >> 8) & 0xFF),
+            static_cast<std::uint8_t>(pixel & 0xFF)};
+        std::fwrite(rgb, 1, sizeof(rgb), file);
+    }
+    std::fclose(file);
+    return true;
+}
+
+void present(std::uint32_t* pixels, int width, int height, int pitch) {
+    if (!start() || pixels == nullptr || width <= 0 || height <= 0) {
+        return;
+    }
+
+    Replay& r = replay();
+    const bool drawn = draw_into_frame(r);
+
+    // Nothing changed and the display is the same: the picture scaled before is copied.
+    if (!drawn && r.display_width == width && r.display_height == height && r.display_pitch == pitch
+        && !r.display.empty()) {
+        std::copy(r.display.begin(), r.display.end(), pixels);
+        return;
     }
 
     // The picture keeps its shape in the display's middle, the sides black. The front buffer is
     // Xenos tiled, so each pixel goes at its tiled offset.
+    const auto began = std::chrono::steady_clock::now();
     const float scale = std::min(
         static_cast<float>(width) / static_cast<float>(kWidth),
         static_cast<float>(height) / static_cast<float>(kHeight)
@@ -568,30 +723,28 @@ void present(std::uint32_t* pixels, int width, int height, int pitch) {
         for (int x = 0; x < width; ++x) {
             const int source_x = columns[static_cast<std::size_t>(x)];
             openrac_st_u32(
-                pixels + tiled_offset(static_cast<std::uint32_t>(x), static_cast<std::uint32_t>(y), pitch_texels),
+                pixels + tiled_offset(
+                             static_cast<std::uint32_t>(x), static_cast<std::uint32_t>(y), pitch_texels
+                         ),
                 source_row != nullptr && source_x >= 0 ? source_row[source_x] : 0xFF000000u
             );
         }
     }
 
-    const auto scale_ended = std::chrono::steady_clock::now();
+    // The picture kept for the next frame that shows the same.
+    const auto pitch_words = static_cast<std::size_t>(pitch) * static_cast<std::size_t>(height);
+    r.display.assign(pixels, pixels + pitch_words);
+    r.display_width = width;
+    r.display_height = height;
+    r.display_pitch = pitch;
 
-    // What is happening, every 120 frames, with how long its two halves took.
+    const auto ended = std::chrono::steady_clock::now();
     if (r.frames % 120 == 1) {
-        const auto flush_us =
-            std::chrono::duration_cast<std::chrono::microseconds>(flush_ended - flush_began).count();
-        const auto scale_us =
-            std::chrono::duration_cast<std::chrono::microseconds>(scale_ended - flush_ended).count();
-        log::info("replay: {} us drawing, {} us scaling", flush_us, scale_us);
         log::info(
-            "replay: frame {} ({} lists, {}x{} shown, {} draws, {} vertices, {} lit)",
-            r.frames,
-            r.submitted,
+            "replay: {} us scaling to {}x{}",
+            std::chrono::duration_cast<std::chrono::microseconds>(ended - began).count(),
             shown_width,
-            shown_height,
-            queued_draws,
-            queued_vertices,
-            lit
+            shown_height
         );
     }
 }

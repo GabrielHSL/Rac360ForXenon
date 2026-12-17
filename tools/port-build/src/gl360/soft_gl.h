@@ -31,4 +31,11 @@ void set_screen(const Screen& screen);
 // The default framebuffer now.
 Screen screen();
 
+// The time spent rasterising draws since the last reset, in seconds: what glDrawArrays and
+// glDrawElements cost, as against the rest of a frame's GL work.
+double raster_seconds();
+
+// Starts the raster timer again.
+void reset_raster_timer();
+
 }  // namespace openrac::soft

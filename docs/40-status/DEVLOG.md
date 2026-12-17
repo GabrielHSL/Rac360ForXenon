@@ -1372,3 +1372,31 @@ Rodar no console o XEX com o runtime de 32 bits (janelas) e ler o log.
 - Rodar com as pictures e a medição, ver o log (desenho × escala) e otimizar o frame.
 - `rac1_hud_panels_test` do build PC completo falha por símbolos do próprio teste (`G`,
   `openrac_ld_s32`), sem relação com o replay.
+
+## 2026-12-17 · Sessão 73 — Harness no PC do replay e otimizações medidas
+
+### O que foi feito
+- **Harness no PC**: opção `OPENRAC_SOFT_REPLAY` no CMake do port; o jogo roda headless
+  (sem janela) no PC com o mesmo replay do 360 e escreve o frame em PPM a cada 30 ticks
+  (`replay::write_frame`, chamado no fim do tick em `program/vsync.cpp`). É o ciclo local para
+  validar cada correção sem o console; as telas conferem com as do console (texto legal,
+  "PRESS START").
+- **Atribuição do tempo**: no PC, ~99,7% do tempo de desenho é rasterização (`soft::raster_seconds`
+  mede o `glDrawArrays`). Fill de tela cheia texturizado: ~24 ms nearest, ~48 ms linear; fill liso
+  de cor constante com blend: 3,5 ms (caminho rápido inteiro).
+- **Otimizações**:
+  - `std::floor` de float no PPC é uma chamada a `floorf`; trocado por conversão inteira
+    (`floor_int`) na amostragem e nos floors do shader;
+  - interpolação só dos atributos que variam (cor/st/fog iguais nos três cantos não são
+    interpolados);
+  - o blend inteiro do caminho rápido (já feito) e o caminho rápido para fills constantes;
+  - reuso do frame quando a lista decodificada é idêntica à do tick anterior e a imagem escalada
+    é copiada quando nada mudou (não dispara no título: a lista muda a cada tick).
+- O jogo do harness roda a ~55 fps no PC nas telas leves; no console o PPE in-order é ~10x mais
+  lento por pixel que o i3.
+
+### Conclusão
+O replay em software no PPE tem teto de desempenho: por melhor que fique o laço, o caminho
+fluido do produto final é o renderer na Xenos (sonda e shaders já provados). O replay serve como
+referência de correção e para telas de menu. Próximos cortes possíveis: vetorização VMX do laço e
+escala de resolução interna.

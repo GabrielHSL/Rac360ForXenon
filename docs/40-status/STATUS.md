@@ -4,16 +4,16 @@ Atualizado em: **2026-12-17**
 
 ## Handoff (retomar daqui)
 
-- **Última sessão:** 2026-12-17 · Sessão 72 (replay no console: do verde ao menu interativo; pictures e medição).
+- **Última sessão:** 2026-12-17 · Sessão 73 (harness no PC do replay e otimizações medidas).
 - **Estado:** o port **roda no console** (memória de 32 bits, disco, nível, display,
   áudio, input) e o M8.2 (endianness) está implementado no modelo A. O replay em software
   desenha o 2D do jogo no console: texto legal, "Press Start" e o menu sim/não com os ícones
   dos botões respondem ao pad. As pictures nativas (boot, fundos) foram implementadas e o
   frame é medido (desenho × escala) no log. O frame ainda está lento.
-- **Próximo passo exato:** separar o display buffer (bloco 0) do draw buffer (0xE00) no replay,
-  como o console os tem: hoje o replay funde os dois numa superfície e o clear do 2D apaga a
-  boot picture que o jogo desenha no display. Depois, otimizar o desenho (centenas de ms por
-  frame; a escala já caiu de ~50 ms para ~13 ms). Se houver fault, simbolizar o IAR com
+- **Próximo passo exato:** com o harness local (`OPENRAC_SOFT_REPLAY=ON`, frames em PPM),
+  atacar o custo do rasterizador: vetorização VMX do laço no PPC e/ou escala de resolução
+  interna; e separar display (bloco 0) do draw buffer (0xE00) para as boot pictures. Para
+  fluidez real, o caminho é o renderer na Xenos (parked). Se houver fault, simbolizar o IAR com
   `~/xsdk-gcc/bin/powerpc-xsdk-elf-addr2line -f -C -e /tmp/opencode/port-build-360b/openrac-rac1-pal 0x....`
   Depois: comparar o frame do replay com o build OpenGL no PC e seguir para a Xenos como
   otimização (sonda e shaders já provados).

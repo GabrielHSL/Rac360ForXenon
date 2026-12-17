@@ -18,6 +18,7 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -649,7 +650,24 @@ openrac::soft::DrawState draw_state() {
 }
 
 // Draws the primitives `indices` make, as `mode` assembles them.
+// The raster time so far, in seconds.
+double& raster_seconds_state() {
+    static double seconds = 0.0;
+    return seconds;
+}
+
+// Times one draw into the raster time.
+struct RasterTimer {
+    const std::chrono::steady_clock::time_point began = std::chrono::steady_clock::now();
+
+    ~RasterTimer() {
+        raster_seconds_state() +=
+            std::chrono::duration<double>(std::chrono::steady_clock::now() - began).count();
+    }
+};
+
 void draw_indexed(unsigned mode, const std::vector<int>& indices) {
+    const RasterTimer timer;
     // No program, no draw.
     if (openrac::soft::active_program_kind() == openrac::soft::ProgramKind::None) {
         return;
@@ -2010,6 +2028,16 @@ void set_screen(const Screen& screen) {
 // The default framebuffer now.
 Screen screen() {
     return gl_software::state().screen;
+}
+
+// The time spent rasterising draws since the last reset, in seconds.
+double raster_seconds() {
+    return gl_software::raster_seconds_state();
+}
+
+// Starts the raster timer again.
+void reset_raster_timer() {
+    gl_software::raster_seconds_state() = 0.0;
 }
 
 // The current program's kind, ProgramKind::None when none is in use.

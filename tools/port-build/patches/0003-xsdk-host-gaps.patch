@@ -627,16 +627,24 @@
      endif()
      target_link_libraries(${target} PRIVATE openrac_${target_id}_game openrac_runtime openrac_mods)
 +    # The 360 replay draws the game's 2D path over the software GL (docs/10-arquitetura/RENDERER-360.md).
-+    if(XSDK AND TARGET openrac_renderer_360)
++    if(TARGET openrac_renderer_360)
 +      target_link_libraries(${target} PRIVATE openrac_renderer_360)
-+      target_compile_definitions(${target} PRIVATE OPENRAC_XSDK_RENDER=1)
++      target_compile_definitions(${target} PRIVATE OPENRAC_SOFT_REPLAY=1)
 +    endif()
      target_sources(${target} PRIVATE "${OPENRAC_GAME_DIR}/common/fixes.cpp" "${fixes_cpp}"
                                       ${program_sources} "${OPENRAC_GAME_DIR}/common/lib/kernel.c")
      target_include_directories(${target} PRIVATE "${OPENRAC_GAME_DIR}/common")
 --- a/port/CMakeLists.txt
 +++ b/port/CMakeLists.txt
-@@ -739,6 +739,66 @@
+@@ -84,6 +84,7 @@
+ endif()
+ 
+ option(OPENRAC_PORT_WINDOW "Build the programs that open a window (needs SDL3)" ON)
++option(OPENRAC_SOFT_REPLAY "Build the software replay of the 360 renderer (headless; the PC harness draws frames to PPM files)" OFF)
+ option(OPENRAC_GPU_MARKERS "Compile opt-in Vulkan GPU profiler labels" OFF)
+ option(OPENRAC_PORT_GAMES "Build the games from their decompilations (needs Clang and Python 3)" ON)
+ option(OPENRAC_PORT_GAMES_IN_ALL "Build the games' programs with the default target, not only when named" ON)
+@@ -739,6 +740,70 @@
  add_test(NAME gpu_test_config
           COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/tools/test_gpu_tests.py")
  
@@ -644,7 +652,7 @@
 +# The direct renderer and the texture pool over the software GL (tools/port-build/src/gl360), with
 +# no SDL, imgui or GPU. Its shader text is the port's direct pair, embedded as the renderer reads it
 +# (renderer_shaders.h).
-+if(XSDK)
++if(XSDK OR OPENRAC_SOFT_REPLAY)
 +  set(openrac_gl360_dir "${CMAKE_CURRENT_SOURCE_DIR}/../tools/port-build/src/gl360")
 +  set(openrac_360_generated "${CMAKE_CURRENT_BINARY_DIR}/generated")
 +  file(READ "${CMAKE_CURRENT_SOURCE_DIR}/renderer/shaders/direct.vert" openrac_direct_vert)
@@ -694,6 +702,10 @@
 +  target_include_directories(openrac_renderer_360 PUBLIC
 +    "${CMAKE_CURRENT_SOURCE_DIR}" "${openrac_360_generated}" "${openrac_gl360_dir}"
 +    "${CMAKE_CURRENT_SOURCE_DIR}/game/common/include")
++  # xxHash on the console build is the shim in tools/port-build/shim (the dependency is not
++  # fetched there); the PC harness has no PCSX2 texture pack either, so it uses the same.
++  target_include_directories(openrac_renderer_360 PRIVATE
++    "${CMAKE_CURRENT_SOURCE_DIR}/../tools/port-build/shim")
 +  target_link_libraries(openrac_renderer_360 PUBLIC
 +    openrac_common openrac_runtime openrac_sharp_cells openrac_renderer_graph
 +    PRIVATE openrac_renderer_360_shader_text)
@@ -2623,7 +2635,7 @@
 +#if defined(__XSDK__)
 +#include "rac/platform/input.h"
 +#endif
-+#if defined(OPENRAC_XSDK_RENDER)
++#if defined(OPENRAC_SOFT_REPLAY)
 +#include "soft_present.h"
 +#endif
  
@@ -2642,7 +2654,7 @@
              // the middle of a frame) is not one.
              g_chain = tag;
              g_vsync_since_kick = false;
-+#if defined(OPENRAC_XSDK_RENDER)
++#if defined(OPENRAC_SOFT_REPLAY)
 +            // The frame's list, drawn by the 360 replay over the software GL.
 +            openrac::replay::submit(g_chain);
 +#endif
@@ -2653,7 +2665,7 @@
              // the game's copy of the draw buffer into the display was drawn from an empty texture over
              // the picture (the PAL game in its 60 Hz mode showed its menus over black), and the frame
              // the pause menu reads back came out 32 lines short (a black band at the bottom).
-+#if defined(OPENRAC_XSDK_RENDER)
++#if defined(OPENRAC_SOFT_REPLAY)
 +            // The draw buffer follows the display buffer, as the frontend's renderer is told
 +            // below (a 512-line display puts it at block 0x1000, a 448-line one at 0xE00).
 +            if (d->frame_width > 0 && d->height > 0) {
@@ -2727,7 +2739,7 @@
          (void)rect;
          (void)rgba;
          (void)blend;
-+#if defined(OPENRAC_XSDK_RENDER)
++#if defined(OPENRAC_SOFT_REPLAY)
 +        // The replay draws the picture itself, from the game's memory.
 +        openrac::replay::picture_image(image, rect, rgba, blend);
 +#endif
@@ -2788,7 +2800,7 @@
 +#if defined(__XSDK__)
 +#include "rac/platform/video.h"
 +#endif
-+#if defined(OPENRAC_XSDK_RENDER)
++#if defined(OPENRAC_SOFT_REPLAY)
 +#include "soft_present.h"
 +#endif
  #include "program/control.h"
@@ -2839,7 +2851,7 @@
 +        return;
 +    }
 +    if (rac::platform::Frame frame = g_display->begin(0); frame.valid()) {
-+#if defined(OPENRAC_XSDK_RENDER)
++#if defined(OPENRAC_SOFT_REPLAY)
 +        // The replay's frame, drawn by the direct renderer over the software GL.
 +        openrac::replay::present(frame.pixels, frame.width, frame.height, frame.pitch_pixels);
 +#else
@@ -2884,12 +2896,20 @@
          float f = 0.0f;
  
          std::memcpy(&f, &w, 4);
-@@ -888,6 +931,9 @@
+@@ -888,6 +931,17 @@
  #endif
  
      yield_tick();
 +#if defined(__XSDK__)
 +    present_blank();
++#elif defined(OPENRAC_SOFT_REPLAY)
++    // The PC harness of the console's replay: the same feed and software renderer, the frame
++    // written as a picture instead of shown.
++    openrac::replay::draw_frame();
++    if (g_frame % 30 == 0) {
++        const std::string path = std::format("replay-{:04}.ppm", static_cast<unsigned>(g_frame));
++        (void)openrac::replay::write_frame(path.c_str());
++    }
 +#endif
      const TickPicture picture = take_picture();
      const Resume resume{};
