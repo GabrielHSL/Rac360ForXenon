@@ -70,6 +70,15 @@ console e é o que permite comparar saída.
    Xenos (S08). Ou seja, a tradução GLSL → Xenos é do próprio xsdk; o nosso
    trabalho é rodar esse pipeline nos 25 shaders do port e ligar a tabela
    fonte → par Xenos no `openrac::gl`.
+   - **Primeiro obstáculo medido (2026-12-16):** o GLSL do port é de OpenGL. O
+     `glslang -V` do pipeline exige locations explícitas nos varyings
+     (`--auto-map-locations` resolve) e uniforms em bloco (os `uniform` soltos
+     do port não passam). Com `-G` (SPIR-V de OpenGL) o `direct.vert` compila;
+     se o `xsc` aceita SPIR-V de OpenGL é TBD. Sem isso, cada shader teria de
+     ser reescrito para o estilo Vulkan (UBOs).
+   - `glslang` 16.3.0 foi compilado do fonte que o build do port já traz
+     (`/tmp/opencode/glslang-build/StandAlone/glslang`); o `libxsc.so` do host
+     existe em `out/work/xsdk/build/host/libxsc.so`.
 3. **Primeiro shader do GS** traduzido (triângulo texturizado do mundo).
 4. **Título desenha** (menus) e depois **um nível**, comparando com o build x86.
 5. **Medir fps** e otimizar (VU1, batches, eDRAM).
