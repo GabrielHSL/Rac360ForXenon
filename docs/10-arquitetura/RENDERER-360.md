@@ -94,8 +94,10 @@ console e é o que permite comparar saída.
      `world/shader_sources.cpp` + injeção dos aliases): os 4 estágios de
      `tfrag`/`tie` passam no `glslang -G --auto-map-locations
      --auto-map-bindings` e o **`xsc` recusa os 4**. O próximo passo é bisseccionar
-     o que o `xsc` recusa (o erro não traz detalhe pelo wrapper Python) e portar
-     esses shaders.
+     o que o `xsc` recusa: o wrapper Python só dá o status (`refused`, igual com
+     otimização ligada ou desligada) e a documentação do `xsc` lista as
+     construções não suportadas (`xenos-toolchain/docs/xsc.md`) - a bissecção é
+     por construção, comparando com a lista.
 3. **Primeiro shader do GS** traduzido (triângulo texturizado do mundo).
 4. **Título desenha** (menus) e depois **um nível**, comparando com o build x86.
 5. **Medir fps** e otimizar (VU1, batches, eDRAM).
