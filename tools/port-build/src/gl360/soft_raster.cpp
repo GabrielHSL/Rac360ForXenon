@@ -8,6 +8,7 @@
 #include "soft_raster.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 
 namespace openrac::soft {
@@ -242,6 +243,98 @@ void triangle(Target target, DepthBuffer depth, const Vertex (&v)[3], const Draw
 
     // Outside the target: no pixel.
     if (x1 < x0 || y1 < y0) {
+        return;
+    }
+
+    // The common full-screen fade or fill: no texture, the same colour at every corner, no fog,
+    // no perspective, GL's usual alpha blend. Its fragment is one colour, worked out once, and
+    // each pixel is a depth test and a blend.
+    const bool constant =
+        v[0].r == v[1].r && v[0].r == v[2].r && v[0].g == v[1].g && v[0].g == v[2].g
+        && v[0].b == v[1].b && v[0].b == v[2].b && v[0].a == v[1].a && v[0].a == v[2].a;
+    if (state.gl_state && !state.textured && constant && !state.fog && v[0].w == 1.0f
+        && v[1].w == 1.0f && v[2].w == 1.0f && state.alpha_test_compare == 0
+        && state.source_scale == 0
+        && (!state.blend || (state.blend_src == 0x0302 && state.blend_dst == 0x0303
+                            && state.blend_equation == 0x8006))) {
+        // The fragment's colour: the vertex colour clamped to the chip's range.
+        const float fr = std::clamp(v[0].r, 0.0f, 255.0f) / 255.0f;
+        const float fg = std::clamp(v[0].g, 0.0f, 255.0f) / 255.0f;
+        const float fb = std::clamp(v[0].b, 0.0f, 255.0f) / 255.0f;
+        const float fa = std::clamp(v[0].a / 128.0f, 0.0f, 1.0f);
+        const bool blended = state.blend;
+        const bool depth_tested = state.depth_test;
+        const bool depth_written = state.depth_mask;
+        const unsigned depth_func = state.depth_func;
+        const bool* const mask = state.colour_mask;
+        const float sign_fast = area < 0.0f ? -1.0f : 1.0f;
+        const float scale_fast = 1.0f / std::abs(area);
+        const float step0_x = (v[2].y - v[1].y) * sign_fast;
+        const float step1_x = (v[0].y - v[2].y) * sign_fast;
+        const float step2_x = (v[1].y - v[0].y) * sign_fast;
+        const float step0_y = (v[1].x - v[2].x) * sign_fast;
+        const float step1_y = (v[2].x - v[0].x) * sign_fast;
+        const float step2_y = (v[0].x - v[1].x) * sign_fast;
+        const float px = static_cast<float>(x0) + 0.5f;
+        const float py = static_cast<float>(y0) + 0.5f;
+        float row0 = edge(v[1], v[2], px, py) * sign_fast;
+        float row1 = edge(v[2], v[0], px, py) * sign_fast;
+        float row2 = edge(v[0], v[1], px, py) * sign_fast;
+
+        for (int y = y0; y <= y1; ++y) {
+            float e0 = row0;
+            float e1 = row1;
+            float e2 = row2;
+            std::uint32_t* const pixel_row =
+                target.pixels + static_cast<std::ptrdiff_t>(y) * target.pitch_pixels;
+            float* const depth_row = depth.depth + static_cast<std::ptrdiff_t>(y) * depth.width;
+
+            for (int x = x0; x <= x1; ++x) {
+                if (e0 >= 0.0f && e1 >= 0.0f && e2 >= 0.0f) {
+                    const float z =
+                        (e0 * scale_fast) * v[0].z + (e1 * scale_fast) * v[1].z
+                        + (e2 * scale_fast) * v[2].z;
+                    if (!depth_tested || depth_passes(depth_func, z, depth_row[x])) {
+                        std::uint32_t& pixel = pixel_row[x];
+                        float dr = static_cast<float>((pixel >> 16) & 0xFFu) / 255.0f;
+                        float dg = static_cast<float>((pixel >> 8) & 0xFFu) / 255.0f;
+                        const float db = static_cast<float>(pixel & 0xFFu) / 255.0f;
+
+                        float rr = fr;
+                        float rg = fg;
+                        float rb = fb;
+                        float ra = fa;
+                        if (blended) {
+                            rr = fr * fa + dr * (1.0f - fa);
+                            rg = fg * fa + dg * (1.0f - fa);
+                            rb = fb * fa + db * (1.0f - fa);
+                            ra = fa;
+                        }
+
+                        const auto to_byte = [](float value) {
+                            return static_cast<std::uint32_t>(
+                                std::clamp(value, 0.0f, 1.0f) * 255.0f + 0.5f
+                            );
+                        };
+                        pixel = (mask[3] ? to_byte(ra) : pixel >> 24) << 24
+                            | (mask[0] ? to_byte(rr) : (pixel >> 16) & 0xFFu) << 16
+                            | (mask[1] ? to_byte(rg) : (pixel >> 8) & 0xFFu) << 8
+                            | (mask[2] ? to_byte(rb) : pixel & 0xFFu);
+                        if (depth_written) {
+                            depth_row[x] = z;
+                        }
+                    }
+                }
+                e0 += step0_x;
+                e1 += step1_x;
+                e2 += step2_x;
+            }
+
+            row0 += step0_y;
+            row1 += step1_y;
+            row2 += step2_y;
+        }
+
         return;
     }
 
