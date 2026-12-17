@@ -39,11 +39,12 @@ static const float triangle[3][VERTEX_FLOATS] = {
 	{ 0.75f, -0.75f, 0.0f, 0.9f, 0.5f, 1.0f, 0.0f, 0.0f, 1.0f, 1.0f, 0.0f },
 };
 
+/* The usages xsc gives each location: 0 is POSITION, 1 COLOR, 2 TEXCOORD, then TEXCOORD 1... */
 static const XsdkVertexElement layout[] = {
 	{ .usage = XSDK_USAGE_POSITION, .usage_index = 0, .format = XSDK_VERTEX_FLOAT3, .offset_bytes = 0 },
-	{ .usage = XSDK_USAGE_TEXCOORD, .usage_index = 0, .format = XSDK_VERTEX_FLOAT3, .offset_bytes = 12 },
-	{ .usage = XSDK_USAGE_COLOR, .usage_index = 0, .format = XSDK_VERTEX_FLOAT4, .offset_bytes = 24 },
-	{ .usage = XSDK_USAGE_FOG, .usage_index = 0, .format = XSDK_VERTEX_FLOAT1, .offset_bytes = 40 },
+	{ .usage = XSDK_USAGE_COLOR, .usage_index = 0, .format = XSDK_VERTEX_FLOAT3, .offset_bytes = 12 },
+	{ .usage = XSDK_USAGE_TEXCOORD, .usage_index = 0, .format = XSDK_VERTEX_FLOAT4, .offset_bytes = 24 },
+	{ .usage = XSDK_USAGE_TEXCOORD, .usage_index = 1, .format = XSDK_VERTEX_FLOAT1, .offset_bytes = 40 },
 };
 
 /* The triangle's vertices in GPU memory, or NULL. */
