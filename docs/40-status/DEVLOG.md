@@ -1347,6 +1347,10 @@ Rodar no console o XEX com o runtime de 32 bits (janelas) e ler o log.
   textura só roda quando a coordenada sai da textura e o blend usual (As, 1-As, ADD) tem caminho
   direto; na escala, o mapeamento de colunas e linhas de destino é pré-computado. A escala caiu
   de ~50 ms para ~13 ms; o desenho continua o alvo.
+- **Novas medições (PC, i3 2,2 GHz)**: fill de tela cheia com blend padrão 15,4 ms no caminho
+  geral e 3,5 ms no caminho rápido de cor constante (inteiro, sem clamp float por canal); fill
+  texturizado 26 ms (nearest) e 52 ms (linear) - o caminho texturizado é o que domina o console.
+  Interpolar só o que o shader lê (stq/fog) rendeu pouco; o custo está no laço por pixel.
 - **Log das pictures**: as primeiras 8 pictures dizem tamanho, bits, swizzle, endereço e
   retângulo (ou por que não desenharam). Uma boot picture de 512x448 32 bits é decodificada da
   memória; ela era desenhada no frame na hora do registro e o clear do GS, executado depois no
