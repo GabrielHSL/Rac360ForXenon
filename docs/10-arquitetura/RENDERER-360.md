@@ -1,6 +1,11 @@
 # Renderer do 360 pelo caminho C (replay do GS)
 
-- **Status:** em implementação (primeira fatia)
+- **Status:** em implementação (fatia 2 pela 2b: shader próprio mínimo)
+- **Mudança de rumo (2026-12-16):** a rota de portar os shaders do port pelo `xsc`
+  foi **posta de lado** (2a) e adotada a **2b**: manter o interpretador GS e o
+  encaixe `openrac::gl`, escrevendo o nosso par de shaders Xenos mínimo, que
+  cresce por recurso. O `direct.frag` do port foi restaurado ao original; as
+  regras descobertas do `xsc` abaixo continuam valendo como referência.
 - **Data:** 2026-12-16
 - **Relacionado:** ADR-007 (decisão C), ADR-009, P23
 

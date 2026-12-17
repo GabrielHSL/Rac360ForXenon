@@ -67,9 +67,9 @@ bool alpha_passes(float a) {
 vec4 sample_scaled_picture(vec2 uv) {
     vec2 size = vec2(textureSize(tex_T0, 0));
     vec2 texel = uv * size;
-    // No branch in a helper (the Xenos compiler refuses control flow there): both are computed
-    // and the scale picks one.
-    vec4 plain = texture(tex_T0, uv);
+    if (max(length(dFdx(texel)), length(dFdy(texel))) >= 1.0) {
+        return texture(tex_T0, uv);
+    }
     vec2 centre = floor(texel - 0.5) + 0.5;
     vec2 f = texel - centre;
     vec2 w0 = f * (-0.5 + f * (1.0 - 0.5 * f));
@@ -86,8 +86,7 @@ vec4 sample_scaled_picture(vec2 uv) {
              + texture(tex_T0, vec2(after.x, near.y)) * (w3.x * w12.y)
              + texture(tex_T0, vec2(near.x, after.y)) * (w12.x * w3.y);
     float weight = w12.x * w0.y + w0.x * w12.y + w12.x * w12.y + w3.x * w12.y + w12.x * w3.y;
-    vec4 filtered = clamp(sum / max(weight, 1e-6), 0.0, 1.0);
-    return max(length(dFdx(texel)), length(dFdy(texel))) >= 1.0 ? plain : filtered;
+    return clamp(sum / weight, 0.0, 1.0);
 }
 
 void main() {
