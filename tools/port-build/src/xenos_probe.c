@@ -63,7 +63,6 @@ static volatile uint32_t *upload_triangle(void)
 
 int main(void)
 {
-	(void)xsdk_log_open();
 	xsdk_log_write("probe: the Xenos triangle");
 
 	const NTSTATUS status = xsdk_gpu_open();
