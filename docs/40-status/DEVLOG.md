@@ -1180,3 +1180,15 @@ Rodar no console o XEX com o runtime de 32 bits (janelas) e ler o log.
 ### Resultado no console (fatia 1)
 - `Xenos Probe/default.xex` rodou no console e desenhou o triângulo colorido sobre
   fundo cinza perfeitamente: o caminho GPU (shader, draw, resolve, display) está provado.
+
+## 2026-12-16 · Sessão 63 — Pipeline de shaders 360 medido
+
+### O que foi feito
+- `glslang` 16.3.0 compilado do fonte do port; `libxsc.so` do host localizado.
+- Testado o pipeline GLSL → SPIR-V → Xenos nos 18 `.vert`/`.frag` do renderer, com `-G
+  --auto-map-locations` (o `xsc` aceita SPIR-V de OpenGL).
+
+### Resultado
+- 13/18 passam no glslang; 5 chegam a microcódigo Xenos pelo xsc. As 13 falhas
+  restantes são por shader (erros do glslang ou `xsc: refused/malformed`).
+- O header Xenos gerado tem o mesmo magic da sonda do triângulo.
