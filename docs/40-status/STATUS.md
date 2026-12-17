@@ -10,7 +10,9 @@ Atualizado em: **2026-12-17**
   desenha o 2D do jogo no console: texto legal, "Press Start" e o menu sim/não com os ícones
   dos botões respondem ao pad. As pictures nativas (boot, fundos) foram implementadas e o
   frame é medido (desenho × escala) no log. O frame ainda está lento.
-- **Próximo passo exato:** M11 - o renderer do mundo. O replay 2D chegou ao seu limite (a tela
+- **Próximo passo exato:** o prompt da próxima sessão está em
+  `docs/40-status/PROMPT-PROXIMA-SESSAO.md` (testar o log do último XEX e fechar o M11 + VMX).
+  Em resumo: M11 - o renderer do mundo. O replay 2D chegou ao seu limite (a tela
   de título depois do save é 3D e fica preta). O harness no PC (`OPENRAC_SOFT_REPLAY=ON`,
   `OPENRAC_SOFT_PAD` para navegar, frames em PPM) reproduz o fluxo do console e é onde validar.
   Para o 3D há dois caminhos: portar os world renderers do port para o GL em software (lento,
