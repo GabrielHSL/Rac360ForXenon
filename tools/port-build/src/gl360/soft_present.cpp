@@ -11,6 +11,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstring>
+#include <format>
 #include <memory>
 #include <string>
 #include <vector>
@@ -73,7 +74,6 @@ struct Replay {
     bool failed = false;
     std::uint64_t frames = 0;
     std::uint64_t submitted = 0;
-    bool described = false;
 };
 
 Replay& replay() {
@@ -269,12 +269,11 @@ void present(std::uint32_t* pixels, int width, int height, int pitch) {
     const std::size_t queued_draws = r.direct->interpreter().draws().size();
     const std::size_t queued_vertices = r.direct->interpreter().vertices().size();
 
-    // The first frame with draws says what each one is.
-    if (!r.described && queued_draws != 0) {
-        r.described = true;
+    // Every 120th frame's draws, what each one is.
+    if ((r.frames + 1) % 120 == 1 && queued_draws != 0) {
         const auto& draws = r.direct->interpreter().draws();
         const auto& vertices = r.direct->interpreter().vertices();
-        for (std::size_t i = 0; i < draws.size() && i < 12; ++i) {
+        for (std::size_t i = 0; i < draws.size() && i < 16; ++i) {
             const renderer::DirectDraw& d = draws[i];
             float min_x = 1e9f;
             float max_x = -1e9f;
@@ -286,9 +285,21 @@ void present(std::uint32_t* pixels, int width, int height, int pitch) {
                 min_y = std::min(min_y, vertices[at].y);
                 max_y = std::max(max_y, vertices[at].y);
             }
+            const std::uint8_t* const colour =
+                d.count != 0 && d.first < vertices.size() ? vertices[d.first].rgba : nullptr;
             log::info(
-                "replay: draw {} target {} textured {} count {} at {}..{} {}..{}",
-                i, d.state.target, d.state.textured, d.count, min_x, max_x, min_y, max_y
+                "replay: draw {} target {} textured {} count {} rgba {} at {}..{} {}..{}",
+                i,
+                d.state.target,
+                d.state.textured,
+                d.count,
+                colour != nullptr
+                    ? std::format("{:02x}{:02x}{:02x}{:02x}", colour[0], colour[1], colour[2], colour[3])
+                    : std::string("--"),
+                min_x,
+                max_x,
+                min_y,
+                max_y
             );
         }
     }
@@ -342,7 +353,8 @@ void present(std::uint32_t* pixels, int width, int height, int pitch) {
         }
     }
 
-    // The frame as a coarse text map, every 120 frames: a lit cell shows what is on screen.
+    // The frame as a coarse colour map, every 120 frames: R/G/B by the dominant channel, a
+    // capital when bright.
     if (r.frames % 120 == 1) {
         constexpr int kMapWidth = 48;
         constexpr int kMapHeight = 14;
@@ -353,15 +365,30 @@ void present(std::uint32_t* pixels, int width, int height, int pitch) {
                 const int x1 = std::max((column + 1) * kWidth / kMapWidth, x0 + 1);
                 const int y0 = row * kHeight / kMapHeight;
                 const int y1 = std::max((row + 1) * kHeight / kMapHeight, y0 + 1);
-                std::uint32_t sum = 0;
+                std::uint32_t red = 0;
+                std::uint32_t green = 0;
+                std::uint32_t blue = 0;
                 for (int y = y0; y < y1; ++y) {
                     for (int x = x0; x < x1; ++x) {
                         const std::uint32_t pixel = r.frame[static_cast<std::size_t>(y) * kWidth + x];
-                        sum += ((pixel >> 16) & 0xFF) + ((pixel >> 8) & 0xFF) + (pixel & 0xFF);
+                        red += (pixel >> 16) & 0xFF;
+                        green += (pixel >> 8) & 0xFF;
+                        blue += pixel & 0xFF;
                     }
                 }
-                const std::uint32_t luma = sum / static_cast<std::uint32_t>((x1 - x0) * (y1 - y0) * 3);
-                line += " .:-=+*#%@"[std::min<std::uint32_t>(luma / 26, 9)];
+                const std::uint32_t cells = static_cast<std::uint32_t>((x1 - x0) * (y1 - y0));
+                red /= cells;
+                green /= cells;
+                blue /= cells;
+                const std::uint32_t most = std::max({red, green, blue});
+                // A dark cell is a space; else the dominant channel, upper case when bright.
+                if (most < 8) {
+                    line += ' ';
+                } else if (most < 64) {
+                    line += red == most ? 'r' : green == most ? 'g' : blue == most ? 'b' : 'w';
+                } else {
+                    line += red == most ? 'R' : green == most ? 'G' : blue == most ? 'B' : 'W';
+                }
             }
             log::info("replay: |{}|", line);
         }
