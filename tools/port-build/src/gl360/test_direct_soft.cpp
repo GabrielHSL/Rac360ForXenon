@@ -158,6 +158,23 @@ int main(int argc, char** argv) {
     check(((texel >> 16) & 0xFF) < 0x20, "the textured sprite's red is the texel's low ramp");
     check(((texel >> 8) & 0xFF) > 0xD0, "the textured sprite's green is the texel's high ramp");
 
+    // A 32-bit picture transferred into the draw buffer (the boot pictures): the interpreter
+    // draws it into the frame as well as keeping it as a texture (GifInterpreter::draw_frame_upload).
+    test::GifBuilder picture;
+    std::vector<std::uint8_t> band;
+    for (int i = 0; i < 64 * 32; ++i) {
+        band.insert(band.end(), {0x40, 0x80, 0xC0, 0x80});
+    }
+    picture.image(0x1000, 8, gs::kPsmct32, 64, 32, band);
+    check(direct.submit(picture.bytes), "the picture transfer is read");
+    const bool drawn = std::any_of(
+        direct.interpreter().draws().begin(),
+        direct.interpreter().draws().end(),
+        [](const DirectDraw& d) { return d.state.textured && d.state.target == 0 && d.count != 0; }
+    );
+    check(drawn, "a picture transferred into the draw buffer is drawn into the frame");
+    direct.flush(state);
+
     std::printf("%s: %d failure(s)\n", failures == 0 ? "PASS" : "FAIL", failures);
     return failures == 0 ? 0 : 1;
 }
