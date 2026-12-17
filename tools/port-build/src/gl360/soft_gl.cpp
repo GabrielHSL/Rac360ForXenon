@@ -925,17 +925,20 @@ void glClear(GLbitfield mask) {
     const ColourView colour = colour_view(state().draw_framebuffer);
     const DepthView depth = depth_view(state().draw_framebuffer);
 
+    // The target's size: its colour, or its depth alone (a shadow map).
+    const int area_width = colour.valid() ? colour.width : depth.width;
+    const int area_height = colour.valid() ? colour.height : depth.height;
+
     // The region cleared: the whole target, or the scissor.
     int x0 = 0;
     int y0 = 0;
-    int x1 = colour.width;
-    int y1 = colour.height;
+    int x1 = area_width;
+    int y1 = area_height;
     if (state().scissor) {
-        const int height = colour.height;
-        x0 = std::clamp(state().scissor_box[0], 0, colour.width);
-        y0 = std::clamp(height - (state().scissor_box[1] + state().scissor_box[3]), 0, height);
-        x1 = std::clamp(state().scissor_box[0] + state().scissor_box[2], 0, colour.width);
-        y1 = std::clamp(height - state().scissor_box[1], 0, height);
+        x0 = std::clamp(state().scissor_box[0], 0, area_width);
+        y0 = std::clamp(area_height - (state().scissor_box[1] + state().scissor_box[3]), 0, area_height);
+        x1 = std::clamp(state().scissor_box[0] + state().scissor_box[2], 0, area_width);
+        y1 = std::clamp(area_height - state().scissor_box[1], 0, area_height);
     }
 
     // The depth first: clear depth is GL's window depth, the same 0..1.
@@ -1448,7 +1451,7 @@ void glVertexAttribPointer(
     }
 
     AttribPointer& attribute = vao->attributes[index];
-    attribute.enabled = attribute.enabled || true;
+    attribute.enabled = true;
     attribute.buffer = state().bound_array_buffer;
     attribute.size = size;
     attribute.type = type;
