@@ -1258,3 +1258,15 @@ Rodar no console o XEX com o runtime de 32 bits (janelas) e ler o log.
 - Texturas (PSMCT32 primeiro), alpha test, blend e a ponte com o interpretador GS do port.
 - Estendido: textura (modulate, unidade 0x80), alpha test e blend por alpha de origem; testes novos no PC (textura, alpha test rejeitando, blend misturando) - PASS.
 - Interpolação com correção de perspectiva (w por vértice), com teste comparando ao caso plano: PASS.
+
+## 2026-12-16 · Sessão 70 — P13: hero attachments sem base plana
+
+### O que foi feito
+- `hero_attachments.c`: com `ram == NULL` (as janelas do 360, sem base plana), os acessos vão por `G()` com os helpers LE; o caminho de testes com buffer continua igual.
+- `front_end.c` já passava `openrac_guest_base` (NULL no 360), então o shadow map deixa de receber 0 à força.
+
+### Resultado
+- Build 360 e PC linkam; teste do runtime no PC passa; `default.xex` reempacotado.
+
+### Pendência
+- P13: restam `mods.cpp` (API de mods) e `asm_part.h` (partes no Android), ambos não-boot, e a validação visual de um nível (renderer).

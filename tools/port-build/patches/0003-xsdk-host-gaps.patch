@@ -5895,6 +5895,64 @@ index ae70949..86c3f6c 100644
  
      /* A class that lacks the sequence: swimming, or nothing. */
      if (pclass != 0 && !has_sequence(pclass, seq)) {
+diff --git a/port/game/rac1/host/hero_attachments.c b/port/game/rac1/host/hero_attachments.c
+index 475561f..40ed705 100644
+--- a/port/game/rac1/host/hero_attachments.c
++++ b/port/game/rac1/host/hero_attachments.c
+@@ -7,14 +7,34 @@
+ 
+ #include <string.h>
+ 
+-/* Reads a game pointer without alignment assumptions; callers validate the complete hero state. */
++#if defined(__XSDK__)
++#include "openrac/guest.h"
++#endif
++
++/* Reads a game pointer without alignment assumptions; callers validate the complete hero state.
++ * With no flat RAM buffer (the 360's windows), the address is read through G. */
+ static uint32_t address_at(const uint8_t* ram, size_t offset) {
++#if defined(__XSDK__)
++    if (ram == NULL) {
++        return openrac_ld_u32(G((gaddr)offset));
++    }
++#endif
+     uint32_t address;
+ 
+     memcpy(&address, ram + offset, sizeof(address));
+     return address;
+ }
+ 
++/* Reads the byte at game address OFFSET, from RAM or through G. */
++static uint8_t byte_at(const uint8_t* ram, size_t offset) {
++#if defined(__XSDK__)
++    if (ram == NULL) {
++        return ((const uint8_t*)G((gaddr)offset))[0];
++    }
++#endif
++    return ram[offset];
++}
++
+ /* Appends a unique, complete moby record while retaining body-first order. */
+ static unsigned append(
+     uint32_t* addresses, unsigned count, unsigned capacity, uint32_t address, size_t size
+@@ -41,7 +61,7 @@ unsigned openrac_rac1_hero_attachments(
+     const uint8_t* ram, size_t size, uint32_t hero, uint32_t* addresses, unsigned capacity
+ ) {
+     /* HeroAttachState ends its body pointer at 0x2084 (seen in game code: level_hero_attach.c). */
+-    if (!ram || !addresses || !capacity || !hero || hero > size || size - hero < 0x2084) {
++    if (!addresses || !capacity || !hero || hero > size || size - hero < 0x2084) {
+         return 0;
+     }
+ 
+@@ -57,7 +77,7 @@ unsigned openrac_rac1_hero_attachments(
+         const size_t at = hero + 0x1070 + slot * 0x50;
+ 
+         /* Thrown equipment resumes independent world casting until attached again. */
+-        if (ram[at + 0x3A]) {
++        if (byte_at(ram, at + 0x3A)) {
+             continue;
+         }
+ 
 diff --git a/port/game/rac1/host/hero_down.c b/port/game/rac1/host/hero_down.c
 index 052e492..4e8142b 100644
 --- a/port/game/rac1/host/hero_down.c
