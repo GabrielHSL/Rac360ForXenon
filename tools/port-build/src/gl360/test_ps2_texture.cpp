@@ -59,6 +59,18 @@ int main() {
         }
     }
 
+    // The whole picture decoded agrees with the pixel reads, row by row.
+    const std::vector<std::vector<std::uint32_t>> picture = openrac::soft::decode(texture);
+
+    for (int y = 0; y < kHeight; ++y) {
+        for (int x = 0; x < kWidth; ++x) {
+            if (picture[static_cast<std::size_t>(y)][static_cast<std::size_t>(x)]
+                != openrac::soft::texel32(texture, x, y)) {
+                ++failures;
+            }
+        }
+    }
+
     std::printf("%s: %d failure(s)\n", failures == 0 ? "PASS" : "FAIL", failures);
     return failures == 0 ? 0 : 1;
 }

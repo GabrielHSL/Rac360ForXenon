@@ -25,4 +25,25 @@ std::uint32_t texel32(const ChipTexture& texture, int x, int y) {
         | static_cast<std::uint32_t>(at[2]) << 16 | static_cast<std::uint32_t>(at[3]) << 24;
 }
 
+std::vector<std::vector<std::uint32_t>> decode(const ChipTexture& texture) {
+    std::vector<std::vector<std::uint32_t>> rows;
+
+    // Nothing to decode: no rows.
+    if (!texture.valid()) {
+        return rows;
+    }
+
+    rows.resize(static_cast<std::size_t>(texture.height));
+
+    for (int y = 0; y < texture.height; ++y) {
+        rows[static_cast<std::size_t>(y)].resize(static_cast<std::size_t>(texture.width));
+
+        for (int x = 0; x < texture.width; ++x) {
+            rows[static_cast<std::size_t>(y)][static_cast<std::size_t>(x)] = texel32(texture, x, y);
+        }
+    }
+
+    return rows;
+}
+
 }  // namespace openrac::soft

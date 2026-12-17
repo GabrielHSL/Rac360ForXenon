@@ -8,6 +8,7 @@
 #pragma once
 
 #include <cstdint>
+#include <vector>
 
 namespace openrac::soft {
 
@@ -27,5 +28,10 @@ struct ChipTexture {
 
 // The pixel at x, y of a PSMCT32 texture, as 0xAARRGGBB (the chip's word is RGBA, little-endian).
 std::uint32_t texel32(const ChipTexture& texture, int x, int y);
+
+// The whole texture in raster order, 0xAARRGGBB, one vector a row: what the software
+// rasterizer's DrawState samples (it takes linear pixels, so the chip's layout is decoded once a
+// texture, not once a pixel).
+std::vector<std::vector<std::uint32_t>> decode(const ChipTexture& texture);
 
 }  // namespace openrac::soft
