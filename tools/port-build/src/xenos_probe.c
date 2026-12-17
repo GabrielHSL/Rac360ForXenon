@@ -12,7 +12,7 @@
 #include <stdint.h>
 #include <string.h>
 
-#include "xenos_probe_shaders.h"
+#include "shaders/direct360_shaders.h"
 #include "xsdk/display.h"
 #include "xsdk/gpu.h"
 #include "xsdk/kernel.h"
@@ -28,21 +28,22 @@ enum {
 	FRAME_MS = 16,
 	FENCE_TIMEOUT_MS = 1000,
 	CLEAR_ARGB = 0xFF202020,
-	VERTEX_FLOATS = 8,
+	VERTEX_FLOATS = 11,
 	STRIDE_BYTES = VERTEX_FLOATS * 4,
-	COLOR_OFFSET_BYTES = 16,
 };
 
-/* Position in clip space, then colour: red at the top, green bottom left, blue bottom right. */
+/* direct360.vert's inputs: position in clip space, stq, the chip's colour, fog. */
 static const float triangle[3][VERTEX_FLOATS] = {
-	{ 0.0f, 0.75f, 0.0f, 1.0f, 1.0f, 0.0f, 0.0f, 1.0f },
-	{ -0.75f, -0.75f, 0.0f, 1.0f, 0.0f, 1.0f, 0.0f, 1.0f },
-	{ 0.75f, -0.75f, 0.0f, 1.0f, 0.0f, 0.0f, 1.0f, 1.0f },
+	{ 0.0f, 0.75f, 0.0f, 0.5f, 0.5f, 1.0f, 1.0f, 0.0f, 0.0f, 1.0f, 0.0f },
+	{ -0.75f, -0.75f, 0.0f, 0.5f, 0.9f, 1.0f, 0.0f, 1.0f, 0.0f, 1.0f, 0.0f },
+	{ 0.75f, -0.75f, 0.0f, 0.9f, 0.5f, 1.0f, 0.0f, 0.0f, 1.0f, 1.0f, 0.0f },
 };
 
 static const XsdkVertexElement layout[] = {
-	{ .usage = XSDK_USAGE_POSITION, .usage_index = 0, .format = XSDK_VERTEX_FLOAT4, .offset_bytes = 0 },
-	{ .usage = XSDK_USAGE_COLOR, .usage_index = 0, .format = XSDK_VERTEX_FLOAT4, .offset_bytes = COLOR_OFFSET_BYTES },
+	{ .usage = XSDK_USAGE_POSITION, .usage_index = 0, .format = XSDK_VERTEX_FLOAT3, .offset_bytes = 0 },
+	{ .usage = XSDK_USAGE_TEXCOORD, .usage_index = 0, .format = XSDK_VERTEX_FLOAT3, .offset_bytes = 12 },
+	{ .usage = XSDK_USAGE_COLOR, .usage_index = 0, .format = XSDK_VERTEX_FLOAT4, .offset_bytes = 24 },
+	{ .usage = XSDK_USAGE_FOG, .usage_index = 0, .format = XSDK_VERTEX_FLOAT1, .offset_bytes = 40 },
 };
 
 /* The triangle's vertices in GPU memory, or NULL. */
@@ -80,8 +81,8 @@ int main(void)
 	XsdkShader vertex = { .microcode = NULL };
 	XsdkShader pixel = { .microcode = NULL };
 	const bool loaded =
-		NT_SUCCESS(xsdk_shader_load(&vertex, triangle_vertex_shader, sizeof triangle_vertex_shader)) &&
-		NT_SUCCESS(xsdk_shader_load(&pixel, triangle_pixel_shader, sizeof triangle_pixel_shader));
+		NT_SUCCESS(xsdk_shader_load(&vertex, direct360_vertex, sizeof direct360_vertex)) &&
+		NT_SUCCESS(xsdk_shader_load(&pixel, direct360_pixel, sizeof direct360_pixel));
 	const bool patched = loaded &&
 		NT_SUCCESS(xsdk_shader_set_vertex_layout(
 			&vertex, layout, sizeof layout / sizeof layout[0], (const uint32_t[]){ STRIDE_BYTES }));

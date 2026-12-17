@@ -1241,3 +1241,4 @@ Rodar no console o XEX com o runtime de 32 bits (janelas) e ler o log.
 
 ### Resultado
 - Os dois compilam para microcódigo Xenos (100 e 500 words).
+- A sonda do console (`openrac_xenos_probe`) passou a usar o nosso par de shaders (`direct360_shaders.h`, gerado do GLSL) com o layout de vértices do `direct360.vert` (posição, stq, cor, fog): o próximo passo é validá-la no console.
