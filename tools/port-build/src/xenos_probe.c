@@ -90,9 +90,12 @@ int main(void)
 
 	/* The literal constants the shaders read: a register left unwritten holds 0. */
 	if (loaded) {
-		xsdk_gpu_set_vertex_constants(
-			DIRECT360_VERTEX_LITERAL0, direct360_vertex_literal0, 1);
-		xsdk_gpu_set_pixel_constants(DIRECT360_PIXEL_LITERAL0, direct360_pixel_literal0, 1);
+		for (uint32_t i = 0; i < DIRECT360_VERTEX_LITERALS; i++) {
+			xsdk_gpu_set_vertex_constants(direct360_vertex_literals[i].reg, direct360_vertex_literals[i].values, 1);
+		}
+		for (uint32_t i = 0; i < DIRECT360_PIXEL_LITERALS; i++) {
+			xsdk_gpu_set_pixel_constants(direct360_pixel_literals[i].reg, direct360_pixel_literals[i].values, 1);
+		}
 	}
 	volatile uint32_t *const vertices = upload_triangle();
 	const uint32_t buffer_bytes = xsdk_gpu_resolve_bytes(WIDTH, HEIGHT);
