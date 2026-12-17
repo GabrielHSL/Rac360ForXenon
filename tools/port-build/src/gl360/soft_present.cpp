@@ -217,6 +217,10 @@ bool start() {
 
 }  // namespace
 
+void set_draw_buffer(std::uint32_t block, int lines) {
+    renderer::set_draw_buffer_block(block, lines);
+}
+
 void submit(std::uint32_t chain) {
     if (!start() || chain == 0) {
         return;

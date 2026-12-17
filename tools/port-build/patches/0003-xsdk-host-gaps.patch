@@ -2648,7 +2648,25 @@
          }
  
          log::debug("frame {}: DMA chain at {:#010x} to channel {:#010x}", g_frame, tag, channel);
-@@ -901,7 +911,7 @@
+@@ -360,6 +370,17 @@
+             // the game's copy of the draw buffer into the display was drawn from an empty texture over
+             // the picture (the PAL game in its 60 Hz mode showed its menus over black), and the frame
+             // the pause menu reads back came out 32 lines short (a black band at the bottom).
++#if defined(OPENRAC_XSDK_RENDER)
++            // The draw buffer follows the display buffer, as the frontend's renderer is told
++            // below (a 512-line display puts it at block 0x1000, a 448-line one at 0xE00).
++            if (d->frame_width > 0 && d->height > 0) {
++                openrac::replay::set_draw_buffer(
++                    static_cast<std::uint32_t>(d->frame_base) * 32
++                        + static_cast<std::uint32_t>(d->height * d->frame_width),
++                    d->height >= 512 ? 448 : 416
++                );
++            }
++#endif
+ #ifdef OPENRAC_FRONTEND
+             // Display changes replace globals read by the pending snapshot, so drain it first.
+             if (d->frame_width > 0 && d->height > 0 && frontend::finish_render()) {
+@@ -901,7 +922,7 @@
          for (std::size_t j = 0; j < count; ++j) {
              // A joint not marked keeps what the game wrote.
              if (mark[j] != 0) {
@@ -2657,7 +2675,7 @@
              }
          }
  #else
-@@ -1134,6 +1144,46 @@
+@@ -1134,6 +1155,46 @@
  
  int openrac_game_pad(int port, uint16_t* buttons, uint8_t analog[4]) {
      return c_boundary::call("openrac_game_pad", 0, [&]() -> int {

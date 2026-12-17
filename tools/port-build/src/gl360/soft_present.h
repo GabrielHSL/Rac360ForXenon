@@ -13,6 +13,10 @@
 
 namespace openrac::replay {
 
+// The game's display changed: where its draw buffer starts (a GS block) and how many lines it
+// has, as the frontend tells the renderer (program/game_host.cpp).
+void set_draw_buffer(std::uint32_t block, int lines);
+
 // A display list sent to VIF1: its first DMA tag in game memory. Reads it, keeps the DIRECT data
 // and hands it to the direct renderer.
 void submit(std::uint32_t chain);
