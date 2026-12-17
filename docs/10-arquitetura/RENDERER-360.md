@@ -87,6 +87,12 @@ console e é o que permite comparar saída.
      e 3 erros do glslang (`tfrag.vert`, `tfrag.frag`, `tie.frag`) - cada shader
      é um caso a portar. O header Xenos gerado começa com o mesmo magic
      (`0x102A1101`) do shader da sonda.
+   - **Os shaders não são arquivos completos**: o runtime os monta em C++
+     concatenando trechos (ex.: `world/tfrag.vert` usa `kNoLights` de
+     `world_lights.glsl`, sem `#include` nenhum no arquivo) e injeta os aliases
+     `mp_*`. O pipeline offline precisa replicar a ordem de montagem que o
+     renderer de PC usa (está no C++ do renderer) - é o próximo passo antes de
+     portar os shaders que falham.
 3. **Primeiro shader do GS** traduzido (triângulo texturizado do mundo).
 4. **Título desenha** (menus) e depois **um nível**, comparando com o build x86.
 5. **Medir fps** e otimizar (VU1, batches, eDRAM).
