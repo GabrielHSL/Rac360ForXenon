@@ -11676,3 +11676,55 @@ index 9405531..77bc02c 100644
          g_display->present();
      }
  }
+--- a/port/game/common/lib/mc.c
++++ b/port/game/common/lib/mc.c
+@@ -47,6 +47,18 @@
+ #define make_dir(p) mkdir((p), 0755)
+ #endif
+ 
++/* Makes DIR when it is not there yet: the console's mkdir logs a collision every time it is asked
++ * for one that exists (the card folder is made again each frame), so the check comes first. */
++static void make_dir_once(const char* dir) {
++    struct stat st;
++
++    if (stat(dir, &st) == 0) {
++        return;
++    }
++
++    make_dir(dir);
++}
++
+ #ifndef S_ISDIR
+ #define S_ISDIR(m) (((m) & S_IFMT) == S_IFDIR)
+ #endif
+@@ -474,8 +486,8 @@
+ 
+     /* The first card is always inserted, so its folder is made when it is missing (made again,
+      * the console's mkdir logs the collision every time it is asked). */
+-    if (port == 0 && stat(path, &st) != 0) {
+-        make_dir(path);
++    if (port == 0) {
++        make_dir_once(path);
+     }
+ 
+     return stat(path, &st) == 0;
+@@ -812,7 +824,7 @@
+         return 0;
+     }
+ 
+-    make_dir(out);
++    make_dir_once(out);
+ 
+     return snprintf(out, size, "%s/%s/%s", root, card_folder, name) < (int)size;
+ }
+@@ -1057,8 +1069,8 @@
+         return 0;
+     }
+ 
+-    make_dir(backup_dir);
+-    make_dir(copy);
++    make_dir_once(backup_dir);
++    make_dir_once(copy);
+ 
+     /* A folder that cannot be listed leaves no backup to restore from. */
+     if (!is_dir(copy) || !each_name(folder, copy_into_backup, copy)) {
