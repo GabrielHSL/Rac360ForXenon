@@ -90,9 +90,12 @@ console e é o que permite comparar saída.
    - **Os shaders não são arquivos completos**: o runtime os monta em C++
      concatenando trechos (ex.: `world/tfrag.vert` usa `kNoLights` de
      `world_lights.glsl`, sem `#include` nenhum no arquivo) e injeta os aliases
-     `mp_*`. O pipeline offline precisa replicar a ordem de montagem que o
-     renderer de PC usa (está no C++ do renderer) - é o próximo passo antes de
-     portar os shaders que falham.
+     `mp_*`. A montagem foi replicada offline (compose do
+     `world/shader_sources.cpp` + injeção dos aliases): os 4 estágios de
+     `tfrag`/`tie` passam no `glslang -G --auto-map-locations
+     --auto-map-bindings` e o **`xsc` recusa os 4**. O próximo passo é bisseccionar
+     o que o `xsc` recusa (o erro não traz detalhe pelo wrapper Python) e portar
+     esses shaders.
 3. **Primeiro shader do GS** traduzido (triângulo texturizado do mundo).
 4. **Título desenha** (menus) e depois **um nível**, comparando com o build x86.
 5. **Medir fps** e otimizar (VU1, batches, eDRAM).

@@ -1193,3 +1193,13 @@ Rodar no console o XEX com o runtime de 32 bits (janelas) e ler o log.
   restantes são por shader (erros do glslang ou `xsc: refused/malformed`).
 - O header Xenos gerado tem o mesmo magic da sonda do triângulo.
 - Com os aliases `mp_*` injetados (fp32): 14/18 no glslang e ainda 5 no xsc; o resto é `xsc: refused/malformed` ou falta de define nos shaders de mundo.
+
+## 2026-12-16 · Sessão 64 — Montagem offline dos shaders de mundo
+
+### O que foi feito
+- Replicada offline a montagem do renderer: `compose` (primeira linha do estágio + trechos + `#line 2` + resto) e a injeção dos aliases `mp_*`.
+- Flags necessárias: `-G --auto-map-locations --auto-map-bindings`.
+
+### Resultado
+- `tfrag`/`tie` (vert e frag) passam no glslang e o `xsc` recusa os 4.
+- Próximo: bisseccionar o que o xsc recusa.
