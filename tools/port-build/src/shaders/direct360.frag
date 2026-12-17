@@ -10,7 +10,10 @@ in vec3 v_stq;
 in vec4 v_colour;
 in float v_fog;
 
+/* The texture comes with the port's gl layer binding one; until then the probe draws untextured. */
+#ifdef OPENRAC_TEXTURED
 uniform sampler2D tex_T0;
+#endif
 uniform float textured; /* 0: no texture */
 uniform float tcc;      /* 1: alpha from the texture */
 uniform float tfx;      /* 0 modulate, 1 decal, 2 highlight, 3 highlight2 */
@@ -22,7 +25,11 @@ uniform float alpha_ref;
 out vec4 out_colour;
 
 void main() {
+#ifdef OPENRAC_TEXTURED
     vec4 t = textured != 0.0 ? texture(tex_T0, v_stq.xy / v_stq.z) * 255.0 : vec4(128.0);
+#else
+    vec4 t = vec4(128.0);
+#endif
     vec4 c = v_colour;
 
     /* The chip's functions, in its units (0x80 = 1.0). */
