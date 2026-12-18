@@ -31,6 +31,13 @@ void show_movie(
 // has, as the frontend tells the renderer (program/game_host.cpp).
 void set_draw_buffer(std::uint32_t block, int lines);
 
+// The picture's shape (width / height) the game asked for: the replay shows it as a television
+// would, filling the display up to that shape (a 16:9 picture fills a 16:9 display).
+void set_picture_aspect(float aspect);
+
+// The picture's shape now: 16:9 (the console's television) unless a build or a run set another.
+float picture_aspect();
+
 // A picture the game's code asked the 2D layer to draw (openrac_frame_picture_image): decoded from
 // game memory and put in the replay's frame, as the window's frontend draws it. `rect` is in the
 // game's 2D pixels, null for the picture's own area.
@@ -52,6 +59,9 @@ void draw_frame();
 
 // Writes the replay's frame as a binary PPM picture (the PC harness).
 bool write_frame(const char* path);
+
+// Writes the display's 0xAARRGGBB picture (Xenos tiled) as a binary PPM (the PC harness).
+bool write_display(const char* path, const std::uint32_t* pixels, int width, int height, int pitch);
 
 // Draws the frame and scales it into the display's front buffer (0xAARRGGBB, first row on top,
 // Xenos tiled).

@@ -1,686 +1,5 @@
---- a/port/assets/bytes.h	2026-12-18 02:35:52.000000000 -0300
-+++ b/port/assets/bytes.h	2026-12-16 06:49:50.041866621 -0300
-@@ -24,9 +24,53 @@
- 
- namespace openrac::assets {
- 
--static_assert(
--    std::endian::native == std::endian::little, "the readers assume a little-endian host"
--);
-+// A record whose fields have a converter: it declares byte_swap(T&) beside itself (found by ADL).
-+template <typename T>
-+concept ByteSwappable = requires(T& v) { byte_swap(v); };
-+
-+// The readers give the console's little-endian data in the host's order. A scalar is reversed on
-+// a big-endian host (the 360's PowerPC) and kept on a little-endian one; a record with a
-+// byte_swap converter is converted field by field; a byte and any other record are kept.
-+template <typename T>
-+constexpr T from_le(T value) {
-+    static_assert(std::is_trivially_copyable_v<T>);
-+
-+    if constexpr (std::endian::native == std::endian::little || sizeof(T) == 1) {
-+        return value;
-+    } else if constexpr (std::is_integral_v<T> || std::is_floating_point_v<T> || std::is_enum_v<T>) {
-+        auto bytes = std::bit_cast<std::array<std::uint8_t, sizeof(T)>>(value);
-+        std::ranges::reverse(bytes);
-+        return std::bit_cast<T>(bytes);
-+    } else if constexpr (ByteSwappable<T>) {
-+        byte_swap(value);
-+        return value;
-+    } else {
-+        return value;
-+    }
-+}
-+
-+// The host's value in the console's little-endian order, for what the port writes back.
-+template <typename T>
-+constexpr T to_le(T value) {
-+    return from_le(value);  // the reversal is its own inverse
-+}
-+
-+// An array of the console's values (a Vec4, say): each element converted.
-+template <typename T, std::size_t N>
-+constexpr std::array<T, N> from_le(std::array<T, N> value) {
-+    for (T& element : value) {
-+        element = from_le(element);
-+    }
-+    return value;
-+}
-+
-+template <typename T, std::size_t N>
-+constexpr std::array<T, N> to_le(std::array<T, N> value) {
-+    for (T& element : value) {
-+        element = to_le(element);
-+    }
-+    return value;
-+}
- 
- // The short names every reader uses for the console's fixed-size integers and its 32-bit float.
- using u8 = std::uint8_t;
-@@ -122,7 +166,7 @@
- 
-         std::memcpy(&value, m_data + offset, sizeof(T));
- 
--        return value;
-+        return from_le(value);
-     }
- 
-     // Returns the `count` records of T at `offset`, one after the other; throws, naming `what`,
-@@ -146,6 +190,11 @@
-             std::memcpy(values.data(), m_data + offset, count * sizeof(T));
-         }
- 
-+        // Each record in the host's order; a byte and a record are kept.
-+        for (T& value : values) {
-+            value = from_le(value);
-+        }
-+
-         return values;
-     }
- 
-@@ -199,7 +248,7 @@
-     template <typename T>
-     void put(const T& value) {
-         static_assert(std::is_trivially_copyable_v<T>);
--        const auto bytes = std::bit_cast<std::array<u8, sizeof(T)>>(value);
-+        const auto bytes = std::bit_cast<std::array<u8, sizeof(T)>>(to_le(value));
- 
-         m_bytes.insert(m_bytes.end(), bytes.begin(), bytes.end());
-     }
-@@ -214,7 +263,8 @@
-             m_bytes.resize(offset + sizeof(T));
-         }
- 
--        std::memcpy(m_bytes.data() + offset, &value, sizeof(T));
-+        const T le = to_le(value);
-+        std::memcpy(m_bytes.data() + offset, &le, sizeof(T));
-     }
- 
-     // Appends `data`.
---- a/port/assets/disc/level.h	2026-12-18 02:35:52.000000000 -0300
-+++ b/port/assets/disc/level.h	2026-12-16 19:33:41.307085119 -0300
-@@ -33,6 +33,12 @@
-     [[nodiscard]] bool present() const { return offset >= 0 && size > 0; }
- };
- 
-+// The disc's little-endian fields in the host's order (bytes.h: from_le).
-+inline void byte_swap(ByteRange& range) {
-+    range.offset = from_le(range.offset);
-+    range.size = from_le(range.size);
-+}
-+
- // The header at the start of a level's data container: one range per member, in the record's
- // order (documented: wad_layouts_rac1.md section 2.3).
- struct LevelDataHeader {
-@@ -45,6 +51,18 @@
-     ByteRange core_data;                 // WAD-compressed
- };
- 
-+// The disc's little-endian fields in the host's order (bytes.h: from_le).
-+inline void byte_swap(LevelDataHeader& s) {
-+    byte_swap(s.overlay); // nested ByteRange
-+    byte_swap(s.sound_bank); // nested ByteRange
-+    byte_swap(s.core_index); // nested ByteRange
-+    byte_swap(s.gs_ram); // nested ByteRange
-+    byte_swap(s.hud_header); // nested ByteRange
-+    for (auto& value : s.hud_banks) { byte_swap(value); } // nested ByteRange
-+    byte_swap(s.core_data); // nested ByteRange
-+}
-+
-+
- static_assert(sizeof(LevelDataHeader) == 0x58);
- 
- // Reads the header at the start of the data container `data`; throws when it is too short.
---- a/port/assets/disc/sector_map.cpp	2026-12-18 02:35:52.000000000 -0300
-+++ b/port/assets/disc/sector_map.cpp	2026-12-16 19:04:58.994338921 -0300
-@@ -12,6 +12,13 @@
- #include <format>
- #include <string>
- 
-+#if defined(__XSDK__)
-+// The console's file calls at 64-bit offsets (tools/port-build/src/xsdk_file.c).
-+extern "C" int openrac_file_open(const char* path, void** handle);
-+extern "C" int openrac_file_read_at(void* handle, unsigned long long offset, void* buffer, unsigned size);
-+extern "C" void openrac_file_close(void* handle);
-+#endif
-+
- namespace openrac::assets::disc {
- 
- namespace {
-@@ -190,9 +197,24 @@
-         if (found == m_open.end()) {
-             // The file opened longest ago is closed to make room.
-             if (m_open.size() == kOpenFiles) {
-+#if defined(__XSDK__)
-+                openrac_file_close(m_open.begin()->file);
-+#else
-+                (void)m_open.begin();
-+#endif
-                 m_open.erase(m_open.begin());
-             }
- 
-+#if defined(__XSDK__)
-+            void* file = nullptr;
-+
-+            // A file the map names but the folder lacks is an error, not zeros.
-+            if (openrac_file_open(r.file.string().c_str(), &file) != 0 || file == nullptr) {
-+                throw IoError(std::format("cannot open {}", r.file.string()));
-+            }
-+
-+            m_open.push_back({run, file});
-+#else
-             auto file = std::make_unique<std::ifstream>(r.file, std::ios::binary);
- 
-             // A file the map names but the folder lacks is an error, not zeros.
-@@ -201,9 +223,20 @@
-             }
- 
-             m_open.push_back({run, std::move(file)});
-+#endif
-             found = m_open.end() - 1;
-         }
- 
-+#if defined(__XSDK__)
-+        // The console's read takes the 64-bit offset the lumps need.
-+        if (openrac_file_read_at(found->file, at, dst.data(), static_cast<unsigned>(from_file)) != 0) {
-+            throw IoError(
-+                std::format(
-+                    "cannot read {:#x} bytes at {:#x} of {}", from_file, at, r.file.string()
-+                )
-+            );
-+        }
-+#else
-         std::ifstream& file = *found->file;
- 
-         file.clear();
-@@ -219,6 +252,7 @@
-                 )
-             );
-         }
-+#endif
-     }
- 
-     std::memset(dst.data() + from_file, 0, dst.size() - from_file);
---- a/port/assets/disc/sector_map.h	2026-12-18 02:35:52.000000000 -0300
-+++ b/port/assets/disc/sector_map.h	2026-12-16 19:04:58.994683432 -0300
-@@ -80,8 +80,15 @@
- private:
-     // A file kept open, by its run: the last few read.
-     struct Open {
--        std::size_t run = 0;                  // The run's index in `m_runs`.
-+        std::size_t run = 0;  // The run's index in `m_runs`.
-+#if defined(__XSDK__)
-+        // Its file, the console's handle: the lumps are ~4 GB and off_t is 32-bit there. The
-+        // handles of a map's open files are not closed when it ends (the disc lives as long as
-+        // the program).
-+        void* file = nullptr;
-+#else
-         std::unique_ptr<std::ifstream> file;  // Its file, open for reading.
-+#endif
-     };
- 
-     // Returns the index of the run that holds `sector`, which must be inside the map.
---- a/port/assets/disc/toc.h	2026-12-18 02:35:52.000000000 -0300
-+++ b/port/assets/disc/toc.h	2026-12-16 06:49:26.763520705 -0300
-@@ -45,12 +45,27 @@
-     [[nodiscard]] bool empty() const { return offset == 0 && size == 0; }
- };
- 
-+// The disc's little-endian fields in the host's order (bytes.h: from_le).
-+// skipped: [[nodiscard]] bool empty() const { return offset == 0 && size == 0; }
-+inline void byte_swap(SectorRange& s) {
-+    s.offset = from_le(s.offset);
-+    s.size = from_le(s.size);
-+}
-+
-+
- // {first sector, byte count}.
- struct SectorByteRange {
-     s32 offset;  // first sector
-     s32 size;    // length in bytes
- };
- 
-+// The disc's little-endian fields in the host's order (bytes.h: from_le).
-+inline void byte_swap(SectorByteRange& s) {
-+    s.offset = from_le(s.offset);
-+    s.size = from_le(s.size);
-+}
-+
-+
- // How a global-header field addresses its lumps.
- enum class FieldKind : u8 {
-     SectorRange,      // {sector, sectors}
-@@ -115,6 +130,22 @@
-     [[nodiscard]] std::optional<std::pair<u32, u32>> region_sectors(bool pal_region) const;
- };
- 
-+// The disc's little-endian fields in the host's order (bytes.h: from_le).
-+// skipped: [[nodiscard]] std::span<const s32> chunk_sectors(bool pal_region) const;
-+// skipped: [[nodiscard]] std::optional<std::pair<u32, u32>> region_sectors(bool pal_region) const;
-+inline void byte_swap(SceneRecord& s) {
-+    for (s32& value : s.speech) {
-+        value = from_le(value);
-+    }
-+    for (s32& value : s.ntsc) {
-+        value = from_le(value);
-+    }
-+    for (s32& value : s.pal) {
-+        value = from_le(value);
-+    }
-+}
-+
-+
- static_assert(sizeof(SceneRecord) == 0x250);
- 
- // RAC1: the level header at the front of a level's sector run (0x2434 bytes).
-@@ -130,6 +161,22 @@
-     std::array<SceneRecord, kSceneRecords> scenes;  // the scene table
- };
- 
-+// The disc's little-endian fields in the host's order (bytes.h: from_le).
-+inline void byte_swap(LevelHeader& s) {
-+    s.id = from_le(s.id);
-+    s.header_size = from_le(s.header_size);
-+    byte_swap(s.data); // nested SectorRange
-+    byte_swap(s.gameplay_ntsc); // nested SectorRange
-+    byte_swap(s.gameplay_pal); // nested SectorRange
-+    byte_swap(s.occlusion); // nested SectorRange
-+    for (auto& value : s.bindata) { byte_swap(value); } // nested SectorByteRange
-+    for (s32& value : s.music) {
-+        value = from_le(value);
-+    }
-+    for (auto& value : s.scenes) { byte_swap(value); } // nested SceneRecord
-+}
-+
-+
- static_assert(sizeof(LevelHeader) == 0x2434);
- 
- // RAC1: the bytes of a level header and of the table of contents the game keeps (documented:
---- a/port/assets/geometry/gs_adgif.h	2026-12-18 02:35:52.000000000 -0300
-+++ b/port/assets/geometry/gs_adgif.h	2026-12-16 06:49:26.721803301 -0300
-@@ -42,6 +42,21 @@
-     }
- };
- 
-+// The disc's little-endian fields in the host's order (bytes.h: from_le).
-+// skipped: [[nodiscard]] u64 value() const {
-+// skipped: return static_cast<u64>(static_cast<u32>(data_hi)) << 32 | static_cast<u32>(data_lo);
-+// skipped: }
-+// skipped: [[nodiscard]] s32 w_lane() const {
-+// skipped: return static_cast<s32>(
-+// skipped: u32{pad[3]} | u32{pad[4]} << 8 | u32{pad[5]} << 16 | u32{pad[6]} << 24
-+// skipped: );
-+// skipped: }
-+inline void byte_swap(AdGif& s) {
-+    s.data_lo = from_le(s.data_lo);
-+    s.data_hi = from_le(s.data_hi);
-+}
-+
-+
- static_assert(sizeof(AdGif) == 0x10);
- 
- // GS CLAMP_1 wrap mode (WMS / WMT).
---- a/port/assets/geometry/moby_animation.h	2026-12-18 02:35:52.000000000 -0300
-+++ b/port/assets/geometry/moby_animation.h	2026-12-16 06:30:06.719919762 -0300
-@@ -73,6 +73,15 @@
- 
- static_assert(sizeof(MobySequenceHeader) == 0x1c);
- 
-+// The disc's little-endian fields in the host's order (bytes.h: from_le); the bytes stay.
-+inline void byte_swap(MobySequenceHeader& header) {
-+    for (f32& value : header.sphere) {
-+        value = from_le(value);
-+    }
-+    header.trigger_data = from_le(header.trigger_data);
-+    header.rate_override = from_le(header.rate_override);
-+}
-+
- // A keyframe's header (16 bytes); its payload of `qwc` quadwords follows.
- struct MobyFrameHeader {
-     f32 rate = 0;          // t per tick from this key to the next (8 / delta time)
---- a/port/assets/geometry/moby.h	2026-12-18 02:35:52.000000000 -0300
-+++ b/port/assets/geometry/moby.h	2026-12-16 06:49:26.763060290 -0300
-@@ -99,6 +99,19 @@
-     u32 multipliers_offset = 0;  // the RGBA multipliers, from this header (ends the epilogue)
- };
- 
-+// The disc's little-endian fields in the host's order (bytes.h: from_le).
-+inline void byte_swap(MobyVertexTableHeader& s) {
-+    s.matrix_transfer_count = from_le(s.matrix_transfer_count);
-+    s.two_way_blend_vertex_count = from_le(s.two_way_blend_vertex_count);
-+    s.three_way_blend_vertex_count = from_le(s.three_way_blend_vertex_count);
-+    s.main_vertex_count = from_le(s.main_vertex_count);
-+    s.duplicate_vertex_count = from_le(s.duplicate_vertex_count);
-+    s.transfer_vertex_count = from_le(s.transfer_vertex_count);
-+    s.vertex_table_offset = from_le(s.vertex_table_offset);
-+    s.multipliers_offset = from_le(s.multipliers_offset);
-+}
-+
-+
- static_assert(sizeof(MobyVertexTableHeader) == 0x20);
- 
- // A metal packet's vertex table header (0x10 bytes).
-@@ -109,6 +122,15 @@
-     s32 output_size = 0;    // VU1's output size; not read by the port
- };
- 
-+// The disc's little-endian fields in the host's order (bytes.h: from_le).
-+inline void byte_swap(MobyMetalVertexTableHeader& s) {
-+    s.vertex_count = from_le(s.vertex_count);
-+    s.positions_out = from_le(s.positions_out);
-+    s.colours_out = from_le(s.colours_out);
-+    s.output_size = from_le(s.output_size);
-+}
-+
-+
- static_assert(sizeof(MobyMetalVertexTableHeader) == 0x10);
- 
- // A pre-loop matrix transfer: VU0[vu0_dest_addr] = palette[joint].
---- a/port/assets/geometry/shrub.h	2026-12-18 02:35:52.000000000 -0300
-+++ b/port/assets/geometry/shrub.h	2026-12-16 06:49:26.762643619 -0300
-@@ -71,6 +71,32 @@
-     std::array<s16, 3> pad_3a{};   // 0x3a: padding
- };
- 
-+// The disc's little-endian fields in the host's order (bytes.h: from_le).
-+inline void byte_swap(ShrubClassHeader& s) {
-+    for (f32& value : s.bsphere) {
-+        value = from_le(value);
-+    }
-+    s.mip_distance = from_le(s.mip_distance);
-+    s.mode_bits = from_le(s.mode_bits);
-+    s.instance_count = from_le(s.instance_count);
-+    s.instances_pointer = from_le(s.instances_pointer);
-+    s.billboard_offset = from_le(s.billboard_offset);
-+    s.scale = from_le(s.scale);
-+    s.o_class = from_le(s.o_class);
-+    s.s_class = from_le(s.s_class);
-+    s.packet_count = from_le(s.packet_count);
-+    s.pad_2a = from_le(s.pad_2a);
-+    s.normals_offset = from_le(s.normals_offset);
-+    s.pad_30 = from_le(s.pad_30);
-+    s.drawn_count = from_le(s.drawn_count);
-+    s.scis_count = from_le(s.scis_count);
-+    s.billboard_count = from_le(s.billboard_count);
-+    for (s16& value : s.pad_3a) {
-+        value = from_le(value);
-+    }
-+}
-+
-+
- static_assert(sizeof(ShrubClassHeader) == 0x40);
- 
- // A packet table entry (8 bytes) at blob + 0x40.
-@@ -265,6 +291,21 @@
-     ) const;
- };
- 
-+// The disc's little-endian fields in the host's order (bytes.h: from_le).
-+// skipped: [[nodiscard]] ShrubBillboardRegisters gs_registers(
-+// skipped: const CoreBillboardInfo& info, u32 gs_base
-+// skipped: ) const;
-+inline void byte_swap(ShrubBillboard& s) {
-+    s.fade_distance = from_le(s.fade_distance);
-+    s.width = from_le(s.width);
-+    s.height = from_le(s.height);
-+    s.z_ofs = from_le(s.z_ofs);
-+    byte_swap(s.tex1); // nested AdGif
-+    byte_swap(s.tex0); // nested AdGif
-+    byte_swap(s.miptbp1); // nested AdGif
-+}
-+
-+
- static_assert(sizeof(ShrubBillboard) == 0x40);
- 
- // One parsed shrub class: the header, its packets, the 24 light normals and the optional far-LOD
---- a/port/assets/geometry/sky.h	2026-12-18 02:35:52.000000000 -0300
-+++ b/port/assets/geometry/sky.h	2026-12-16 06:49:26.762220523 -0300
-@@ -48,6 +48,24 @@
-     std::array<s32, 8> shells{};   // 0x20: shell header offsets
- };
- 
-+// The disc's little-endian fields in the host's order (bytes.h: from_le).
-+inline void byte_swap(SkyHeader& s) {
-+    s.clear_screen = from_le(s.clear_screen);
-+    s.shell_count = from_le(s.shell_count);
-+    s.sprite_count = from_le(s.sprite_count);
-+    s.maximum_sprite_count = from_le(s.maximum_sprite_count);
-+    s.texture_count = from_le(s.texture_count);
-+    s.fx_count = from_le(s.fx_count);
-+    s.texture_defs = from_le(s.texture_defs);
-+    s.texture_data = from_le(s.texture_data);
-+    s.fx_list = from_le(s.fx_list);
-+    s.sprites = from_le(s.sprites);
-+    for (s32& value : s.shells) {
-+        value = from_le(value);
-+    }
-+}
-+
-+
- static_assert(sizeof(SkyHeader) == 0x40);
- 
- // A texture definition as the disc stores it (0x10 bytes).
---- a/port/assets/geometry/tfrag.h	2026-12-18 02:35:52.000000000 -0300
-+++ b/port/assets/geometry/tfrag.h	2026-12-16 06:47:57.424883137 -0300
-@@ -54,6 +54,14 @@
- 
- static_assert(sizeof(TfragBlockHeader) == 0x10);
- 
-+// The disc's little-endian fields in the host's order (bytes.h: from_le).
-+inline void byte_swap(TfragBlockHeader& header) {
-+    header.table_offset = from_le(header.table_offset);
-+    header.tfrag_count = from_le(header.tfrag_count);
-+    header.lod_base = from_le(header.lod_base);
-+    header.unknown_c = from_le(header.unknown_c);
-+}
-+
- // The per-tfrag header (0x40 bytes). Offsets named *_ofs are relative to the
- // tfrag's data, which starts at table_offset + data in the block.
- struct TfragHeader {
-@@ -99,6 +107,27 @@
- };
- 
- static_assert(sizeof(TfragHeader) == 0x40);
-+// The disc's little-endian fields in the host's order (bytes.h: from_le).
-+inline void byte_swap(TfragHeader& s) {
-+    for (f32& value : s.bsphere) {
-+        value = from_le(value);
-+    }
-+    s.data = from_le(s.data);
-+    s.lod_2_ofs = from_le(s.lod_2_ofs);
-+    s.shared_ofs = from_le(s.shared_ofs);
-+    s.lod_1_ofs = from_le(s.lod_1_ofs);
-+    s.lod_0_ofs = from_le(s.lod_0_ofs);
-+    s.tex_ofs = from_le(s.tex_ofs);
-+    s.rgba_ofs = from_le(s.rgba_ofs);
-+    s.msphere_ofs = from_le(s.msphere_ofs);
-+    s.light_ofs = from_le(s.light_ofs);
-+    s.light_end_ofs = from_le(s.light_end_ofs);
-+    s.point_lights = from_le(s.point_lights);
-+    s.cube_ofs = from_le(s.cube_ofs);
-+    s.occl_index = from_le(s.occl_index);
-+    s.mip_dist = from_le(s.mip_dist);
-+}
-+
- 
- // The VU header (20 x u16), unpacked to VU address 0. Each vertex-info tier
- // (common, LOD-01, LOD-0) is one entry per position followed by extra entries
-@@ -130,6 +159,30 @@
- };
- 
- static_assert(sizeof(TfragVuHeader) == 0x28);
-+// The disc's little-endian fields in the host's order (bytes.h: from_le).
-+inline void byte_swap(TfragVuHeader& s) {
-+    s.positions_common_count = from_le(s.positions_common_count);
-+    s.unk_02 = from_le(s.unk_02);
-+    s.positions_lod_01_count = from_le(s.positions_lod_01_count);
-+    s.unk_06 = from_le(s.unk_06);
-+    s.positions_lod_0_count = from_le(s.positions_lod_0_count);
-+    s.unk_0a = from_le(s.unk_0a);
-+    s.positions_common_addr = from_le(s.positions_common_addr);
-+    s.vertex_info_common_addr = from_le(s.vertex_info_common_addr);
-+    s.unk_10 = from_le(s.unk_10);
-+    s.vertex_info_lod_01_addr = from_le(s.vertex_info_lod_01_addr);
-+    s.unk_14 = from_le(s.unk_14);
-+    s.vertex_info_lod_0_addr = from_le(s.vertex_info_lod_0_addr);
-+    s.unk_18 = from_le(s.unk_18);
-+    s.indices_addr = from_le(s.indices_addr);
-+    s.parent_indices_lod_01_addr = from_le(s.parent_indices_lod_01_addr);
-+    s.unk_indices_2_lod_01_addr = from_le(s.unk_indices_2_lod_01_addr);
-+    s.parent_indices_lod_0_addr = from_le(s.parent_indices_lod_0_addr);
-+    s.unk_indices_2_lod_0_addr = from_le(s.unk_indices_2_lod_0_addr);
-+    s.strips_addr = from_le(s.strips_addr);
-+    s.texture_ad_gifs_addr = from_le(s.texture_ad_gifs_addr);
-+}
-+
- 
- // A position relative to Tfrag::origin, raw units (1024 per world unit), Z up.
- struct TfragPosition {
---- a/port/assets/geometry/tie.h	2026-12-18 02:35:52.000000000 -0300
-+++ b/port/assets/geometry/tie.h	2026-12-16 06:54:01.274742706 -0300
-@@ -46,6 +46,15 @@
-     u32 pad = 0;                 // fills the record to 0x10 bytes
- };
- 
-+// The disc's little-endian fields in the host's order (bytes.h: from_le).
-+inline void byte_swap(TieLodInfo& s) {
-+    s.strip_vertex_count = from_le(s.strip_vertex_count);
-+    s.triangle_count = from_le(s.triangle_count);
-+    s.strip_count = from_le(s.strip_count);
-+    s.pad = from_le(s.pad);
-+}
-+
-+
- static_assert(sizeof(TieLodInfo) == 0x10);
- 
- // The class header at byte 0 of a class blob (0x80 bytes); offsets are
-@@ -73,6 +82,31 @@
-     std::array<TieLodInfo, 3> lod_info{};  // 0x50
- };
- 
-+// The disc's little-endian fields in the host's order (bytes.h: from_le).
-+inline void byte_swap(TieClassHeader& s) {
-+    for (s32& value : s.packets) {
-+        value = from_le(value);
-+    }
-+    s.normals = from_le(s.normals);
-+    s.near_dist = from_le(s.near_dist);
-+    s.mid_dist = from_le(s.mid_dist);
-+    s.far_dist = from_le(s.far_dist);
-+    s.unknown_1c = from_le(s.unknown_1c);
-+    s.flags_24 = from_le(s.flags_24);
-+    s.instance_count_26 = from_le(s.instance_count_26);
-+    s.instance_list_28 = from_le(s.instance_list_28);
-+    s.ad_gif_ofs = from_le(s.ad_gif_ofs);
-+    for (f32& value : s.bsphere) {
-+        value = from_le(value);
-+    }
-+    s.scale = from_le(s.scale);
-+    s.o_class = from_le(s.o_class);
-+    s.unknown_48 = from_le(s.unknown_48);
-+    s.unknown_4c = from_le(s.unknown_4c);
-+    for (auto& value : s.lod_info) { byte_swap(value); } // nested TieLodInfo
-+}
-+
-+
- static_assert(sizeof(TieClassHeader) == 0x80);
- 
- // A packet header (0x10 bytes); offsets and sizes are quadwords relative to
---- a/port/assets/sound/level_sounds_rac1.h	2026-12-18 02:35:52.000000000 -0300
-+++ b/port/assets/sound/level_sounds_rac1.h	2026-12-16 06:49:26.760319591 -0300
-@@ -43,6 +43,19 @@
-     u32 bank_handle = 0;  // 0x1c: written by the loader (0 on the disc)
- };
- 
-+// The disc's little-endian fields in the host's order (bytes.h: from_le).
-+inline void byte_swap(SoundDef& s) {
-+    s.near = from_le(s.near);
-+    s.far = from_le(s.far);
-+    s.volume_far = from_le(s.volume_far);
-+    s.volume_near = from_le(s.volume_near);
-+    s.bend_low = from_le(s.bend_low);
-+    s.bend_high = from_le(s.bend_high);
-+    s.index = from_le(s.index);
-+    s.bank_handle = from_le(s.bank_handle);
-+}
-+
-+
- static_assert(sizeof(SoundDef) == 0x20);
- 
- // One moby class's sounds.
---- a/port/assets/sound/sound_bank.cpp	2026-12-18 02:35:52.000000000 -0300
-+++ b/port/assets/sound/sound_bank.cpp	2026-12-16 19:48:42.036075966 -0300
-@@ -124,7 +124,8 @@
-     T value;
- 
-     std::memcpy(&value, data.data() + offset, sizeof(T));
--    return value;
-+    // The bank's fields are little-endian; the host may not be.
-+    return from_le(value);
- }
- 
- // Reads the header of the SBlk block `block`. Throws when its version is not 1 to 3.
---- a/port/cmake/Games.cmake	2026-12-18 03:14:22.180221058 -0300
-+++ b/port/cmake/Games.cmake	2026-12-18 02:54:06.438011748 -0300
-@@ -563,6 +563,19 @@
-       endif()
-     endif()
-     target_link_libraries(${target} PRIVATE openrac_${target_id}_game openrac_runtime openrac_mods)
-+    # The 360 replay draws the game's 2D path over the software GL (docs/10-arquitetura/RENDERER-360.md).
-+    if(TARGET openrac_renderer_360)
-+      target_link_libraries(${target} PRIVATE openrac_renderer_360)
-+      # The 360 program draws through the replay (it has no GPU frontend); the PC replay harness
-+      # asks for it. A window frontend over the software GL (OPENRAC_SOFT_GL) draws through the
-+      # frontend instead.
-+      if(OPENRAC_SOFT_REPLAY OR XSDK)
-+        target_compile_definitions(${target} PRIVATE OPENRAC_SOFT_REPLAY=1)
-+      endif()
-+      if(OPENRAC_SOFT_GL)
-+        target_compile_definitions(${target} PRIVATE OPENRAC_SOFT_GL=1)
-+      endif()
-+    endif()
-     target_sources(${target} PRIVATE "${OPENRAC_GAME_DIR}/common/fixes.cpp" "${fixes_cpp}"
-                                      ${program_sources} "${OPENRAC_GAME_DIR}/common/lib/kernel.c")
-     target_include_directories(${target} PRIVATE "${OPENRAC_GAME_DIR}/common")
-@@ -650,6 +663,12 @@
-         target_compile_definitions(${target} PRIVATE OPENRAC_MOVIES=1)
-       endif()
-     endif()
-+    # The movies on the console: the port's PSS player, its picture on the display
-+    # (program/movie.cpp and program/vsync.cpp).
-+    if(XSDK AND TARGET openrac_media)
-+      target_link_libraries(${target} PRIVATE openrac_media)
-+      target_compile_definitions(${target} PRIVATE OPENRAC_MOVIES=1)
-+    endif()
-     openrac_warnings(${target})
-   endforeach()
-   # Android runs programs only from the app's library folder, so the windowless program is named
---- a/port/cmake/Window.cmake	2026-12-18 02:35:52.000000000 -0300
-+++ b/port/cmake/Window.cmake	2026-12-17 21:27:55.907778699 -0300
-@@ -252,7 +252,7 @@
- endif()
- 
- # ---- renderer ----
--add_library(openrac_renderer STATIC
-+set(openrac_renderer_sources
-   renderer/debug/debug_lines.cpp
-   renderer/debug/debug_geometry.cpp
-   renderer/direct/direct.cpp
-@@ -298,6 +298,12 @@
-   renderer/textures/texture_pool.cpp
-   renderer/textures/interface_run.cpp
- )
-+# The software GL of the 360 replay replaces the real GL entry points and the Shader class when
-+# the window frontend is drawn through it (OPENRAC_SOFT_GL, tools/port-build/src/gl360).
-+if(OPENRAC_SOFT_GL)
-+  list(REMOVE_ITEM openrac_renderer_sources renderer/gl/gl.cpp renderer/gl/shader.cpp)
-+endif()
-+add_library(openrac_renderer STATIC ${openrac_renderer_sources})
- 
- # A texture pack's KTX2 and SVG pictures (renderer/textures/pack_pictures.h): their own library, so
- # that the renderer links neither decoder and the test needs no window.
---- a/port/CMakeLists.txt	2026-12-18 03:14:22.183587061 -0300
-+++ b/port/CMakeLists.txt	2026-12-17 22:48:56.634711616 -0300
+--- a/port/CMakeLists.txt
++++ b/port/CMakeLists.txt
 @@ -84,6 +84,8 @@
  endif()
  
@@ -781,8 +100,1203 @@
  # ---- the games, from their decompilations (port/game/*/hostgen.json) ----
  if(OPENRAC_PORT_GAMES)
    include(Games)
---- a/port/common/crash.cpp	2026-12-18 02:35:52.000000000 -0300
-+++ b/port/common/crash.cpp	2026-12-15 22:51:31.804845569 -0300
+--- a/port/assets/bytes.h
++++ b/port/assets/bytes.h
+@@ -24,9 +24,53 @@
+ 
+ namespace openrac::assets {
+ 
+-static_assert(
+-    std::endian::native == std::endian::little, "the readers assume a little-endian host"
+-);
++// A record whose fields have a converter: it declares byte_swap(T&) beside itself (found by ADL).
++template <typename T>
++concept ByteSwappable = requires(T& v) { byte_swap(v); };
++
++// The readers give the console's little-endian data in the host's order. A scalar is reversed on
++// a big-endian host (the 360's PowerPC) and kept on a little-endian one; a record with a
++// byte_swap converter is converted field by field; a byte and any other record are kept.
++template <typename T>
++constexpr T from_le(T value) {
++    static_assert(std::is_trivially_copyable_v<T>);
++
++    if constexpr (std::endian::native == std::endian::little || sizeof(T) == 1) {
++        return value;
++    } else if constexpr (std::is_integral_v<T> || std::is_floating_point_v<T> || std::is_enum_v<T>) {
++        auto bytes = std::bit_cast<std::array<std::uint8_t, sizeof(T)>>(value);
++        std::ranges::reverse(bytes);
++        return std::bit_cast<T>(bytes);
++    } else if constexpr (ByteSwappable<T>) {
++        byte_swap(value);
++        return value;
++    } else {
++        return value;
++    }
++}
++
++// The host's value in the console's little-endian order, for what the port writes back.
++template <typename T>
++constexpr T to_le(T value) {
++    return from_le(value);  // the reversal is its own inverse
++}
++
++// An array of the console's values (a Vec4, say): each element converted.
++template <typename T, std::size_t N>
++constexpr std::array<T, N> from_le(std::array<T, N> value) {
++    for (T& element : value) {
++        element = from_le(element);
++    }
++    return value;
++}
++
++template <typename T, std::size_t N>
++constexpr std::array<T, N> to_le(std::array<T, N> value) {
++    for (T& element : value) {
++        element = to_le(element);
++    }
++    return value;
++}
+ 
+ // The short names every reader uses for the console's fixed-size integers and its 32-bit float.
+ using u8 = std::uint8_t;
+@@ -122,7 +166,7 @@
+ 
+         std::memcpy(&value, m_data + offset, sizeof(T));
+ 
+-        return value;
++        return from_le(value);
+     }
+ 
+     // Returns the `count` records of T at `offset`, one after the other; throws, naming `what`,
+@@ -146,6 +190,11 @@
+             std::memcpy(values.data(), m_data + offset, count * sizeof(T));
+         }
+ 
++        // Each record in the host's order; a byte and a record are kept.
++        for (T& value : values) {
++            value = from_le(value);
++        }
++
+         return values;
+     }
+ 
+@@ -199,7 +248,7 @@
+     template <typename T>
+     void put(const T& value) {
+         static_assert(std::is_trivially_copyable_v<T>);
+-        const auto bytes = std::bit_cast<std::array<u8, sizeof(T)>>(value);
++        const auto bytes = std::bit_cast<std::array<u8, sizeof(T)>>(to_le(value));
+ 
+         m_bytes.insert(m_bytes.end(), bytes.begin(), bytes.end());
+     }
+@@ -214,7 +263,8 @@
+             m_bytes.resize(offset + sizeof(T));
+         }
+ 
+-        std::memcpy(m_bytes.data() + offset, &value, sizeof(T));
++        const T le = to_le(value);
++        std::memcpy(m_bytes.data() + offset, &le, sizeof(T));
+     }
+ 
+     // Appends `data`.
+--- a/port/assets/disc/frontend.h
++++ b/port/assets/disc/frontend.h
+@@ -72,6 +72,14 @@
+     }
+ };
+ 
++// The disc's little-endian fields in the host's order (bytes.h: from_le).
++inline void byte_swap(FxTextureEntry& s) {
++    s.palette = from_le(s.palette);
++    s.texture = from_le(s.texture);
++    s.width = from_le(s.width);
++    s.height = from_le(s.height);
++}
++
+ // The title world lump read for what the title screen shows: the logo and the FX textures.
+ struct TitleLump {
+     std::vector<u8> bytes;           // decompressed
+--- a/port/assets/disc/level.h
++++ b/port/assets/disc/level.h
+@@ -33,6 +33,12 @@
+     [[nodiscard]] bool present() const { return offset >= 0 && size > 0; }
+ };
+ 
++// The disc's little-endian fields in the host's order (bytes.h: from_le).
++inline void byte_swap(ByteRange& range) {
++    range.offset = from_le(range.offset);
++    range.size = from_le(range.size);
++}
++
+ // The header at the start of a level's data container: one range per member, in the record's
+ // order (documented: wad_layouts_rac1.md section 2.3).
+ struct LevelDataHeader {
+@@ -45,6 +51,18 @@
+     ByteRange core_data;                 // WAD-compressed
+ };
+ 
++// The disc's little-endian fields in the host's order (bytes.h: from_le).
++inline void byte_swap(LevelDataHeader& s) {
++    byte_swap(s.overlay); // nested ByteRange
++    byte_swap(s.sound_bank); // nested ByteRange
++    byte_swap(s.core_index); // nested ByteRange
++    byte_swap(s.gs_ram); // nested ByteRange
++    byte_swap(s.hud_header); // nested ByteRange
++    for (auto& value : s.hud_banks) { byte_swap(value); } // nested ByteRange
++    byte_swap(s.core_data); // nested ByteRange
++}
++
++
+ static_assert(sizeof(LevelDataHeader) == 0x58);
+ 
+ // Reads the header at the start of the data container `data`; throws when it is too short.
+@@ -56,6 +74,12 @@
+     s32 offset;  // First byte of the table.
+ };
+ 
++// The disc's little-endian fields in the host's order (bytes.h: from_le).
++inline void byte_swap(ArrayRange& s) {
++    s.count = from_le(s.count);
++    s.offset = from_le(s.offset);
++}
++
+ // The core header at byte 0 of the core index. "index" offsets are relative
+ // to the core index, "data" offsets to the decompressed core data. The fields are in the record's
+ // order, named as ReRAC names them; `unknown_NN` is one whose meaning is not known, NN its offset
+@@ -102,6 +126,47 @@
+ 
+ static_assert(sizeof(LevelCoreHeader) == 0xbc);
+ 
++// The disc's little-endian fields in the host's order (bytes.h: from_le).
++inline void byte_swap(LevelCoreHeader& s) {
++    byte_swap(s.gs_ram); // nested ArrayRange
++    s.tfrags = from_le(s.tfrags);
++    s.occlusion = from_le(s.occlusion);
++    s.sky = from_le(s.sky);
++    s.collision = from_le(s.collision);
++    byte_swap(s.moby_classes); // nested ArrayRange
++    byte_swap(s.tie_classes); // nested ArrayRange
++    byte_swap(s.shrub_classes); // nested ArrayRange
++    byte_swap(s.tfrag_textures); // nested ArrayRange
++    byte_swap(s.moby_textures); // nested ArrayRange
++    byte_swap(s.tie_textures); // nested ArrayRange
++    byte_swap(s.shrub_textures); // nested ArrayRange
++    byte_swap(s.part_textures); // nested ArrayRange
++    byte_swap(s.fx_textures); // nested ArrayRange
++    s.textures_base_offset = from_le(s.textures_base_offset);
++    s.part_bank_offset = from_le(s.part_bank_offset);
++    s.fx_bank_offset = from_le(s.fx_bank_offset);
++    s.part_defs_offset = from_le(s.part_defs_offset);
++    s.sound_remap_offset = from_le(s.sound_remap_offset);
++    s.unknown_74 = from_le(s.unknown_74);
++    s.ratchet_seqs = from_le(s.ratchet_seqs);
++    s.scene_view_size = from_le(s.scene_view_size);
++    s.gadget_count = from_le(s.gadget_count);
++    s.gadget_offset = from_le(s.gadget_offset);
++    s.assets_compressed_size = from_le(s.assets_compressed_size);
++    s.assets_decompressed_size = from_le(s.assets_decompressed_size);
++    s.chrome_map_texture = from_le(s.chrome_map_texture);
++    s.chrome_map_palette = from_le(s.chrome_map_palette);
++    s.glass_map_texture = from_le(s.glass_map_texture);
++    s.glass_map_palette = from_le(s.glass_map_palette);
++    s.unknown_a0 = from_le(s.unknown_a0);
++    s.heightmap_offset = from_le(s.heightmap_offset);
++    s.occlusion_oct_offset = from_le(s.occlusion_oct_offset);
++    s.moby_gs_stash_list = from_le(s.moby_gs_stash_list);
++    s.occlusion_rad_offset = from_le(s.occlusion_rad_offset);
++    s.moby_sound_remap_offset = from_le(s.moby_sound_remap_offset);
++    s.occlusion_rad2_offset = from_le(s.occlusion_rad2_offset);
++}
++
+ // One entry of the core index's GS RAM table: a pixel format (PSM), a size in pixels, a GS address
+ // and an offset, in the record's order (documented: wad_layouts_rac1.md section 2.4).
+ struct GsRamEntry {
+@@ -165,6 +230,14 @@
+     s32 pad;                  // not used
+ };
+ 
++// The disc's little-endian fields in the host's order (bytes.h: from_le).
++inline void byte_swap(GadgetEntry& s) {
++    s.offset_in_asset_wad = from_le(s.offset_in_asset_wad);
++    s.class_number = from_le(s.class_number);
++    s.compressed_size = from_le(s.compressed_size);
++    s.pad = from_le(s.pad);
++}
++
+ // A block of the decompressed core data.
+ struct CoreBlock {
+     std::string name;    // tfrags, sky, moby_class/0042, ratchet_seq/007, ...
+--- a/port/assets/disc/scene.h
++++ b/port/assets/disc/scene.h
+@@ -128,6 +128,18 @@
+ 
+ static_assert(sizeof(ChunkHeader) == 0x14);
+ 
++// The disc's little-endian fields in the host's order (bytes.h: from_le).
++inline void byte_swap(ChunkHeader& s) {
++    s.end_tick = from_le(s.end_tick);
++    s.unknown_02 = from_le(s.unknown_02);
++    s.subtitle_offset = from_le(s.subtitle_offset);
++    s.audio_start = from_le(s.audio_start);
++    s.unknown_0a = from_le(s.unknown_0a);
++    s.actor_count = from_le(s.actor_count);
++    s.unknown_0e = from_le(s.unknown_0e);
++    s.camera_offset = from_le(s.camera_offset);
++}
++
+ // One camera record per 60 Hz tick (NTSC-U FUN_002ac8d8).
+ struct CamRecord {
+     std::array<f32, 3> eye;     // the camera's position
+@@ -141,6 +153,18 @@
+ 
+ static_assert(sizeof(CamRecord) == 0x20);
+ 
++// The disc's little-endian fields in the host's order (bytes.h: from_le).
++inline void byte_swap(CamRecord& s) {
++    for (f32& value : s.eye) {
++        value = from_le(value);
++    }
++    s.cut = from_le(s.cut);
++    for (f32& value : s.angles) {
++        value = from_le(value);
++    }
++    s.tan_half_fov = from_le(s.tan_half_fov);
++}
++
+ // One actor of a chunk: its record (file comment) and the sequence and position track it points at.
+ struct SceneActor {
+     u32 offset;           // record offset in the chunk
+--- a/port/assets/disc/sector_map.cpp
++++ b/port/assets/disc/sector_map.cpp
+@@ -12,6 +12,13 @@
+ #include <format>
+ #include <string>
+ 
++#if defined(__XSDK__)
++// The console's file calls at 64-bit offsets (tools/port-build/src/xsdk_file.c).
++extern "C" int openrac_file_open(const char* path, void** handle);
++extern "C" int openrac_file_read_at(void* handle, unsigned long long offset, void* buffer, unsigned size);
++extern "C" void openrac_file_close(void* handle);
++#endif
++
+ namespace openrac::assets::disc {
+ 
+ namespace {
+@@ -190,9 +197,24 @@
+         if (found == m_open.end()) {
+             // The file opened longest ago is closed to make room.
+             if (m_open.size() == kOpenFiles) {
++#if defined(__XSDK__)
++                openrac_file_close(m_open.begin()->file);
++#else
++                (void)m_open.begin();
++#endif
+                 m_open.erase(m_open.begin());
+             }
+ 
++#if defined(__XSDK__)
++            void* file = nullptr;
++
++            // A file the map names but the folder lacks is an error, not zeros.
++            if (openrac_file_open(r.file.string().c_str(), &file) != 0 || file == nullptr) {
++                throw IoError(std::format("cannot open {}", r.file.string()));
++            }
++
++            m_open.push_back({run, file});
++#else
+             auto file = std::make_unique<std::ifstream>(r.file, std::ios::binary);
+ 
+             // A file the map names but the folder lacks is an error, not zeros.
+@@ -201,9 +223,20 @@
+             }
+ 
+             m_open.push_back({run, std::move(file)});
++#endif
+             found = m_open.end() - 1;
+         }
+ 
++#if defined(__XSDK__)
++        // The console's read takes the 64-bit offset the lumps need.
++        if (openrac_file_read_at(found->file, at, dst.data(), static_cast<unsigned>(from_file)) != 0) {
++            throw IoError(
++                std::format(
++                    "cannot read {:#x} bytes at {:#x} of {}", from_file, at, r.file.string()
++                )
++            );
++        }
++#else
+         std::ifstream& file = *found->file;
+ 
+         file.clear();
+@@ -219,6 +252,7 @@
+                 )
+             );
+         }
++#endif
+     }
+ 
+     std::memset(dst.data() + from_file, 0, dst.size() - from_file);
+--- a/port/assets/disc/sector_map.h
++++ b/port/assets/disc/sector_map.h
+@@ -80,8 +80,15 @@
+ private:
+     // A file kept open, by its run: the last few read.
+     struct Open {
+-        std::size_t run = 0;                  // The run's index in `m_runs`.
++        std::size_t run = 0;  // The run's index in `m_runs`.
++#if defined(__XSDK__)
++        // Its file, the console's handle: the lumps are ~4 GB and off_t is 32-bit there. The
++        // handles of a map's open files are not closed when it ends (the disc lives as long as
++        // the program).
++        void* file = nullptr;
++#else
+         std::unique_ptr<std::ifstream> file;  // Its file, open for reading.
++#endif
+     };
+ 
+     // Returns the index of the run that holds `sector`, which must be inside the map.
+--- a/port/assets/disc/toc.h
++++ b/port/assets/disc/toc.h
+@@ -45,12 +45,27 @@
+     [[nodiscard]] bool empty() const { return offset == 0 && size == 0; }
+ };
+ 
++// The disc's little-endian fields in the host's order (bytes.h: from_le).
++// skipped: [[nodiscard]] bool empty() const { return offset == 0 && size == 0; }
++inline void byte_swap(SectorRange& s) {
++    s.offset = from_le(s.offset);
++    s.size = from_le(s.size);
++}
++
++
+ // {first sector, byte count}.
+ struct SectorByteRange {
+     s32 offset;  // first sector
+     s32 size;    // length in bytes
+ };
+ 
++// The disc's little-endian fields in the host's order (bytes.h: from_le).
++inline void byte_swap(SectorByteRange& s) {
++    s.offset = from_le(s.offset);
++    s.size = from_le(s.size);
++}
++
++
+ // How a global-header field addresses its lumps.
+ enum class FieldKind : u8 {
+     SectorRange,      // {sector, sectors}
+@@ -115,6 +130,22 @@
+     [[nodiscard]] std::optional<std::pair<u32, u32>> region_sectors(bool pal_region) const;
+ };
+ 
++// The disc's little-endian fields in the host's order (bytes.h: from_le).
++// skipped: [[nodiscard]] std::span<const s32> chunk_sectors(bool pal_region) const;
++// skipped: [[nodiscard]] std::optional<std::pair<u32, u32>> region_sectors(bool pal_region) const;
++inline void byte_swap(SceneRecord& s) {
++    for (s32& value : s.speech) {
++        value = from_le(value);
++    }
++    for (s32& value : s.ntsc) {
++        value = from_le(value);
++    }
++    for (s32& value : s.pal) {
++        value = from_le(value);
++    }
++}
++
++
+ static_assert(sizeof(SceneRecord) == 0x250);
+ 
+ // RAC1: the level header at the front of a level's sector run (0x2434 bytes).
+@@ -130,6 +161,22 @@
+     std::array<SceneRecord, kSceneRecords> scenes;  // the scene table
+ };
+ 
++// The disc's little-endian fields in the host's order (bytes.h: from_le).
++inline void byte_swap(LevelHeader& s) {
++    s.id = from_le(s.id);
++    s.header_size = from_le(s.header_size);
++    byte_swap(s.data); // nested SectorRange
++    byte_swap(s.gameplay_ntsc); // nested SectorRange
++    byte_swap(s.gameplay_pal); // nested SectorRange
++    byte_swap(s.occlusion); // nested SectorRange
++    for (auto& value : s.bindata) { byte_swap(value); } // nested SectorByteRange
++    for (s32& value : s.music) {
++        value = from_le(value);
++    }
++    for (auto& value : s.scenes) { byte_swap(value); } // nested SceneRecord
++}
++
++
+ static_assert(sizeof(LevelHeader) == 0x2434);
+ 
+ // RAC1: the bytes of a level header and of the table of contents the game keeps (documented:
+--- a/port/assets/disc/transition.h
++++ b/port/assets/disc/transition.h
+@@ -100,4 +100,12 @@
+     std::size_t m_base = 0;   // Where the data block starts.
+ };
+ 
++// The disc's little-endian fields in the host's order (bytes.h: from_le).
++inline void byte_swap(TransitionLump::FxEntry& s) {
++    s.palette = from_le(s.palette);
++    s.texture = from_le(s.texture);
++    s.width = from_le(s.width);
++    s.height = from_le(s.height);
++}
++
+ }  // namespace openrac::assets::disc
+--- a/port/assets/disc/volumes.h
++++ b/port/assets/disc/volumes.h
+@@ -96,6 +96,20 @@
+ 
+ static_assert(sizeof(Shape) == kShapeSize);
+ 
++// The disc's little-endian fields in the host's order (bytes.h: from_le).
++inline void byte_swap(Shape& s) {
++    for (auto& row : s.matrix) {
++        row = from_le(row);
++    }
++    for (auto& row : s.inverse) {
++        row = from_le(row);
++    }
++    for (f32& value : s.euler) {
++        value = from_le(value);
++    }
++    s.unused_7c = from_le(s.unused_7c);
++}
++
+ // One grind path: its bounding sphere and its spline.
+ struct GrindPath {
+     Vec4 bsphere;              // x, y, z, radius
+--- a/port/assets/geometry/gs_adgif.h
++++ b/port/assets/geometry/gs_adgif.h
+@@ -42,6 +42,21 @@
+     }
+ };
+ 
++// The disc's little-endian fields in the host's order (bytes.h: from_le).
++// skipped: [[nodiscard]] u64 value() const {
++// skipped: return static_cast<u64>(static_cast<u32>(data_hi)) << 32 | static_cast<u32>(data_lo);
++// skipped: }
++// skipped: [[nodiscard]] s32 w_lane() const {
++// skipped: return static_cast<s32>(
++// skipped: u32{pad[3]} | u32{pad[4]} << 8 | u32{pad[5]} << 16 | u32{pad[6]} << 24
++// skipped: );
++// skipped: }
++inline void byte_swap(AdGif& s) {
++    s.data_lo = from_le(s.data_lo);
++    s.data_hi = from_le(s.data_hi);
++}
++
++
+ static_assert(sizeof(AdGif) == 0x10);
+ 
+ // GS CLAMP_1 wrap mode (WMS / WMT).
+--- a/port/assets/geometry/lighting.h
++++ b/port/assets/geometry/lighting.h
+@@ -50,6 +50,22 @@
+ 
+ static_assert(sizeof(DirLightSet) == 0x40);
+ 
++// The disc's little-endian fields in the host's order (bytes.h: from_le).
++inline void byte_swap(DirLightSet& s) {
++    for (f32& value : s.color_a) {
++        value = from_le(value);
++    }
++    for (f32& value : s.dir_a) {
++        value = from_le(value);
++    }
++    for (f32& value : s.color_b) {
++        value = from_le(value);
++    }
++    for (f32& value : s.dir_b) {
++        value = from_le(value);
++    }
++}
++
+ // The EE directional light bank; sets past the level's count are zero.
+ struct LightBank {
+     std::array<DirLightSet, kLightBankSets> sets{};  // the sets, in gameplay file order
+--- a/port/assets/geometry/moby.h
++++ b/port/assets/geometry/moby.h
+@@ -73,6 +73,24 @@
+ 
+ static_assert(sizeof(MobyClassHeader) == 0x48);
+ 
++// The disc's little-endian fields in the host's order (bytes.h: from_le).
++inline void byte_swap(MobyClassHeader& s) {
++    s.packet_table_offset = from_le(s.packet_table_offset);
++    s.collision = from_le(s.collision);
++    s.skeleton = from_le(s.skeleton);
++    s.common_trans = from_le(s.common_trans);
++    s.joints = from_le(s.joints);
++    s.gif_usage = from_le(s.gif_usage);
++    s.scale = from_le(s.scale);
++    s.sound_defs = from_le(s.sound_defs);
++    s.short_2e = from_le(s.short_2e);
++    for (f32& value : s.bsphere) {
++        value = from_le(value);
++    }
++    s.glow_rgba = from_le(s.glow_rgba);
++    s.mode_bits = from_le(s.mode_bits);
++}
++
+ // A packet table entry (0x10 bytes).
+ struct MobyPacketEntry {
+     u32 vif_list_offset = 0;          // blob-relative
+@@ -87,6 +105,14 @@
+ 
+ static_assert(sizeof(MobyPacketEntry) == 0x10);
+ 
++// The disc's little-endian fields in the host's order (bytes.h: from_le).
++inline void byte_swap(MobyPacketEntry& s) {
++    s.vif_list_offset = from_le(s.vif_list_offset);
++    s.vif_list_size = from_le(s.vif_list_size);
++    s.vif_list_texture_unpack = from_le(s.vif_list_texture_unpack);
++    s.vertex_offset = from_le(s.vertex_offset);
++}
++
+ // A regular packet's vertex table header (0x20 bytes).
+ struct MobyVertexTableHeader {
+     u32 matrix_transfer_count = 0;         // MobyMatrixTransfer records after this header
+@@ -99,6 +125,19 @@
+     u32 multipliers_offset = 0;  // the RGBA multipliers, from this header (ends the epilogue)
+ };
+ 
++// The disc's little-endian fields in the host's order (bytes.h: from_le).
++inline void byte_swap(MobyVertexTableHeader& s) {
++    s.matrix_transfer_count = from_le(s.matrix_transfer_count);
++    s.two_way_blend_vertex_count = from_le(s.two_way_blend_vertex_count);
++    s.three_way_blend_vertex_count = from_le(s.three_way_blend_vertex_count);
++    s.main_vertex_count = from_le(s.main_vertex_count);
++    s.duplicate_vertex_count = from_le(s.duplicate_vertex_count);
++    s.transfer_vertex_count = from_le(s.transfer_vertex_count);
++    s.vertex_table_offset = from_le(s.vertex_table_offset);
++    s.multipliers_offset = from_le(s.multipliers_offset);
++}
++
++
+ static_assert(sizeof(MobyVertexTableHeader) == 0x20);
+ 
+ // A metal packet's vertex table header (0x10 bytes).
+@@ -109,6 +148,15 @@
+     s32 output_size = 0;    // VU1's output size; not read by the port
+ };
+ 
++// The disc's little-endian fields in the host's order (bytes.h: from_le).
++inline void byte_swap(MobyMetalVertexTableHeader& s) {
++    s.vertex_count = from_le(s.vertex_count);
++    s.positions_out = from_le(s.positions_out);
++    s.colours_out = from_le(s.colours_out);
++    s.output_size = from_le(s.output_size);
++}
++
++
+ static_assert(sizeof(MobyMetalVertexTableHeader) == 0x10);
+ 
+ // A pre-loop matrix transfer: VU0[vu0_dest_addr] = palette[joint].
+@@ -131,6 +179,15 @@
+ 
+ static_assert(sizeof(MobyTrans) == 0x10);
+ 
++// The disc's little-endian fields in the host's order (bytes.h: from_le).
++inline void byte_swap(MobyTrans& s) {
++    for (f32& value : s.vector) {
++        value = from_le(value);
++    }
++    s.parent_offset = from_le(s.parent_offset);
++    s.seventy = from_le(s.seventy);
++}
++
+ // A vertex's skin: position = sum_k weights[k] / 256 * (F[joints[k]] * p),
+ // with F the moby's joint palette (F_j = pose_j * skeleton_j). Only the first
+ // `count` entries mean anything.
+--- a/port/assets/geometry/moby_animation.h
++++ b/port/assets/geometry/moby_animation.h
+@@ -73,6 +73,15 @@
+ 
+ static_assert(sizeof(MobySequenceHeader) == 0x1c);
+ 
++// The disc's little-endian fields in the host's order (bytes.h: from_le); the bytes stay.
++inline void byte_swap(MobySequenceHeader& header) {
++    for (f32& value : header.sphere) {
++        value = from_le(value);
++    }
++    header.trigger_data = from_le(header.trigger_data);
++    header.rate_override = from_le(header.rate_override);
++}
++
+ // A keyframe's header (16 bytes); its payload of `qwc` quadwords follows.
+ struct MobyFrameHeader {
+     f32 rate = 0;          // t per tick from this key to the next (8 / delta time)
+@@ -86,6 +95,17 @@
+ 
+ static_assert(sizeof(MobyFrameHeader) == 0x10);
+ 
++// The disc's little-endian fields in the host's order (bytes.h: from_le).
++inline void byte_swap(MobyFrameHeader& s) {
++    s.rate = from_le(s.rate);
++    s.time = from_le(s.time);
++    s.qwc = from_le(s.qwc);
++    s.quat_bytes = from_le(s.quat_bytes);
++    s.scale_count = from_le(s.scale_count);
++    s.trans_offset = from_le(s.trans_offset);
++    s.trans_count = from_le(s.trans_count);
++}
++
+ // u16 sx, sy, sz in 4.12, joint, flags. Flag 0x80: the scale enters the
+ // local matrix (children see it); otherwise it scales only this joint, after
+ // the chain.
+@@ -102,6 +122,13 @@
+ 
+ static_assert(sizeof(MobyScaleRecord) == 8);
+ 
++// The disc's little-endian fields in the host's order (bytes.h: from_le).
++inline void byte_swap(MobyScaleRecord& s) {
++    for (u16& value : s.scale) {
++        value = from_le(value);
++    }
++}
++
+ // s16 tx, ty, tz in packed model units, joint, pad.
+ struct MobyTransRecord {
+     std::array<s16, 3> trans{};  // tx, ty, tz in packed model units
+@@ -113,6 +140,13 @@
+ 
+ static_assert(sizeof(MobyTransRecord) == 8);
+ 
++// The disc's little-endian fields in the host's order (bytes.h: from_le).
++inline void byte_swap(MobyTransRecord& s) {
++    for (s16& value : s.trans) {
++        value = from_le(value);
++    }
++}
++
+ // One keyframe: its header, its records and the payload they were read from.
+ struct MobyFrame {
+     MobyFrameHeader header;                 // the frame header
+--- a/port/assets/geometry/particle_textures.h
++++ b/port/assets/geometry/particle_textures.h
+@@ -64,6 +64,14 @@
+     }
+ };
+ 
++// The disc's little-endian fields in the host's order (bytes.h: from_le).
++inline void byte_swap(FxTextureEntry& s) {
++    s.palette = from_le(s.palette);
++    s.texture = from_le(s.texture);
++    s.width = from_le(s.width);
++    s.height = from_le(s.height);
++}
++
+ static_assert(sizeof(FxTextureEntry) == 0x10);
+ 
+ // part_defs: a header {count (81), texture count, data offset, data size},
+--- a/port/assets/geometry/shrub.h
++++ b/port/assets/geometry/shrub.h
+@@ -71,6 +71,32 @@
+     std::array<s16, 3> pad_3a{};   // 0x3a: padding
+ };
+ 
++// The disc's little-endian fields in the host's order (bytes.h: from_le).
++inline void byte_swap(ShrubClassHeader& s) {
++    for (f32& value : s.bsphere) {
++        value = from_le(value);
++    }
++    s.mip_distance = from_le(s.mip_distance);
++    s.mode_bits = from_le(s.mode_bits);
++    s.instance_count = from_le(s.instance_count);
++    s.instances_pointer = from_le(s.instances_pointer);
++    s.billboard_offset = from_le(s.billboard_offset);
++    s.scale = from_le(s.scale);
++    s.o_class = from_le(s.o_class);
++    s.s_class = from_le(s.s_class);
++    s.packet_count = from_le(s.packet_count);
++    s.pad_2a = from_le(s.pad_2a);
++    s.normals_offset = from_le(s.normals_offset);
++    s.pad_30 = from_le(s.pad_30);
++    s.drawn_count = from_le(s.drawn_count);
++    s.scis_count = from_le(s.scis_count);
++    s.billboard_count = from_le(s.billboard_count);
++    for (s16& value : s.pad_3a) {
++        value = from_le(value);
++    }
++}
++
++
+ static_assert(sizeof(ShrubClassHeader) == 0x40);
+ 
+ // A packet table entry (8 bytes) at blob + 0x40.
+@@ -83,6 +109,12 @@
+ 
+ static_assert(sizeof(ShrubPacketEntry) == 8);
+ 
++// The disc's little-endian fields in the host's order (bytes.h: from_le).
++inline void byte_swap(ShrubPacketEntry& s) {
++    s.offset = from_le(s.offset);
++    s.size = from_le(s.size);
++}
++
+ // Input-buffer quadword 0.
+ struct ShrubPacketHeader {
+     s32 texture_count = 0;  // ad-gif blocks (>= 1: VU1's copy loop is a do-while)
+@@ -265,6 +297,21 @@
+     ) const;
+ };
+ 
++// The disc's little-endian fields in the host's order (bytes.h: from_le).
++// skipped: [[nodiscard]] ShrubBillboardRegisters gs_registers(
++// skipped: const CoreBillboardInfo& info, u32 gs_base
++// skipped: ) const;
++inline void byte_swap(ShrubBillboard& s) {
++    s.fade_distance = from_le(s.fade_distance);
++    s.width = from_le(s.width);
++    s.height = from_le(s.height);
++    s.z_ofs = from_le(s.z_ofs);
++    byte_swap(s.tex1); // nested AdGif
++    byte_swap(s.tex0); // nested AdGif
++    byte_swap(s.miptbp1); // nested AdGif
++}
++
++
+ static_assert(sizeof(ShrubBillboard) == 0x40);
+ 
+ // One parsed shrub class: the header, its packets, the 24 light normals and the optional far-LOD
+@@ -424,6 +471,25 @@
+ 
+ static_assert(sizeof(ShrubInstance) == 0x70);
+ 
++// The disc's little-endian fields in the host's order (bytes.h: from_le).
++inline void byte_swap(ShrubInstance& s) {
++    s.o_class = from_le(s.o_class);
++    s.draw_distance = from_le(s.draw_distance);
++    s.unused_08 = from_le(s.unused_08);
++    s.unused_0c = from_le(s.unused_0c);
++    for (auto& column : s.matrix) {
++        column = from_le(column);
++    }
++    for (s32& value : s.colour) {
++        value = from_le(value);
++    }
++    s.unused_5c = from_le(s.unused_5c);
++    s.dir_lights = from_le(s.dir_lights);
++    for (s32& value : s.unused_64) {
++        value = from_le(value);
++    }
++}
++
+ // An instance section: s32 count, 12 bytes of padding, count records.
+ std::vector<ShrubInstance> parse_shrub_instance_section(ByteView section);
+ 
+--- a/port/assets/geometry/sky.h
++++ b/port/assets/geometry/sky.h
+@@ -48,6 +48,24 @@
+     std::array<s32, 8> shells{};   // 0x20: shell header offsets
+ };
+ 
++// The disc's little-endian fields in the host's order (bytes.h: from_le).
++inline void byte_swap(SkyHeader& s) {
++    s.clear_screen = from_le(s.clear_screen);
++    s.shell_count = from_le(s.shell_count);
++    s.sprite_count = from_le(s.sprite_count);
++    s.maximum_sprite_count = from_le(s.maximum_sprite_count);
++    s.texture_count = from_le(s.texture_count);
++    s.fx_count = from_le(s.fx_count);
++    s.texture_defs = from_le(s.texture_defs);
++    s.texture_data = from_le(s.texture_data);
++    s.fx_list = from_le(s.fx_list);
++    s.sprites = from_le(s.sprites);
++    for (s32& value : s.shells) {
++        value = from_le(value);
++    }
++}
++
++
+ static_assert(sizeof(SkyHeader) == 0x40);
+ 
+ // A texture definition as the disc stores it (0x10 bytes).
+@@ -60,6 +78,14 @@
+ 
+ static_assert(sizeof(SkyTextureDef) == 0x10);
+ 
++// The disc's little-endian fields in the host's order (bytes.h: from_le).
++inline void byte_swap(SkyTextureDef& s) {
++    s.palette_offset = from_le(s.palette_offset);
++    s.texture_offset = from_le(s.texture_offset);
++    s.width = from_le(s.width);
++    s.height = from_le(s.height);
++}
++
+ // A cluster header (0x20 bytes).
+ struct SkyClusterHeader {
+     std::array<f32, 4> bsphere{};  // for the per-cluster cull, vertex units
+@@ -74,6 +100,20 @@
+ 
+ static_assert(sizeof(SkyClusterHeader) == 0x20);
+ 
++// The disc's little-endian fields in the host's order (bytes.h: from_le).
++inline void byte_swap(SkyClusterHeader& s) {
++    for (f32& value : s.bsphere) {
++        value = from_le(value);
++    }
++    s.data = from_le(s.data);
++    s.vertex_count = from_le(s.vertex_count);
++    s.tri_count = from_le(s.tri_count);
++    s.vertex_offset = from_le(s.vertex_offset);
++    s.st_offset = from_le(s.st_offset);
++    s.tri_offset = from_le(s.tri_offset);
++    s.data_size = from_le(s.data_size);
++}
++
+ // A vertex (8 bytes); the game uses only its direction (the sky is drawn
+ // with GS Z = 0).
+ struct SkyVertex {
+@@ -87,6 +127,14 @@
+ 
+ static_assert(sizeof(SkyVertex) == 8);
+ 
++// The disc's little-endian fields in the host's order (bytes.h: from_le).
++inline void byte_swap(SkyVertex& s) {
++    s.x = from_le(s.x);
++    s.y = from_le(s.y);
++    s.z = from_le(s.z);
++    s.alpha = from_le(s.alpha);
++}
++
+ // The per-vertex attribute word: ST for textured shells, RGBA for gouraud ones.
+ struct SkyVertexAttr {
+     // The word's four bytes as stored.
+--- a/port/assets/geometry/tfrag.h
++++ b/port/assets/geometry/tfrag.h
+@@ -54,6 +54,14 @@
+ 
+ static_assert(sizeof(TfragBlockHeader) == 0x10);
+ 
++// The disc's little-endian fields in the host's order (bytes.h: from_le).
++inline void byte_swap(TfragBlockHeader& header) {
++    header.table_offset = from_le(header.table_offset);
++    header.tfrag_count = from_le(header.tfrag_count);
++    header.lod_base = from_le(header.lod_base);
++    header.unknown_c = from_le(header.unknown_c);
++}
++
+ // The per-tfrag header (0x40 bytes). Offsets named *_ofs are relative to the
+ // tfrag's data, which starts at table_offset + data in the block.
+ struct TfragHeader {
+@@ -99,6 +107,27 @@
+ };
+ 
+ static_assert(sizeof(TfragHeader) == 0x40);
++// The disc's little-endian fields in the host's order (bytes.h: from_le).
++inline void byte_swap(TfragHeader& s) {
++    for (f32& value : s.bsphere) {
++        value = from_le(value);
++    }
++    s.data = from_le(s.data);
++    s.lod_2_ofs = from_le(s.lod_2_ofs);
++    s.shared_ofs = from_le(s.shared_ofs);
++    s.lod_1_ofs = from_le(s.lod_1_ofs);
++    s.lod_0_ofs = from_le(s.lod_0_ofs);
++    s.tex_ofs = from_le(s.tex_ofs);
++    s.rgba_ofs = from_le(s.rgba_ofs);
++    s.msphere_ofs = from_le(s.msphere_ofs);
++    s.light_ofs = from_le(s.light_ofs);
++    s.light_end_ofs = from_le(s.light_end_ofs);
++    s.point_lights = from_le(s.point_lights);
++    s.cube_ofs = from_le(s.cube_ofs);
++    s.occl_index = from_le(s.occl_index);
++    s.mip_dist = from_le(s.mip_dist);
++}
++
+ 
+ // The VU header (20 x u16), unpacked to VU address 0. Each vertex-info tier
+ // (common, LOD-01, LOD-0) is one entry per position followed by extra entries
+@@ -130,6 +159,30 @@
+ };
+ 
+ static_assert(sizeof(TfragVuHeader) == 0x28);
++// The disc's little-endian fields in the host's order (bytes.h: from_le).
++inline void byte_swap(TfragVuHeader& s) {
++    s.positions_common_count = from_le(s.positions_common_count);
++    s.unk_02 = from_le(s.unk_02);
++    s.positions_lod_01_count = from_le(s.positions_lod_01_count);
++    s.unk_06 = from_le(s.unk_06);
++    s.positions_lod_0_count = from_le(s.positions_lod_0_count);
++    s.unk_0a = from_le(s.unk_0a);
++    s.positions_common_addr = from_le(s.positions_common_addr);
++    s.vertex_info_common_addr = from_le(s.vertex_info_common_addr);
++    s.unk_10 = from_le(s.unk_10);
++    s.vertex_info_lod_01_addr = from_le(s.vertex_info_lod_01_addr);
++    s.unk_14 = from_le(s.unk_14);
++    s.vertex_info_lod_0_addr = from_le(s.vertex_info_lod_0_addr);
++    s.unk_18 = from_le(s.unk_18);
++    s.indices_addr = from_le(s.indices_addr);
++    s.parent_indices_lod_01_addr = from_le(s.parent_indices_lod_01_addr);
++    s.unk_indices_2_lod_01_addr = from_le(s.unk_indices_2_lod_01_addr);
++    s.parent_indices_lod_0_addr = from_le(s.parent_indices_lod_0_addr);
++    s.unk_indices_2_lod_0_addr = from_le(s.unk_indices_2_lod_0_addr);
++    s.strips_addr = from_le(s.strips_addr);
++    s.texture_ad_gifs_addr = from_le(s.texture_ad_gifs_addr);
++}
++
+ 
+ // A position relative to Tfrag::origin, raw units (1024 per world unit), Z up.
+ struct TfragPosition {
+@@ -192,6 +245,13 @@
+ 
+ static_assert(sizeof(TfragLight) == 8);
+ 
++// The disc's little-endian fields in the host's order (bytes.h: from_le).
++inline void byte_swap(TfragLight& s) {
++    s.position_offset = from_le(s.position_offset);
++    s.color = from_le(s.color);
++    s.light_select = from_le(s.light_select);
++}
++
+ // GS register values the load-time init writes over one ad-gif block.
+ struct TfragGsRegisters {
+     u64 tex0 = 0;     // TEX0_1: the base level and palette
+--- a/port/assets/geometry/tie.h
++++ b/port/assets/geometry/tie.h
+@@ -46,6 +46,15 @@
+     u32 pad = 0;                 // fills the record to 0x10 bytes
+ };
+ 
++// The disc's little-endian fields in the host's order (bytes.h: from_le).
++inline void byte_swap(TieLodInfo& s) {
++    s.strip_vertex_count = from_le(s.strip_vertex_count);
++    s.triangle_count = from_le(s.triangle_count);
++    s.strip_count = from_le(s.strip_count);
++    s.pad = from_le(s.pad);
++}
++
++
+ static_assert(sizeof(TieLodInfo) == 0x10);
+ 
+ // The class header at byte 0 of a class blob (0x80 bytes); offsets are
+@@ -73,6 +82,31 @@
+     std::array<TieLodInfo, 3> lod_info{};  // 0x50
+ };
+ 
++// The disc's little-endian fields in the host's order (bytes.h: from_le).
++inline void byte_swap(TieClassHeader& s) {
++    for (s32& value : s.packets) {
++        value = from_le(value);
++    }
++    s.normals = from_le(s.normals);
++    s.near_dist = from_le(s.near_dist);
++    s.mid_dist = from_le(s.mid_dist);
++    s.far_dist = from_le(s.far_dist);
++    s.unknown_1c = from_le(s.unknown_1c);
++    s.flags_24 = from_le(s.flags_24);
++    s.instance_count_26 = from_le(s.instance_count_26);
++    s.instance_list_28 = from_le(s.instance_list_28);
++    s.ad_gif_ofs = from_le(s.ad_gif_ofs);
++    for (f32& value : s.bsphere) {
++        value = from_le(value);
++    }
++    s.scale = from_le(s.scale);
++    s.o_class = from_le(s.o_class);
++    s.unknown_48 = from_le(s.unknown_48);
++    s.unknown_4c = from_le(s.unknown_4c);
++    for (auto& value : s.lod_info) { byte_swap(value); } // nested TieLodInfo
++}
++
++
+ static_assert(sizeof(TieClassHeader) == 0x80);
+ 
+ // A packet header (0x10 bytes); offsets and sizes are quadwords relative to
+@@ -97,6 +131,11 @@
+ 
+ static_assert(sizeof(TiePacketHeader) == 0x10);
+ 
++// The disc's little-endian fields in the host's order (bytes.h: from_le).
++inline void byte_swap(TiePacketHeader& s) {
++    s.data = from_le(s.data);
++}
++
+ // The unpack header at packet data + 0x20 (12 bytes). The four *_end bytes are
+ // GS slots at which VU1's vertex loops change phase.
+ struct TieUnpackHeader {
+@@ -141,6 +180,18 @@
+ 
+ static_assert(sizeof(TieDinkyVertex) == 0x10);
+ 
++// The disc's little-endian fields in the host's order (bytes.h: from_le).
++inline void byte_swap(TieDinkyVertex& s) {
++    s.x = from_le(s.x);
++    s.y = from_le(s.y);
++    s.z = from_le(s.z);
++    s.gs_slot = from_le(s.gs_slot);
++    s.s = from_le(s.s);
++    s.t = from_le(s.t);
++    s.q = from_le(s.q);
++    s.gs_slot_2 = from_le(s.gs_slot_2);
++}
++
+ // A stored "fat" vertex (0x18 bytes) that morphs toward the next LOD: VU1
+ // draws it at position + k * delta with a per-instance factor k.
+ struct TieFatVertex {
+@@ -160,6 +211,22 @@
+ 
+ static_assert(sizeof(TieFatVertex) == 0x18);
+ 
++// The disc's little-endian fields in the host's order (bytes.h: from_le).
++inline void byte_swap(TieFatVertex& s) {
++    s.dx = from_le(s.dx);
++    s.dy = from_le(s.dy);
++    s.dz = from_le(s.dz);
++    s.gs_slot = from_le(s.gs_slot);
++    s.x = from_le(s.x);
++    s.y = from_le(s.y);
++    s.z = from_le(s.z);
++    s.pad = from_le(s.pad);
++    s.s = from_le(s.s);
++    s.t = from_le(s.t);
++    s.q = from_le(s.q);
++    s.gs_slot_2 = from_le(s.gs_slot_2);
++}
++
+ // A class's ad-gif block (0x50 bytes). TEX0's TBP/CBP are 0 on the disc
+ // (filled in at run time).
+ struct TieAdGifs {
+@@ -172,6 +239,15 @@
+ 
+ static_assert(sizeof(TieAdGifs) == 0x50);
+ 
++// The disc's little-endian fields in the host's order (bytes.h: from_le).
++inline void byte_swap(TieAdGifs& s) {
++    byte_swap(s.tex0); // nested AdGif
++    byte_swap(s.tex1); // nested AdGif
++    byte_swap(s.miptbp1); // nested AdGif
++    byte_swap(s.clamp); // nested AdGif
++    byte_swap(s.miptbp2); // nested AdGif
++}
++
+ // A vertex as VU1 processes it (dinky first, then fat), resolved.
+ struct TieVertex {
+     std::array<s16, 3> position{};     // class space (fat: the base); x scale / 1024
+@@ -312,6 +388,24 @@
+ 
+ static_assert(sizeof(TieInstance) == 0xe0);
+ 
++// The disc's little-endian fields in the host's order (bytes.h: from_le).
++inline void byte_swap(TieInstance& s) {
++    s.o_class = from_le(s.o_class);
++    s.draw_distance = from_le(s.draw_distance);
++    s.pad_8 = from_le(s.pad_8);
++    s.occlusion_index = from_le(s.occlusion_index);
++    for (auto& column : s.matrix) {
++        column = from_le(column);
++    }
++    for (u16& value : s.ambient_rgbas) {
++        value = from_le(value);
++    }
++    s.directional_lights = from_le(s.directional_lights);
++    s.uid = from_le(s.uid);
++    s.pad_d8 = from_le(s.pad_d8);
++    s.pad_dc = from_le(s.pad_dc);
++}
++
+ // An instance section: s32 count, 12 bytes of padding, count records.
+ std::vector<TieInstance> parse_tie_instance_section(ByteView section);
+ 
+--- a/port/assets/sound/level_sounds_rac1.h
++++ b/port/assets/sound/level_sounds_rac1.h
+@@ -43,6 +43,19 @@
+     u32 bank_handle = 0;  // 0x1c: written by the loader (0 on the disc)
+ };
+ 
++// The disc's little-endian fields in the host's order (bytes.h: from_le).
++inline void byte_swap(SoundDef& s) {
++    s.near = from_le(s.near);
++    s.far = from_le(s.far);
++    s.volume_far = from_le(s.volume_far);
++    s.volume_near = from_le(s.volume_near);
++    s.bend_low = from_le(s.bend_low);
++    s.bend_high = from_le(s.bend_high);
++    s.index = from_le(s.index);
++    s.bank_handle = from_le(s.bank_handle);
++}
++
++
+ static_assert(sizeof(SoundDef) == 0x20);
+ 
+ // One moby class's sounds.
+--- a/port/assets/sound/sound_bank.cpp
++++ b/port/assets/sound/sound_bank.cpp
+@@ -124,7 +124,8 @@
+     T value;
+ 
+     std::memcpy(&value, data.data() + offset, sizeof(T));
+-    return value;
++    // The bank's fields are little-endian; the host may not be.
++    return from_le(value);
+ }
+ 
+ // Reads the header of the SBlk block `block`. Throws when its version is not 1 to 3.
+--- a/port/cmake/Games.cmake
++++ b/port/cmake/Games.cmake
+@@ -563,6 +563,19 @@
+       endif()
+     endif()
+     target_link_libraries(${target} PRIVATE openrac_${target_id}_game openrac_runtime openrac_mods)
++    # The 360 replay draws the game's 2D path over the software GL (docs/10-arquitetura/RENDERER-360.md).
++    if(TARGET openrac_renderer_360)
++      target_link_libraries(${target} PRIVATE openrac_renderer_360)
++      # The 360 program draws through the replay (it has no GPU frontend); the PC replay harness
++      # asks for it. A window frontend over the software GL (OPENRAC_SOFT_GL) draws through the
++      # frontend instead.
++      if(OPENRAC_SOFT_REPLAY OR XSDK)
++        target_compile_definitions(${target} PRIVATE OPENRAC_SOFT_REPLAY=1)
++      endif()
++      if(OPENRAC_SOFT_GL)
++        target_compile_definitions(${target} PRIVATE OPENRAC_SOFT_GL=1)
++      endif()
++    endif()
+     target_sources(${target} PRIVATE "${OPENRAC_GAME_DIR}/common/fixes.cpp" "${fixes_cpp}"
+                                      ${program_sources} "${OPENRAC_GAME_DIR}/common/lib/kernel.c")
+     target_include_directories(${target} PRIVATE "${OPENRAC_GAME_DIR}/common")
+@@ -650,6 +663,12 @@
+         target_compile_definitions(${target} PRIVATE OPENRAC_MOVIES=1)
+       endif()
+     endif()
++    # The movies on the console: the port's PSS player, its picture on the display
++    # (program/movie.cpp and program/vsync.cpp).
++    if(XSDK AND TARGET openrac_media)
++      target_link_libraries(${target} PRIVATE openrac_media)
++      target_compile_definitions(${target} PRIVATE OPENRAC_MOVIES=1)
++    endif()
+     openrac_warnings(${target})
+   endforeach()
+   # Android runs programs only from the app's library folder, so the windowless program is named
+--- a/port/cmake/Window.cmake
++++ b/port/cmake/Window.cmake
+@@ -252,7 +252,7 @@
+ endif()
+ 
+ # ---- renderer ----
+-add_library(openrac_renderer STATIC
++set(openrac_renderer_sources
+   renderer/debug/debug_lines.cpp
+   renderer/debug/debug_geometry.cpp
+   renderer/direct/direct.cpp
+@@ -298,6 +298,12 @@
+   renderer/textures/texture_pool.cpp
+   renderer/textures/interface_run.cpp
+ )
++# The software GL of the 360 replay replaces the real GL entry points and the Shader class when
++# the window frontend is drawn through it (OPENRAC_SOFT_GL, tools/port-build/src/gl360).
++if(OPENRAC_SOFT_GL)
++  list(REMOVE_ITEM openrac_renderer_sources renderer/gl/gl.cpp renderer/gl/shader.cpp)
++endif()
++add_library(openrac_renderer STATIC ${openrac_renderer_sources})
+ 
+ # A texture pack's KTX2 and SVG pictures (renderer/textures/pack_pictures.h): their own library, so
+ # that the renderer links neither decoder and the test needs no window.
+--- a/port/common/crash.cpp
++++ b/port/common/crash.cpp
 @@ -1033,7 +1033,7 @@
  }
  
@@ -792,8 +1306,8 @@
      thread_local bool done = false;
  
      // One alternate stack per thread; a second call keeps the first.
---- a/port/common/process.cpp	2026-12-18 02:35:52.000000000 -0300
-+++ b/port/common/process.cpp	2026-12-15 21:33:05.999291761 -0300
+--- a/port/common/process.cpp
++++ b/port/common/process.cpp
 @@ -62,13 +62,16 @@
          m.resident = resident * static_cast<std::uint64_t>(sysconf(_SC_PAGESIZE));
      }
@@ -811,8 +1325,8 @@
  
      return m;
  }
---- a/port/common/slow_cpu.cpp	2026-12-18 02:35:52.000000000 -0300
-+++ b/port/common/slow_cpu.cpp	2026-12-15 21:33:10.004240164 -0300
+--- a/port/common/slow_cpu.cpp
++++ b/port/common/slow_cpu.cpp
 @@ -11,7 +11,7 @@
  #include <chrono>
  #include <utility>
@@ -832,8 +1346,8 @@
      return -1.0;
  #else
      timespec now{};
---- a/port/common/system_info.cpp	2026-12-18 02:35:52.000000000 -0300
-+++ b/port/common/system_info.cpp	2026-12-15 21:34:41.157107842 -0300
+--- a/port/common/system_info.cpp
++++ b/port/common/system_info.cpp
 @@ -21,9 +21,11 @@
  #include <sys/sysctl.h>
  #include <sys/utsname.h>
@@ -891,8 +1405,8 @@
  
      // No system call answered.
      return 0;
---- a/port/game/common/debug_menu.cpp	2026-12-18 02:35:52.000000000 -0300
-+++ b/port/game/common/debug_menu.cpp	2026-12-16 05:09:45.633186284 -0300
+--- a/port/game/common/debug_menu.cpp
++++ b/port/game/common/debug_menu.cpp
 @@ -125,11 +125,11 @@
  // Writes a 12-byte list item at `at`: label at +0, action at +2, arg at +4, sublabel and timer at
  // +8 and +10, cleared (documented: the layout above).
@@ -991,8 +1505,8 @@
      }
  }
  
---- a/port/game/common/exit_menu.cpp	2026-12-18 02:35:52.000000000 -0300
-+++ b/port/game/common/exit_menu.cpp	2026-12-16 05:09:45.685735852 -0300
+--- a/port/game/common/exit_menu.cpp
++++ b/port/game/common/exit_menu.cpp
 @@ -89,7 +89,7 @@
  
  // Returns the 32-bit word of game memory at `at`.
@@ -1095,8 +1609,8 @@
      }
  }
  
---- a/port/game/common/include/openrac/frame.h	2026-12-18 02:35:52.000000000 -0300
-+++ b/port/game/common/include/openrac/frame.h	2026-12-16 17:23:35.828667019 -0300
+--- a/port/game/common/include/openrac/frame.h
++++ b/port/game/common/include/openrac/frame.h
 @@ -136,7 +136,7 @@
  
      gaddr at;
@@ -1106,8 +1620,8 @@
      openrac_frame_anchor(openrac_frame_ram_cursor(at));
  }
  
---- a/port/game/common/lib/graph.c	2026-12-18 02:35:52.000000000 -0300
-+++ b/port/game/common/lib/graph.c	2026-12-16 17:23:35.816725174 -0300
+--- a/port/game/common/lib/graph.c
++++ b/port/game/common/lib/graph.c
 @@ -37,7 +37,7 @@
          for (int i = 0; i < 4; i++) {
              /* A null pointer means the caller does not want that offset. */
@@ -1161,8 +1675,8 @@
 +    openrac_st_u32(G(channel), chcr);
      openrac_game_run_dmac_handlers(channel_id);
  }
---- a/port/game/common/lib/hud_edges.h	2026-12-18 02:35:52.000000000 -0300
-+++ b/port/game/common/lib/hud_edges.h	2026-12-16 05:09:45.676970563 -0300
+--- a/port/game/common/lib/hud_edges.h
++++ b/port/game/common/lib/hud_edges.h
 @@ -40,7 +40,7 @@
      /* Each element moves out before the game draws, by its anchor's side. */
      for (int i = 0; i < SLOTS; i++) {
@@ -1188,8 +1702,8 @@
 +        ({ gaddr pa_ = (gaddr)(slots + (gaddr)i * SLOT_BYTES + SLOT_X); int32_t v_ = openrac_ld_s32((const void*)G(pa_)); v_ -= ( moved[i]); openrac_st_s32((void*)G(pa_), v_); v_; });
      }
  }
---- a/port/game/common/lib/kernel.c	2026-12-18 02:35:52.000000000 -0300
-+++ b/port/game/common/lib/kernel.c	2026-12-16 15:29:42.346944109 -0300
+--- a/port/game/common/lib/kernel.c
++++ b/port/game/common/lib/kernel.c
 @@ -256,7 +256,7 @@
          /* A slot no CreateSema holds is free. */
          if (!sema_used[i]) {
@@ -1324,8 +1838,8 @@
  
          /* A null string writes nothing. */
          if (text != 0) {
---- a/port/game/common/lib/mc.c	2026-12-18 02:35:52.000000000 -0300
-+++ b/port/game/common/lib/mc.c	2026-12-17 02:43:01.089877005 -0300
+--- a/port/game/common/lib/mc.c
++++ b/port/game/common/lib/mc.c
 @@ -47,6 +47,18 @@
  #define make_dir(p) mkdir((p), 0755)
  #endif
@@ -1470,8 +1984,8 @@
      }
  
      return 1;
---- a/port/game/common/lib/moby_snapshot.cpp	2026-12-18 02:35:52.000000000 -0300
-+++ b/port/game/common/lib/moby_snapshot.cpp	2026-12-16 17:23:50.317373749 -0300
+--- a/port/game/common/lib/moby_snapshot.cpp
++++ b/port/game/common/lib/moby_snapshot.cpp
 @@ -23,10 +23,18 @@
  // Returns the `T` at game address `address`, read byte by byte so any alignment works.
  template <typename T>
@@ -1493,8 +2007,8 @@
  }
  
  // Returns the keyframe at game address `address`, or nothing when it is out of RAM or does not
---- a/port/game/common/lib/pad.c	2026-12-18 02:35:52.000000000 -0300
-+++ b/port/game/common/lib/pad.c	2026-12-16 17:23:35.828153207 -0300
+--- a/port/game/common/lib/pad.c
++++ b/port/game/common/lib/pad.c
 @@ -35,7 +35,7 @@
   * sockets up gave the second setup socket 1, the empty second port, and every button stopped. */
  int openrac_lib_scePad2CreateSocket(gaddr params, gaddr work) { /* scePad2CreateSocket */
@@ -1513,8 +2027,8 @@
      return 4;
  }
  
---- a/port/game/common/lib/sound_engine.cpp	2026-12-18 02:35:52.000000000 -0300
-+++ b/port/game/common/lib/sound_engine.cpp	2026-12-16 19:41:03.470069249 -0300
+--- a/port/game/common/lib/sound_engine.cpp
++++ b/port/game/common/lib/sound_engine.cpp
 @@ -5,6 +5,7 @@
  // behind a lock, since the audio output renders on its own thread.
  
@@ -1561,8 +2075,8 @@
          end = std::max<std::size_t>(end, std::size_t{offset} + size);
      }
  
---- a/port/game/common/lib/ui_quad.h	2026-12-18 02:35:52.000000000 -0300
-+++ b/port/game/common/lib/ui_quad.h	2026-12-16 05:09:45.683449699 -0300
+--- a/port/game/common/lib/ui_quad.h
++++ b/port/game/common/lib/ui_quad.h
 @@ -19,14 +19,14 @@
   * one A+D register, and the A+D write of `value` to the GS NOP register (0x7F), which draws nothing.
   * Returns the write pointer after it. */
@@ -1599,8 +2113,8 @@
  
      return 1;
  }
---- a/port/game/common/lib/vu0.c	2026-12-18 02:35:52.000000000 -0300
-+++ b/port/game/common/lib/vu0.c	2026-12-16 17:23:35.827777908 -0300
+--- a/port/game/common/lib/vu0.c
++++ b/port/game/common/lib/vu0.c
 @@ -27,7 +27,7 @@
      r[b][a] = -s;
      r[b][b] = c;
@@ -1619,8 +2133,8 @@
  }
  
  void openrac_lib_sceVu0RotMatrixZ(gaddr m0, gaddr m1, float rz) {
---- a/port/game/common/lib/wide_view_lists.h	2026-12-18 02:35:52.000000000 -0300
-+++ b/port/game/common/lib/wide_view_lists.h	2026-12-16 17:23:35.828434545 -0300
+--- a/port/game/common/lib/wide_view_lists.h
++++ b/port/game/common/lib/wide_view_lists.h
 @@ -39,10 +39,7 @@
  
  /* Reads the float at `at` in game memory. */
@@ -1665,8 +2179,8 @@
              return 0;
          }
      }
---- a/port/game/common/main.cpp	2026-12-18 02:35:52.000000000 -0300
-+++ b/port/game/common/main.cpp	2026-12-16 18:45:51.764583529 -0300
+--- a/port/game/common/main.cpp
++++ b/port/game/common/main.cpp
 @@ -58,6 +58,10 @@
  #include "common/stats.h"
  #include "common/system_info.h"
@@ -1703,8 +2217,8 @@
  #if defined(OPENRAC_IOS)
      auto ios_arguments = openrac::platform::ios_arguments();
      std::vector<char*> ios_argv;
---- a/port/game/common/mod_library.cpp	2026-12-18 02:35:52.000000000 -0300
-+++ b/port/game/common/mod_library.cpp	2026-12-15 21:42:20.520622083 -0300
+--- a/port/game/common/mod_library.cpp
++++ b/port/game/common/mod_library.cpp
 @@ -20,7 +20,7 @@
  #if defined(__APPLE__)
  #include <sys/mount.h>
@@ -1732,8 +2246,8 @@
      // A library another user could swap is refused before it runs.
      if (const std::string why = writable_by_others(path); !why.empty()) {
          error = why;
---- a/port/game/common/mod_menu.cpp	2026-12-18 02:35:52.000000000 -0300
-+++ b/port/game/common/mod_menu.cpp	2026-12-16 05:09:45.695577990 -0300
+--- a/port/game/common/mod_menu.cpp
++++ b/port/game/common/mod_menu.cpp
 @@ -116,11 +116,11 @@
  // Writes an Options list item at `at`: the label's text id, the action and its word, then a
  // sublabel and a timer of 0 (debug_menu.cpp's layout of a 12-byte item).
@@ -1829,8 +2343,8 @@
  
      // Only pages this module copied are a mod's; any other page is the game'g_state.
      for (int i = 0; i < g_state.made; ++i) {
---- a/port/game/common/mod_scripts.cpp	2026-12-18 02:35:52.000000000 -0300
-+++ b/port/game/common/mod_scripts.cpp	2026-12-16 17:38:38.349414593 -0300
+--- a/port/game/common/mod_scripts.cpp
++++ b/port/game/common/mod_scripts.cpp
 @@ -325,7 +325,7 @@
  // Pushes the value of `kind` at game address `address`, raising an error past game RAM.
  void push_memory(lua_State* lua, std::uint8_t kind, std::uint32_t address) {
@@ -1860,8 +2374,8 @@
              auto* p = static_cast<Pvars*>(lua_newuserdata(lua, sizeof(Pvars)));
  
              *p = {&m->classes[i], base};
---- a/port/game/common/mod_ui.cpp	2026-12-18 02:35:52.000000000 -0300
-+++ b/port/game/common/mod_ui.cpp	2026-12-16 05:59:49.746364048 -0300
+--- a/port/game/common/mod_ui.cpp
++++ b/port/game/common/mod_ui.cpp
 @@ -338,12 +338,12 @@
  
  // Returns the 32-bit word at `at` in game memory.
@@ -2283,8 +2797,8 @@
      const int game = settled ? game_page_of(word(fe->page_menu + kCurrent)) : -1;
  
      // A new game page, or a new mod page on it, changes the page shown.
---- a/port/game/common/options_menu.cpp	2026-12-18 02:35:52.000000000 -0300
-+++ b/port/game/common/options_menu.cpp	2026-12-16 06:01:10.555714638 -0300
+--- a/port/game/common/options_menu.cpp
++++ b/port/game/common/options_menu.cpp
 @@ -190,7 +190,7 @@
      }
  
@@ -2692,8 +3206,8 @@
      );
  }
  
---- a/port/game/common/program/game_host.cpp	2026-12-18 02:35:52.000000000 -0300
-+++ b/port/game/common/program/game_host.cpp	2026-12-18 02:31:30.918762300 -0300
+--- a/port/game/common/program/game_host.cpp
++++ b/port/game/common/program/game_host.cpp
 @@ -57,6 +57,12 @@
  #include "scene/moby_pose.h"
  #include "settings.h"
@@ -2745,7 +3259,22 @@
  #ifdef OPENRAC_FRONTEND
              // Display changes replace globals read by the pending snapshot, so drain it first.
              if (d->frame_width > 0 && d->height > 0 && frontend::finish_render()) {
-@@ -901,7 +922,7 @@
+@@ -801,7 +822,14 @@
+             return frontend::picture_wider();
+         }
+ #endif
++#if defined(OPENRAC_SOFT_REPLAY)
++        // No window: the picture is the replay's shape and the display is the picture's, so the
++        // view opens by how much wider than the game's own 4:3 it is.
++        const float aspect = openrac::replay::picture_aspect();
++        return aspect > (4.0f / 3.0f) ? aspect / (4.0f / 3.0f) : 1.0f;
++#else
+         return 1.0f;
++#endif
+     });
+ }
+ 
+@@ -901,7 +929,7 @@
          for (std::size_t j = 0; j < count; ++j) {
              // A joint not marked keeps what the game wrote.
              if (mark[j] != 0) {
@@ -2754,7 +3283,7 @@
              }
          }
  #else
-@@ -1134,6 +1155,54 @@
+@@ -1134,6 +1162,54 @@
  
  int openrac_game_pad(int port, uint16_t* buttons, uint8_t analog[4]) {
      return c_boundary::call("openrac_game_pad", 0, [&]() -> int {
@@ -2809,7 +3338,7 @@
  #ifdef OPENRAC_FRONTEND
          // A window with the pad connected gives its state; anything else reads as no pad.
          if (g_window && frontend::pad(port, buttons, analog)) {
-@@ -1361,6 +1430,10 @@
+@@ -1361,6 +1437,10 @@
          (void)rect;
          (void)rgba;
          (void)blend;
@@ -2820,8 +3349,8 @@
      });
  }
  
---- a/port/game/common/program/movie.cpp	2026-12-18 02:35:52.000000000 -0300
-+++ b/port/game/common/program/movie.cpp	2026-12-18 02:56:40.609893355 -0300
+--- a/port/game/common/program/movie.cpp
++++ b/port/game/common/program/movie.cpp
 @@ -22,10 +22,12 @@
  #include "openrac/game_host.h"
  #include "program/program.h"
@@ -3031,8 +3560,8 @@
  
      crash::breadcrumb(crash::BreadcrumbThread::Main, "movie returning to game");
      log::info("movie at sector {}: {}", lsn, skipped ? "skipped" : "played");
---- a/port/game/common/program/options.cpp	2026-12-18 02:35:52.000000000 -0300
-+++ b/port/game/common/program/options.cpp	2026-12-16 01:10:54.551100923 -0300
+--- a/port/game/common/program/options.cpp
++++ b/port/game/common/program/options.cpp
 @@ -408,6 +408,15 @@
          return;
      }
@@ -3049,8 +3578,8 @@
      // The variable is set, so its folder is the data folder.
      if (const std::optional<std::string_view> data = env::value(env::Var::Data)) {
          o.data = *data;
---- a/port/game/common/program/program.h	2026-12-18 02:35:52.000000000 -0300
-+++ b/port/game/common/program/program.h	2026-12-18 02:52:42.943204256 -0300
+--- a/port/game/common/program/program.h
++++ b/port/game/common/program/program.h
 @@ -77,6 +77,12 @@
      void (*overlay)(const std::uint8_t* rgba, int width, int height) = nullptr
  );
@@ -3064,8 +3593,8 @@
  // The command line, read by main before anything else runs (program/options.h).
  // NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables): the program's shared state, defined in main.cpp; it moves into an object with main.cpp's pass (11.4)
  extern Options g_options;
---- a/port/game/common/program/tools.cpp	2026-12-18 02:35:52.000000000 -0300
-+++ b/port/game/common/program/tools.cpp	2026-12-15 22:51:31.776846037 -0300
+--- a/port/game/common/program/tools.cpp
++++ b/port/game/common/program/tools.cpp
 @@ -221,12 +221,15 @@
  // Starts the watch over the blanks, once, from the game's thread. A pause (F5) holds the game
  // inside a blank, which looks the same: the switch is for scripted runs.
@@ -3083,8 +3612,8 @@
      sigemptyset(&action.sa_mask);
      sigaction(SIGUSR2, &action, nullptr);
      // The watcher thread checks the blanks twice a second and ends after it signals the game once.
---- a/port/game/common/program/vsync.cpp	2026-12-18 02:35:52.000000000 -0300
-+++ b/port/game/common/program/vsync.cpp	2026-12-18 02:57:43.074568801 -0300
+--- a/port/game/common/program/vsync.cpp
++++ b/port/game/common/program/vsync.cpp
 @@ -17,6 +17,7 @@
  #include <cstdlib>
  #include <cstring>
@@ -3266,7 +3795,7 @@
  #ifdef OPENRAC_FRONTEND
      // The game's work for this tick, for OPENRAC_MOTION_LOG: from the end of the last wait to here.
      const double tick_work =
-@@ -888,6 +987,17 @@
+@@ -888,6 +987,31 @@
  #endif
  
      yield_tick();
@@ -3279,13 +3808,27 @@
 +    if (g_frame % 30 == 0) {
 +        const std::string path = std::format("replay-{:04}.ppm", static_cast<unsigned>(g_frame));
 +        (void)openrac::replay::write_frame(path.c_str());
++
++        // The display the console shows: the picture scaled to 720p, written untiled, so the
++        // aspect and the filter are checked on the PC too.
++        constexpr int kShownWidth = 1280;
++        constexpr int kShownHeight = 720;
++        static std::vector<std::uint32_t> shown(
++            static_cast<std::size_t>(kShownWidth) * kShownHeight
++        );
++        openrac::replay::present(shown.data(), kShownWidth, kShownHeight, kShownWidth);
++        const std::string shown_path =
++            std::format("replay-{:04}-display.ppm", static_cast<unsigned>(g_frame));
++        (void)openrac::replay::write_display(
++            shown_path.c_str(), shown.data(), kShownWidth, kShownHeight, kShownWidth
++        );
 +    }
 +#endif
      const TickPicture picture = take_picture();
      const Resume resume{};
  
---- a/port/game/rac1/host/boot.c	2026-12-18 02:35:52.000000000 -0300
-+++ b/port/game/rac1/host/boot.c	2026-12-16 05:09:45.600066319 -0300
+--- a/port/game/rac1/host/boot.c
++++ b/port/game/rac1/host/boot.c
 @@ -49,7 +49,7 @@
      const int gadgets = strcmp(what, "gadgets") == 0 || strcmp(what, "all") == 0;
  
@@ -3439,8 +3982,8 @@
      }
  }
  
---- a/port/game/rac1/host/boot_picture.c	2026-12-18 02:35:52.000000000 -0300
-+++ b/port/game/rac1/host/boot_picture.c	2026-12-16 05:09:45.536649608 -0300
+--- a/port/game/rac1/host/boot_picture.c
++++ b/port/game/rac1/host/boot_picture.c
 @@ -44,7 +44,7 @@
   * loads, 448 lines on PAL (416 otherwise), then a TEXFLUSH. */
  void func_00201AF0(unsigned int image) {
@@ -3458,8 +4001,8 @@
 +    draw_picture((gaddr)image, openrac_ld_s32((const void*)G(OPENRAC_DATA(SCREEN_LINES))));
  }
  #endif
---- a/port/game/rac1/host/callback_lists.c	2026-12-18 02:35:52.000000000 -0300
-+++ b/port/game/rac1/host/callback_lists.c	2026-12-16 05:09:45.601744557 -0300
+--- a/port/game/rac1/host/callback_lists.c
++++ b/port/game/rac1/host/callback_lists.c
 @@ -15,13 +15,13 @@
  
  /* Adds (`fn`, `arg`) to the list whose count is at `count_at` and pairs at `fns` and `args`. */
@@ -3478,8 +4021,8 @@
      }
  }
  
---- a/port/game/rac1/host/camera.c	2026-12-18 02:35:52.000000000 -0300
-+++ b/port/game/rac1/host/camera.c	2026-12-16 05:18:49.412526255 -0300
+--- a/port/game/rac1/host/camera.c
++++ b/port/game/rac1/host/camera.c
 @@ -15,18 +15,18 @@
   * return-0 place of the stub, so the moby was never made. */
  void func_001EC210(gaddr cam) {
@@ -3506,8 +4049,8 @@
      }
  }
  #endif
---- a/port/game/rac1/host/camera_latch.c	2026-12-18 02:35:52.000000000 -0300
-+++ b/port/game/rac1/host/camera_latch.c	2026-12-16 05:09:45.534326856 -0300
+--- a/port/game/rac1/host/camera_latch.c
++++ b/port/game/rac1/host/camera_latch.c
 @@ -42,14 +42,14 @@
  /* FollowCamera_ReadStickInput: the game's read, then the camera it read for noted. */
  void func_L00_002E9E60(gaddr camera, gaddr yaw, gaddr pitch) {
@@ -3569,8 +4112,8 @@
      float turned = 0.0f;
  
      /* A tick at a time; the last tick counts only its part. */
---- a/port/game/rac1/host/camera_override.c	2026-12-18 02:35:52.000000000 -0300
-+++ b/port/game/rac1/host/camera_override.c	2026-12-16 05:09:45.535165856 -0300
+--- a/port/game/rac1/host/camera_override.c
++++ b/port/game/rac1/host/camera_override.c
 @@ -113,14 +113,14 @@
      }
      /* scale_ticks (func_001F9850): n * frame_scale + 0.5, truncated, as the game's own calls get
@@ -3608,8 +4151,8 @@
              float* p = (float*)G(OPENRAC_DATA(CAMERA_POS));
              float* w = (float*)G(OPENRAC_DATA(CAMERA_ROWS));
  
---- a/port/game/rac1/host/camera_script.c	2026-12-18 02:35:52.000000000 -0300
-+++ b/port/game/rac1/host/camera_script.c	2026-12-16 05:09:45.576321887 -0300
+--- a/port/game/rac1/host/camera_script.c
++++ b/port/game/rac1/host/camera_script.c
 @@ -93,30 +93,30 @@
  
  /* Writes `v` at `at` as the game's four-float vector, the fourth 0. */
@@ -3687,8 +4230,8 @@
  
      /* No camera up gives no view to start from, so the show is refused. */
      if (camera == 0) {
---- a/port/game/rac1/host/collision.c	2026-12-18 02:35:52.000000000 -0300
-+++ b/port/game/rac1/host/collision.c	2026-12-16 17:04:51.633573656 -0300
+--- a/port/game/rac1/host/collision.c
++++ b/port/game/rac1/host/collision.c
 @@ -87,11 +87,11 @@
  
  #define U8(a) GREF(uint8_t, (a))
@@ -4728,8 +5271,8 @@
          moby_triangles(x, &s);
      }
  
---- a/port/game/rac1/host/collision_check.c	2026-12-18 02:35:52.000000000 -0300
-+++ b/port/game/rac1/host/collision_check.c	2026-12-16 05:18:49.412984852 -0300
+--- a/port/game/rac1/host/collision_check.c
++++ b/port/game/rac1/host/collision_check.c
 @@ -119,15 +119,15 @@
  /* Finishes a transfer the translation started on DMA channel `ch`: to the scratchpad with
   * `to_spr`, else from it. */
@@ -4832,8 +5375,8 @@
      g_count = 0;
      g_logging = 1;
      const int want = run_shadow(kind, a);
---- a/port/game/rac1/host/crash_state.c	2026-12-18 02:35:52.000000000 -0300
-+++ b/port/game/rac1/host/crash_state.c	2026-12-16 05:09:45.582733673 -0300
+--- a/port/game/rac1/host/crash_state.c
++++ b/port/game/rac1/host/crash_state.c
 @@ -62,7 +62,7 @@
  
      gaddr m = func_0020E6B8();
@@ -4901,8 +5444,8 @@
      }
  
      return 1;
---- a/port/game/rac1/host/destinations.c	2026-12-18 02:35:52.000000000 -0300
-+++ b/port/game/rac1/host/destinations.c	2026-12-16 05:09:45.548719795 -0300
+--- a/port/game/rac1/host/destinations.c
++++ b/port/game/rac1/host/destinations.c
 @@ -55,7 +55,7 @@
  
      /* The game's own planets first, in gGalaxyList's order. */
@@ -5092,8 +5635,8 @@
          }
      }
  
---- a/port/game/rac1/host/effect_quad.c	2026-12-18 02:35:52.000000000 -0300
-+++ b/port/game/rac1/host/effect_quad.c	2026-12-16 17:40:13.300274229 -0300
+--- a/port/game/rac1/host/effect_quad.c
++++ b/port/game/rac1/host/effect_quad.c
 @@ -29,7 +29,7 @@
  static uint32_t effect_texture_source(uint64_t tex0, uint32_t* pixels, uint32_t* clut) {
      return openrac_effect_texture(
@@ -5112,8 +5655,8 @@
  
          /* Each corner through the matrix. */
          for (int k = 0; k < 4; ++k) {
---- a/port/game/rac1/host/figure_items.c	2026-12-18 02:35:52.000000000 -0300
-+++ b/port/game/rac1/host/figure_items.c	2026-12-16 05:09:45.595015103 -0300
+--- a/port/game/rac1/host/figure_items.c
++++ b/port/game/rac1/host/figure_items.c
 @@ -160,7 +160,7 @@
   * same). */
  static int alive(gaddr moby, int32_t oclass) {
@@ -5508,8 +6051,8 @@
  
      return length > 0 ? GREF(uint8_t, chain + 4u + length - 1u) : -1;
  }
---- a/port/game/rac1/host/figure_shots.c	2026-12-18 02:35:52.000000000 -0300
-+++ b/port/game/rac1/host/figure_shots.c	2026-12-16 05:09:45.546634702 -0300
+--- a/port/game/rac1/host/figure_shots.c
++++ b/port/game/rac1/host/figure_shots.c
 @@ -195,21 +195,21 @@
  
  /* The moby in the hero's hand. */
@@ -5810,8 +6353,8 @@
  
      /* The Visibomb's missile and the drones are a player's shots with no owner field. */
      if (oclass == CLASS_VISIBOMB_MISSILE || oclass == CLASS_DRONE) {
---- a/port/game/rac1/host/flight_pictures.c	2026-12-18 02:35:52.000000000 -0300
-+++ b/port/game/rac1/host/flight_pictures.c	2026-12-16 05:09:45.528200184 -0300
+--- a/port/game/rac1/host/flight_pictures.c
++++ b/port/game/rac1/host/flight_pictures.c
 @@ -41,8 +41,8 @@
  
  /* Returns whether the texture at `at` is an 8-bit texture of `width` by `height` with one level. */
@@ -6084,8 +6627,8 @@
          ship_picture(screen, d);
      }
  
---- a/port/game/rac1/host/foreign_class.c	2026-12-18 02:35:52.000000000 -0300
-+++ b/port/game/rac1/host/foreign_class.c	2026-12-16 05:09:45.603718547 -0300
+--- a/port/game/rac1/host/foreign_class.c
++++ b/port/game/rac1/host/foreign_class.c
 @@ -128,7 +128,7 @@
  static int world_of(int oclass, gaddr moby) {
      int best = -1;
@@ -6192,8 +6735,8 @@
                  b->moby = m;
                  break;
              }
---- a/port/game/rac1/host/frame_list_owner.h	2026-12-18 02:35:52.000000000 -0300
-+++ b/port/game/rac1/host/frame_list_owner.h	2026-12-16 17:40:13.300069283 -0300
+--- a/port/game/rac1/host/frame_list_owner.h
++++ b/port/game/rac1/host/frame_list_owner.h
 @@ -17,7 +17,7 @@
      rebuild();
      gaddr root;
@@ -6203,8 +6746,8 @@
      openrac_frame_list_begin(root);
  }
  
---- a/port/game/rac1/host/front_end.c	2026-12-18 02:35:52.000000000 -0300
-+++ b/port/game/rac1/host/front_end.c	2026-12-16 05:09:45.600616275 -0300
+--- a/port/game/rac1/host/front_end.c
++++ b/port/game/rac1/host/front_end.c
 @@ -65,7 +65,7 @@
          return;
      }
@@ -6231,8 +6774,8 @@
  }
  
  /* HeroAttachState is resident and uses the same slot layout in PAL and NTSC
---- a/port/game/rac1/host/hand.c	2026-12-18 02:35:52.000000000 -0300
-+++ b/port/game/rac1/host/hand.c	2026-12-16 17:04:51.634072534 -0300
+--- a/port/game/rac1/host/hand.c
++++ b/port/game/rac1/host/hand.c
 @@ -179,9 +179,9 @@
  void func_00235118(void) {
      uint32_t fences;
@@ -6317,8 +6860,8 @@
      }
  
      func_0023B5D0(moby);
---- a/port/game/rac1/host/hero_anim_guard.c	2026-12-18 02:35:52.000000000 -0300
-+++ b/port/game/rac1/host/hero_anim_guard.c	2026-12-16 05:09:45.608044203 -0300
+--- a/port/game/rac1/host/hero_anim_guard.c
++++ b/port/game/rac1/host/hero_anim_guard.c
 @@ -22,13 +22,13 @@
  /* Returns nonzero when class `pclass` has sequence `seq` in its table. */
  static int has_sequence(gaddr pclass, int seq) {
@@ -6336,8 +6879,8 @@
  
      /* A class that lacks the sequence: swimming, or nothing. */
      if (pclass != 0 && !has_sequence(pclass, seq)) {
---- a/port/game/rac1/host/hero_attachments.c	2026-12-18 02:35:52.000000000 -0300
-+++ b/port/game/rac1/host/hero_attachments.c	2026-12-17 00:31:39.871440777 -0300
+--- a/port/game/rac1/host/hero_attachments.c
++++ b/port/game/rac1/host/hero_attachments.c
 @@ -7,14 +7,34 @@
  
  #include <string.h>
@@ -6392,8 +6935,8 @@
              continue;
          }
  
---- a/port/game/rac1/host/hero_down.c	2026-12-18 02:35:52.000000000 -0300
-+++ b/port/game/rac1/host/hero_down.c	2026-12-16 05:09:45.601359072 -0300
+--- a/port/game/rac1/host/hero_down.c
++++ b/port/game/rac1/host/hero_down.c
 @@ -75,7 +75,7 @@
      /* A mod holds, and the hero is not on a ride: a death on his feet stays down. */
      if (down.hold && GREF(uint8_t, HERO_VEHICLE) == 0) {
@@ -6448,8 +6991,8 @@
          return;
      }
  
---- a/port/game/rac1/host/hero_grab.c	2026-12-18 02:35:52.000000000 -0300
-+++ b/port/game/rac1/host/hero_grab.c	2026-12-16 15:44:06.982474752 -0300
+--- a/port/game/rac1/host/hero_grab.c
++++ b/port/game/rac1/host/hero_grab.c
 @@ -130,10 +130,10 @@
  void rac1_hero_guard_begin(void) {
      guard.on = 1;
@@ -6625,8 +7168,8 @@
              reset_in_state(STATE_STANDING);
          }
  
---- a/port/game/rac1/host/hero_place.c	2026-12-18 02:35:52.000000000 -0300
-+++ b/port/game/rac1/host/hero_place.c	2026-12-16 05:09:45.596088006 -0300
+--- a/port/game/rac1/host/hero_place.c
++++ b/port/game/rac1/host/hero_place.c
 @@ -99,10 +99,10 @@
  
  /* Writes (`x`, `y`, `z`) at `at` as the game's four-float vector, the fourth 0. */
@@ -6710,8 +7253,8 @@
 +        ({ int32_t v_ = ( PLACED_TICKS); openrac_st_s32((void*)G(HERO_INVULNERABLE), v_); v_; });
      }
  }
---- a/port/game/rac1/host/hud.c	2026-12-18 02:35:52.000000000 -0300
-+++ b/port/game/rac1/host/hud.c	2026-12-16 05:35:58.557681098 -0300
+--- a/port/game/rac1/host/hud.c
++++ b/port/game/rac1/host/hud.c
 @@ -44,8 +44,12 @@
  };
  
@@ -6839,8 +7382,8 @@
  
      return 1;
  }
---- a/port/game/rac1/host/hud_panels.c	2026-12-18 02:35:52.000000000 -0300
-+++ b/port/game/rac1/host/hud_panels.c	2026-12-16 05:09:45.560776672 -0300
+--- a/port/game/rac1/host/hud_panels.c
++++ b/port/game/rac1/host/hud_panels.c
 @@ -53,15 +53,15 @@
      const int vehicle = GREF(uint8_t, HERO + 0x20A4);
  
@@ -6890,8 +7433,8 @@
  
      return result;
  }
---- a/port/game/rac1/host/item_pose.c	2026-12-18 02:35:52.000000000 -0300
-+++ b/port/game/rac1/host/item_pose.c	2026-12-16 05:09:45.563980808 -0300
+--- a/port/game/rac1/host/item_pose.c
++++ b/port/game/rac1/host/item_pose.c
 @@ -43,7 +43,7 @@
          return fallback;
      }
@@ -7062,8 +7605,8 @@
 +    ({ int32_t v_ = ( 0); openrac_st_s32((void*)G(moby + 0x54), v_); v_; });
 +    ({ int32_t v_ = ( 0); openrac_st_s32((void*)G(moby + 0x50), v_); v_; });
  }
---- a/port/game/rac1/host/letterbox.c	2026-12-18 02:35:52.000000000 -0300
-+++ b/port/game/rac1/host/letterbox.c	2026-12-16 05:09:45.533477119 -0300
+--- a/port/game/rac1/host/letterbox.c
++++ b/port/game/rac1/host/letterbox.c
 @@ -79,8 +79,8 @@
      /* Back from the cursor a quadword at a time, at most 64 KiB, for the last ref tag. */
      for (gaddr a = before; a >= 16u && before - a < 0x10000u; a -= 16u) {
@@ -7134,8 +7677,8 @@
      }
  }
  #endif
---- a/port/game/rac1/host/metal_detect.c	2026-12-18 02:35:52.000000000 -0300
-+++ b/port/game/rac1/host/metal_detect.c	2026-12-16 05:09:45.564524666 -0300
+--- a/port/game/rac1/host/metal_detect.c
++++ b/port/game/rac1/host/metal_detect.c
 @@ -36,24 +36,24 @@
  void rac1_metal_detect(gaddr moby) {
      /* No mod to ask, or a moby other than the detector: nothing to do. */
@@ -7168,8 +7711,8 @@
 +        ({ float v_ = ( 1.0f); openrac_st_f32((void*)G(HERO_DETECTOR_DISTANCE), v_); v_; });
      }
  }
---- a/port/game/rac1/host/moby_class.c	2026-12-18 02:35:52.000000000 -0300
-+++ b/port/game/rac1/host/moby_class.c	2026-12-16 05:09:45.596726993 -0300
+--- a/port/game/rac1/host/moby_class.c
++++ b/port/game/rac1/host/moby_class.c
 @@ -33,7 +33,7 @@
      const gaddr resources = OPENRAC_DATA(RAC1_ADDR(0x001B3580u));
      const gaddr updates = OPENRAC_DATA(RAC1_ADDR(0x001B3900u));
@@ -7227,8 +7770,8 @@
 +        ({ uint32_t v_ = ( callbacks); openrac_st_u32((void*)G(class_resource + 0x2Cu), v_); v_; });
      }
  }
---- a/port/game/rac1/host/moby_grid.c	2026-12-18 02:35:52.000000000 -0300
-+++ b/port/game/rac1/host/moby_grid.c	2026-12-16 05:27:40.156848306 -0300
+--- a/port/game/rac1/host/moby_grid.c
++++ b/port/game/rac1/host/moby_grid.c
 @@ -10,7 +10,7 @@
  #include "rac1.h"
  
@@ -7466,8 +8009,8 @@
 -    return base + GRID_POOL + GREF(uint32_t, cell) * GRID_BLOCK_SIZE;
 +    return base + GRID_POOL + openrac_ld_u32((const void*)G(cell)) * GRID_BLOCK_SIZE;
  }
---- a/port/game/rac1/host/moby_pool.c	2026-12-18 02:35:52.000000000 -0300
-+++ b/port/game/rac1/host/moby_pool.c	2026-12-16 05:09:45.606545483 -0300
+--- a/port/game/rac1/host/moby_pool.c
++++ b/port/game/rac1/host/moby_pool.c
 @@ -74,11 +74,11 @@
  static void map_spawn(gaddr header) {
      /* Only a mounted map's own level moves the hero's start. */
@@ -7755,8 +8298,8 @@
      }
  
      return first;
---- a/port/game/rac1/host/options.c	2026-12-18 02:35:52.000000000 -0300
-+++ b/port/game/rac1/host/options.c	2026-12-16 05:09:45.585847176 -0300
+--- a/port/game/rac1/host/options.c
++++ b/port/game/rac1/host/options.c
 @@ -80,7 +80,7 @@
              /* None remembered (-1), or a volume past the loudest in a hand-edited file: the
               * game's own value stays. */
@@ -7809,8 +8352,8 @@
          }
      }
  }
---- a/port/game/rac1/host/pad_state.c	2026-12-18 02:35:52.000000000 -0300
-+++ b/port/game/rac1/host/pad_state.c	2026-12-16 05:43:32.470754516 -0300
+--- a/port/game/rac1/host/pad_state.c
++++ b/port/game/rac1/host/pad_state.c
 @@ -46,22 +46,22 @@
  
  /* init_pads: the pad record's socket is its port, its profiles still to read. */
@@ -7870,8 +8413,8 @@
          }
      }
  
---- a/port/game/rac1/host/particles.c	2026-12-18 02:35:52.000000000 -0300
-+++ b/port/game/rac1/host/particles.c	2026-12-16 17:40:13.299814544 -0300
+--- a/port/game/rac1/host/particles.c
++++ b/port/game/rac1/host/particles.c
 @@ -63,7 +63,7 @@
  
  /* scale_ticks (func_001F9850): n times the factor at 0x15EE60, plus a half, truncated. */
@@ -7890,8 +8433,8 @@
  
      return at;
  }
---- a/port/game/rac1/host/play.c	2026-12-18 02:35:52.000000000 -0300
-+++ b/port/game/rac1/host/play.c	2026-12-16 17:04:51.634380767 -0300
+--- a/port/game/rac1/host/play.c
++++ b/port/game/rac1/host/play.c
 @@ -169,7 +169,7 @@
  
  /* Returns 1 while a level is loaded and its loop has not been told to end. */
@@ -8409,8 +8952,8 @@
      const uint64_t total =
          (uint64_t)SAVE_HEADER + (uint64_t)parts[0] + SAVE_LEVEL_PARTS * (uint64_t)parts[1];
  
---- a/port/game/rac1/host/render_native.c	2026-12-18 02:35:52.000000000 -0300
-+++ b/port/game/rac1/host/render_native.c	2026-12-16 16:48:22.684212568 -0300
+--- a/port/game/rac1/host/render_native.c
++++ b/port/game/rac1/host/render_native.c
 @@ -34,18 +34,18 @@
      (void)a1;
      (void)a3;
@@ -8529,8 +9072,8 @@
          openrac_game_sky_sprite(r, tex0);
      }
  }
---- a/port/game/rac1/host/render_panel.c	2026-12-18 02:35:52.000000000 -0300
-+++ b/port/game/rac1/host/render_panel.c	2026-12-16 05:09:45.607574048 -0300
+--- a/port/game/rac1/host/render_panel.c
++++ b/port/game/rac1/host/render_panel.c
 @@ -83,37 +83,37 @@
      if (openrac_frame_native() && !panel_skipped() && a > 0 && a <= 10 && b > 0 && b <= 10) {
          openrac_frame_anchor_at(OPENRAC_DATA(LIST_CURSOR));
@@ -8630,8 +9173,8 @@
              openrac_frame_anchor_at(OPENRAC_DATA(LIST_CURSOR));
              openrac_frame_target_end();
          }
---- a/port/game/rac1/host/save_marks.c	2026-12-18 02:35:52.000000000 -0300
-+++ b/port/game/rac1/host/save_marks.c	2026-12-16 05:09:45.581984273 -0300
+--- a/port/game/rac1/host/save_marks.c
++++ b/port/game/rac1/host/save_marks.c
 @@ -199,8 +199,8 @@
          return drawn;
      }
@@ -8643,8 +9186,8 @@
      const int x = width - BADGE_RIGHT - badge_width();
  
      /* A panel too narrow for the badge gets none. */
---- a/port/game/rac1/host/scene_actors.c	2026-12-18 02:35:52.000000000 -0300
-+++ b/port/game/rac1/host/scene_actors.c	2026-12-16 05:09:45.551657042 -0300
+--- a/port/game/rac1/host/scene_actors.c
++++ b/port/game/rac1/host/scene_actors.c
 @@ -114,7 +114,7 @@
  /* Moves the slots that hold a moby to the front and lowers the part count, keeping the old list. */
  static void pack(void) {
@@ -8836,8 +9379,8 @@
          }
      }
  
---- a/port/game/rac1/host/scenes.c	2026-12-18 02:35:52.000000000 -0300
-+++ b/port/game/rac1/host/scenes.c	2026-12-16 05:09:45.580099127 -0300
+--- a/port/game/rac1/host/scenes.c
++++ b/port/game/rac1/host/scenes.c
 @@ -77,12 +77,12 @@
  
  /* Returns whether a level is running with the game in scene mode. */
@@ -9239,8 +9782,8 @@
          }
  
          func_L01_00309078__game(pickup.prop);
---- a/port/game/rac1/host/screen_copy.c	2026-12-18 02:35:52.000000000 -0300
-+++ b/port/game/rac1/host/screen_copy.c	2026-12-16 05:09:45.562197318 -0300
+--- a/port/game/rac1/host/screen_copy.c
++++ b/port/game/rac1/host/screen_copy.c
 @@ -81,8 +81,8 @@
              fprintf(
                  stderr,
@@ -9252,8 +9795,8 @@
              );
          }
      }
---- a/port/game/rac1/host/screen_fade.c	2026-12-18 02:35:52.000000000 -0300
-+++ b/port/game/rac1/host/screen_fade.c	2026-12-16 05:09:45.531200144 -0300
+--- a/port/game/rac1/host/screen_fade.c
++++ b/port/game/rac1/host/screen_fade.c
 @@ -52,11 +52,11 @@
   * back. */
  void func_001F55C0(int r, int g, int b, int a) {
@@ -9397,8 +9940,8 @@
      func_002348E8();
      func_001FB498();
      func_001FB530();
---- a/port/game/rac1/host/strips.c	2026-12-18 02:35:52.000000000 -0300
-+++ b/port/game/rac1/host/strips.c	2026-12-16 16:48:22.702477944 -0300
+--- a/port/game/rac1/host/strips.c
++++ b/port/game/rac1/host/strips.c
 @@ -39,7 +39,7 @@
  /* The effect texture n of the table (16 bytes each: the pixels' and the palette's offsets in units
   * of 16 at +8 and +0xA, the log2 sides as halfwords at +0xC and +0xE; always 8 bits, swizzled). */
@@ -9475,8 +10018,8 @@
          pass_material(&d.material, 0x80);
          d.image = first;
          (void)openrac_frame_strip(&d);
---- a/port/game/rac1/host/texts.c	2026-12-18 02:35:52.000000000 -0300
-+++ b/port/game/rac1/host/texts.c	2026-12-16 05:09:45.575175087 -0300
+--- a/port/game/rac1/host/texts.c
++++ b/port/game/rac1/host/texts.c
 @@ -47,9 +47,9 @@
  
  /* Points the help entry shown at the mods' text of its id, where a mod has one. */
@@ -9553,8 +10096,8 @@
 -    GREF(uint32_t, SEQUENCE + SEQUENCE_SUBS) = subs;
 +    ({ uint32_t v_ = ( subs); openrac_st_u32((void*)G(SEQUENCE + SEQUENCE_SUBS), v_); v_; });
  }
---- a/port/game/rac1/host/touch.c	2026-12-18 02:35:52.000000000 -0300
-+++ b/port/game/rac1/host/touch.c	2026-12-16 05:09:45.597603953 -0300
+--- a/port/game/rac1/host/touch.c
++++ b/port/game/rac1/host/touch.c
 @@ -74,7 +74,7 @@
  /* Returns what the hero is doing in play, for the touch pad's layout. */
  static const char* play_context(int level) {
@@ -9631,8 +10174,8 @@
                  hints[0] = "infobot";
                  return 1;
              }
---- a/port/game/rac1/host/ui2d.c	2026-12-18 02:35:52.000000000 -0300
-+++ b/port/game/rac1/host/ui2d.c	2026-12-16 05:09:45.581336762 -0300
+--- a/port/game/rac1/host/ui2d.c
++++ b/port/game/rac1/host/ui2d.c
 @@ -23,8 +23,8 @@
  
  /* The screen offset the game adds to every 2D position (D_0013E600 +0x10/+0x14), and the HUD
@@ -9675,8 +10218,8 @@
  static openrac_rac1_prompt_spot g_spots[OPENRAC_RAC1_PROMPT_SPOTS_MAX];
  static int g_spot_count = 0;
  static openrac_rac1_prompt_spot g_pending[OPENRAC_RAC1_PROMPT_SPOTS_MAX];
---- a/port/game/rac1/host/variants.c	2026-12-18 02:35:52.000000000 -0300
-+++ b/port/game/rac1/host/variants.c	2026-12-16 05:09:45.570846189 -0300
+--- a/port/game/rac1/host/variants.c
++++ b/port/game/rac1/host/variants.c
 @@ -18,8 +18,8 @@
  /* func_L00_00211F68's other: clears the hero's +0x227C and +0x2278 (not the target speed and
   * speed). Ratchet's animation advance (func_L00_00232EF0) starts with it. */
@@ -10032,8 +10575,8 @@
 -    return GREF(float, RAC1_ADDR(0x0015EE70u)) * x; /* gp-0x7E90 */
 +    return openrac_ld_f32((const void*)G(RAC1_ADDR(0x0015EE70u))) * x; /* gp-0x7E90 */
  }
---- a/port/game/rac1/host/vector.c	2026-12-18 02:35:52.000000000 -0300
-+++ b/port/game/rac1/host/vector.c	2026-12-16 16:48:22.702011484 -0300
+--- a/port/game/rac1/host/vector.c
++++ b/port/game/rac1/host/vector.c
 @@ -18,12 +18,12 @@
  void func_001252C0(gaddr out, gaddr v) {
      float in[3];
@@ -10089,8 +10632,19 @@
 +    openrac_st_floats(out, r, 4);
  }
  #endif
---- a/port/game/rac1/host/water_bomb.h	2026-12-18 02:35:52.000000000 -0300
-+++ b/port/game/rac1/host/water_bomb.h	2026-12-16 05:09:45.598567109 -0300
+--- a/port/game/rac1/host/water.c
++++ b/port/game/rac1/host/water.c
+@@ -40,7 +40,7 @@
+ 
+         /* x, y and z of the place. */
+         for (unsigned axis = 0; axis < 3; ++axis) {
+-            point[axis] = GREF(float, centre + axis * 4u);
++            point[axis] = openrac_ld_f32((const void*)G(centre + axis * 4u));
+         }
+ 
+         const float radius = fminf(4.f, fmaxf(.5f, a > 0 ? a : fabsf(scale) * 1.5f));
+--- a/port/game/rac1/host/water_bomb.h
++++ b/port/game/rac1/host/water_bomb.h
 @@ -16,7 +16,7 @@
   * may delete the moby immediately, while a normal one enters state 2.
   * Values remain in the deleted slot until its reuse cooldown expires. */
@@ -10109,19 +10663,8 @@
      }
  
      openrac_game_water_explosion(point, 3.f, 1.6f);
---- a/port/game/rac1/host/water.c	2026-12-18 02:35:52.000000000 -0300
-+++ b/port/game/rac1/host/water.c	2026-12-16 05:09:45.537241937 -0300
-@@ -40,7 +40,7 @@
- 
-         /* x, y and z of the place. */
-         for (unsigned axis = 0; axis < 3; ++axis) {
--            point[axis] = GREF(float, centre + axis * 4u);
-+            point[axis] = openrac_ld_f32((const void*)G(centre + axis * 4u));
-         }
- 
-         const float radius = fminf(4.f, fmaxf(.5f, a > 0 ? a : fabsf(scale) * 1.5f));
---- a/port/game/rac1/host/water_surfaces.c	2026-12-18 02:35:52.000000000 -0300
-+++ b/port/game/rac1/host/water_surfaces.c	2026-12-16 05:09:45.536255597 -0300
+--- a/port/game/rac1/host/water_surfaces.c
++++ b/port/game/rac1/host/water_surfaces.c
 @@ -62,17 +62,17 @@
  /* A harmless GS NOP that names the water surface the following packets draw (0 ends it). It
   * travels with the level's chain, including the one-tick display delay. */
@@ -10183,8 +10726,8 @@
  
      /* The ocean's quads come back after this callback. */
      if (enhanced == 2) {
---- a/port/game/rac1/host/wide_view.c	2026-12-18 02:35:52.000000000 -0300
-+++ b/port/game/rac1/host/wide_view.c	2026-12-16 05:09:45.565293703 -0300
+--- a/port/game/rac1/host/wide_view.c
++++ b/port/game/rac1/host/wide_view.c
 @@ -137,9 +137,9 @@
      const gaddr args = OPENRAC_DATA(k_lists[g_list][2]);
  
@@ -10198,8 +10741,8 @@
  
          rac1_effect_quad_id = arg != 0 && (arg & 0xFF) == 0 ? arg + 1 : 0;
  
---- a/port/game/rac1/host/world.c	2026-12-18 02:35:52.000000000 -0300
-+++ b/port/game/rac1/host/world.c	2026-12-16 16:39:20.381214895 -0300
+--- a/port/game/rac1/host/world.c
++++ b/port/game/rac1/host/world.c
 @@ -158,13 +158,13 @@
  
  /* Whether the level's mobys are the game's current ones (not the pause menu's). */
@@ -10680,8 +11223,8 @@
  
          sum += d * d;
      }
---- a/port/renderer/direct/direct.cpp	2026-12-18 02:35:52.000000000 -0300
-+++ b/port/renderer/direct/direct.cpp	2026-12-17 20:12:43.840543079 -0300
+--- a/port/renderer/direct/direct.cpp
++++ b/port/renderer/direct/direct.cpp
 @@ -88,10 +88,15 @@
      return psm == 0x00 || psm == 0x01 || psm == 0x02 || psm == 0x0A;
  }
@@ -10729,8 +11272,8 @@
      m_background = background;
      m_world_depth = true;
      const auto& vertices = m_interpreter->vertices();
---- a/port/renderer/direct/direct.h	2026-12-18 02:35:52.000000000 -0300
-+++ b/port/renderer/direct/direct.h	2026-12-17 20:13:11.629655568 -0300
+--- a/port/renderer/direct/direct.h
++++ b/port/renderer/direct/direct.h
 @@ -221,7 +221,11 @@
  // as the frame gives a chip row, so a vendor or pause panel is as sharp as the HUD beside it.
  inline constexpr int kOffscreenPixels = 512;
@@ -10744,8 +11287,8 @@
  
  // The off-screen targets the 2D path has drawn (DirectRenderer), by GS block, with the GL texture
  // each is drawn in: a world quad that samples one (the cockpit screen's picture, Going Commando's
---- a/port/runtime/crash.cpp	2026-12-18 02:35:52.000000000 -0300
-+++ b/port/runtime/crash.cpp	2026-12-16 14:26:24.664631160 -0300
+--- a/port/runtime/crash.cpp
++++ b/port/runtime/crash.cpp
 @@ -37,8 +37,13 @@
  #include <dlfcn.h>
  #include <execinfo.h>
@@ -10941,8 +11484,8 @@
  }
  
  }  // namespace openrac::runtime
---- a/port/runtime/guest.cpp	2026-12-18 02:35:52.000000000 -0300
-+++ b/port/runtime/guest.cpp	2026-12-16 15:40:03.892994847 -0300
+--- a/port/runtime/guest.cpp
++++ b/port/runtime/guest.cpp
 @@ -1035,7 +1035,7 @@
      if (at >= g_foreign_code.low && at + 4 <= g_foreign_code.high) {
          std::memcpy(&w, g_foreign_code.image + (at - g_foreign_code.low), 4);
@@ -11014,8 +11557,8 @@
      // A carried word: what it was carried in as becomes this, so leave carries none of it back.
      const std::vector<ForeignBlock>& blocks = p.blocks[f.loaded];
      const std::vector<std::size_t>& first = p.first_words[f.loaded];
---- a/port/runtime/host_env.cpp	2026-12-18 02:35:52.000000000 -0300
-+++ b/port/runtime/host_env.cpp	2026-12-15 22:52:19.586045963 -0300
+--- a/port/runtime/host_env.cpp
++++ b/port/runtime/host_env.cpp
 @@ -13,6 +13,10 @@
  #include <string>
  #include <string_view>
@@ -11048,8 +11591,8 @@
 +           + static_cast<clock_t>(now.tv_nsec) / (1000000000 / CLOCKS_PER_SEC);
 +}
 +#endif
---- a/port/runtime/include/openrac/guest.h	2026-12-18 02:35:52.000000000 -0300
-+++ b/port/runtime/include/openrac/guest.h	2026-12-16 15:43:08.131922801 -0300
+--- a/port/runtime/include/openrac/guest.h
++++ b/port/runtime/include/openrac/guest.h
 @@ -32,8 +32,54 @@
  typedef uint32_t gaddr;
  
@@ -11258,8 +11801,8 @@
  /* ---- Locals whose address is taken ----
   *
   * On the console such a local lives on the stack in game memory, and the
---- a/port/runtime/memory.cpp	2026-12-18 02:35:52.000000000 -0300
-+++ b/port/runtime/memory.cpp	2026-12-16 01:38:33.178624894 -0300
+--- a/port/runtime/memory.cpp
++++ b/port/runtime/memory.cpp
 @@ -86,6 +86,8 @@
  
      GetSystemInfo(&info);
@@ -11526,8 +12069,8 @@
  }
  
  }  // namespace openrac::runtime
---- a/port/tests/ee_ops_test.cpp	2026-12-18 02:35:52.000000000 -0300
-+++ b/port/tests/ee_ops_test.cpp	2026-12-16 02:38:41.358646549 -0300
+--- a/port/tests/ee_ops_test.cpp
++++ b/port/tests/ee_ops_test.cpp
 @@ -613,7 +613,7 @@
  
  // Returns the bytes at game address `address`, as G gives them.
@@ -11537,8 +12080,8 @@
  }
  
  // Fills the `count` bytes at game address `address` with `first`, `first + 1`, and so on.
---- a/port/tests/expanded_memory_test.cpp	2026-12-18 02:35:52.000000000 -0300
-+++ b/port/tests/expanded_memory_test.cpp	2026-12-16 02:38:07.270582230 -0300
+--- a/port/tests/expanded_memory_test.cpp
++++ b/port/tests/expanded_memory_test.cpp
 @@ -12,7 +12,7 @@
  
  // Returns the guest word at `address`, as GREF reads and writes it.
@@ -11548,8 +12091,8 @@
  }
  
  }  // namespace
---- a/port/tests/guest_split_test.cpp	2026-12-18 02:35:52.000000000 -0300
-+++ b/port/tests/guest_split_test.cpp	2026-12-16 02:38:07.270839839 -0300
+--- a/port/tests/guest_split_test.cpp
++++ b/port/tests/guest_split_test.cpp
 @@ -50,7 +50,7 @@
  
  // Returns the host pointer for the game address `address`: guest.h's G, without its C casts.
@@ -11559,8 +12102,8 @@
  }
  
  // Returns the game memory at `address` as a `T`: guest.h's GREF, without its C casts.
---- a/port/tests/memory_elf_test.cpp	2026-12-18 02:35:52.000000000 -0300
-+++ b/port/tests/memory_elf_test.cpp	2026-12-16 02:38:07.271844421 -0300
+--- a/port/tests/memory_elf_test.cpp
++++ b/port/tests/memory_elf_test.cpp
 @@ -42,13 +42,13 @@
  std::uint32_t word(gaddr address) {
      std::uint32_t value = 0;
@@ -11595,8 +12138,8 @@
      CHECK(all_bytes(block, 24, 0x5A));
      CHECK(all_bytes(now.static_sites_begin, saved.static_sites_begin - now.static_sites_begin, 0));
      CHECK(allocation_state().strings_end == now.strings_end);
---- a/port/tests/runtime_test.cpp	2026-12-18 02:35:52.000000000 -0300
-+++ b/port/tests/runtime_test.cpp	2026-12-16 02:38:07.272769494 -0300
+--- a/port/tests/runtime_test.cpp
++++ b/port/tests/runtime_test.cpp
 @@ -59,7 +59,7 @@
      CHECK(m.mapped(0x12000000, 0x100));  // GS privileged registers
  
@@ -11606,8 +12149,8 @@
  
      // Uncached aliases exist only where the platform could map them.
      if (m.has_aliases()) {
---- a/port/tools/hostgen/lower.py	2026-12-18 02:35:52.000000000 -0300
-+++ b/port/tools/hostgen/lower.py	2026-12-16 15:01:42.474489090 -0300
+--- a/port/tools/hostgen/lower.py
++++ b/port/tools/hostgen/lower.py
 @@ -467,6 +467,13 @@
          return self.type_renames.get(name, name)
  
@@ -11886,8 +12429,8 @@
      def _cast_to(self, v: str, p: ctype.Type) -> str:
          canon = self.canon(p)
          if canon is None:
---- a/port/tools/hostgen/prep.py	2026-12-18 02:35:52.000000000 -0300
-+++ b/port/tools/hostgen/prep.py	2026-12-15 22:57:53.553385406 -0300
+--- a/port/tools/hostgen/prep.py
++++ b/port/tools/hostgen/prep.py
 @@ -529,6 +529,35 @@
      return "".join(out)
  
@@ -11933,8 +12476,8 @@
      return vu0_register_clobbers(text)
  
  
---- a/port/tools/hostgen/program.py	2026-12-18 02:35:52.000000000 -0300
-+++ b/port/tools/hostgen/program.py	2026-12-15 23:17:37.394887727 -0300
+--- a/port/tools/hostgen/program.py
++++ b/port/tools/hostgen/program.py
 @@ -1660,6 +1660,12 @@
          return "va_list"
      if name.startswith("enum "):
@@ -11948,26 +12491,3 @@
      if name in ctype.INT_NAMES or name in ctype.FLOAT_NAMES or name in ("void", "double", "long double"):
          return name
      if typedefs and name in typedefs and depth < 16:
-Os arquivos binários a/port/tools/hostgen/__pycache__/abicheck.cpython-312.pyc e b/port/tools/hostgen/__pycache__/abicheck.cpython-312.pyc são diferentes
-Os arquivos binários a/port/tools/hostgen/__pycache__/asmc.cpython-312.pyc e b/port/tools/hostgen/__pycache__/asmc.cpython-312.pyc são diferentes
-Os arquivos binários a/port/tools/hostgen/__pycache__/asm.cpython-312.pyc e b/port/tools/hostgen/__pycache__/asm.cpython-312.pyc são diferentes
-Os arquivos binários a/port/tools/hostgen/__pycache__/asmext.cpython-312.pyc e b/port/tools/hostgen/__pycache__/asmext.cpython-312.pyc são diferentes
-Os arquivos binários a/port/tools/hostgen/__pycache__/clangast.cpython-312.pyc e b/port/tools/hostgen/__pycache__/clangast.cpython-312.pyc são diferentes
-Os arquivos binários a/port/tools/hostgen/__pycache__/copycalls.cpython-312.pyc e b/port/tools/hostgen/__pycache__/copycalls.cpython-312.pyc são diferentes
-Os arquivos binários a/port/tools/hostgen/__pycache__/ctype.cpython-312.pyc e b/port/tools/hostgen/__pycache__/ctype.cpython-312.pyc são diferentes
-Os arquivos binários a/port/tools/hostgen/__pycache__/data_refs.cpython-312.pyc e b/port/tools/hostgen/__pycache__/data_refs.cpython-312.pyc são diferentes
-Os arquivos binários a/port/tools/hostgen/__pycache__/derived.cpython-312.pyc e b/port/tools/hostgen/__pycache__/derived.cpython-312.pyc são diferentes
-Os arquivos binários a/port/tools/hostgen/__pycache__/hostgen.cpython-312.pyc e b/port/tools/hostgen/__pycache__/hostgen.cpython-312.pyc são diferentes
-Os arquivos binários a/port/tools/hostgen/__pycache__/lower.cpython-312.pyc e b/port/tools/hostgen/__pycache__/lower.cpython-312.pyc são diferentes
-Os arquivos binários a/port/tools/hostgen/__pycache__/no_c.cpython-312.pyc e b/port/tools/hostgen/__pycache__/no_c.cpython-312.pyc são diferentes
-Os arquivos binários a/port/tools/hostgen/__pycache__/prep.cpython-312.pyc e b/port/tools/hostgen/__pycache__/prep.cpython-312.pyc são diferentes
-Os arquivos binários a/port/tools/hostgen/__pycache__/program.cpython-312.pyc e b/port/tools/hostgen/__pycache__/program.cpython-312.pyc são diferentes
-Os arquivos binários a/port/tools/hostgen/__pycache__/release.cpython-312.pyc e b/port/tools/hostgen/__pycache__/release.cpython-312.pyc são diferentes
-Os arquivos binários a/port/tools/hostgen/__pycache__/release_host.cpython-312.pyc e b/port/tools/hostgen/__pycache__/release_host.cpython-312.pyc são diferentes
-Os arquivos binários a/port/tools/hostgen/__pycache__/retail.cpython-312.pyc e b/port/tools/hostgen/__pycache__/retail.cpython-312.pyc são diferentes
-Os arquivos binários a/port/tools/hostgen/__pycache__/test_hostgen.cpython-312.pyc e b/port/tools/hostgen/__pycache__/test_hostgen.cpython-312.pyc são diferentes
-Os arquivos binários a/port/tools/hostgen/__pycache__/test_vu0asm.cpython-312.pyc e b/port/tools/hostgen/__pycache__/test_vu0asm.cpython-312.pyc são diferentes
-Os arquivos binários a/port/tools/hostgen/__pycache__/variant_check.cpython-312.pyc e b/port/tools/hostgen/__pycache__/variant_check.cpython-312.pyc são diferentes
-Os arquivos binários a/port/tools/hostgen/__pycache__/vu0asm.cpython-312.pyc e b/port/tools/hostgen/__pycache__/vu0asm.cpython-312.pyc são diferentes
-Os arquivos binários a/port/tools/hostgen/tests/__pycache__/assembler.cpython-312.pyc e b/port/tools/hostgen/tests/__pycache__/assembler.cpython-312.pyc são diferentes
-Os arquivos binários a/port/tools/versionmap/__pycache__/data_moves.cpython-312.pyc e b/port/tools/versionmap/__pycache__/data_moves.cpython-312.pyc são diferentes

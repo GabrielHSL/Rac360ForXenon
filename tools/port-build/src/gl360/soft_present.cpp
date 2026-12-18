@@ -11,6 +11,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdint>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <format>
@@ -116,6 +117,9 @@ struct Replay {
     int display_width = 0;
     int display_height = 0;
     int display_pitch = 0;
+    // The picture's shape (width / height): 16:9, the console's television, until a run sets
+    // another (OPENRAC_SOFT_ASPECT).
+    float picture_aspect = 16.0f / 9.0f;
     unsigned surfaces = 0;  // a display change makes the next tick new
 };
 
@@ -348,6 +352,22 @@ bool scripted_pad(std::uint64_t frame, std::uint16_t* buttons, std::uint8_t anal
 void set_draw_buffer(std::uint32_t block, int lines) {
     renderer::set_draw_buffer_block(block, lines);
     ++replay().surfaces;
+}
+
+void set_picture_aspect(float aspect) {
+    Replay& r = replay();
+    const float wanted = aspect > 0.0f ? aspect : 4.0f / 3.0f;
+
+    // A new shape scales again even when the frame did not change: the kept picture was scaled
+    // for the old one.
+    if (wanted != r.picture_aspect) {
+        r.picture_aspect = wanted;
+        r.display.clear();
+    }
+}
+
+float picture_aspect() {
+    return replay().picture_aspect;
 }
 
 void picture_image(
@@ -790,6 +810,60 @@ namespace {
 
 // Scales a 0xAARRGGBB picture, centred with black sides, into the display's front buffer at its
 // Xenos tiled offsets: the same mapping for the replay's frame and a movie's.
+// One 0xAARRGGBB pixel between two others: `weight` of `b` (0..256) over `a`, each channel.
+std::uint32_t blend(std::uint32_t a, std::uint32_t b, unsigned weight) {
+    std::uint32_t out = 0;
+    for (int shift = 0; shift < 32; shift += 8) {
+        const std::uint32_t ca = (a >> shift) & 0xFF;
+        const std::uint32_t cb = (b >> shift) & 0xFF;
+        out |= ((ca * (256 - weight) + cb * weight) >> 8) << shift;
+    }
+    return out;
+}
+
+// Where a picture of `aspect` (width / height) lands in a `width` x `height` display: centred and
+// as large as fits, the rest black.
+struct Shown {
+    int width = 0;
+    int height = 0;
+    int left = 0;
+    int top = 0;
+};
+
+Shown shown_rect(int width, int height, float aspect) {
+    const float scale = std::min(static_cast<float>(width) / aspect, static_cast<float>(height));
+    Shown shown;
+    shown.width = std::min(static_cast<int>(aspect * scale), width);
+    shown.height = std::min(static_cast<int>(scale), height);
+    shown.left = (width - shown.width) / 2;
+    shown.top = (height - shown.height) / 2;
+    return shown;
+}
+
+// One destination pixel's source: a texel and the weight (0..256) of the next.
+struct Tap {
+    int index;
+    unsigned weight;
+};
+
+// The taps of `shown` destination pixels from `source` texels: pixel centres mapped, edges
+// clamped.
+std::vector<Tap> taps(int source, int shown) {
+    std::vector<Tap> out(static_cast<std::size_t>(shown));
+    for (int i = 0; i < shown; ++i) {
+        // The centre of destination pixel i in source texels, in 1/256ths, clamped to the edges.
+        const int fixed = std::clamp(
+            ((2 * i + 1) * source * 256) / (2 * shown) - 128, 0, (source - 1) * 256
+        );
+        out[static_cast<std::size_t>(i)] = {
+            fixed >> 8, static_cast<unsigned>(fixed & 0xFF)};
+    }
+    return out;
+}
+
+// Scales `source` into the `width` x `height` display as a picture of `aspect`, filtered
+// bilinearly (the 1:1 pixels aside, a nearest scale of a non-integer factor makes an uneven
+// grid); outside the picture the display is black.
 void scale_into(
     const std::uint32_t* source,
     int source_width,
@@ -797,45 +871,47 @@ void scale_into(
     std::uint32_t* pixels,
     int width,
     int height,
-    int pitch
+    int pitch,
+    float aspect
 ) {
-    const float scale = std::min(
-        static_cast<float>(width) / static_cast<float>(source_width),
-        static_cast<float>(height) / static_cast<float>(source_height)
-    );
-    const int shown_width =
-        std::min(static_cast<int>(static_cast<float>(source_width) * scale), width);
-    const int shown_height =
-        std::min(static_cast<int>(static_cast<float>(source_height) * scale), height);
-    const int left = (width - shown_width) / 2;
-    const int top = (height - shown_height) / 2;
     const auto pitch_texels = static_cast<std::uint32_t>(pitch);
+    const Shown shown = shown_rect(width, height, aspect);
+    const std::vector<Tap> columns = taps(source_width, shown.width);
+    const std::vector<Tap> lines = taps(source_height, shown.height);
 
-    // Each destination column and row's source, worked out once: the scale is the same for all.
-    std::vector<int> columns(static_cast<std::size_t>(width));
-    for (int x = 0; x < width; ++x) {
-        columns[static_cast<std::size_t>(x)] = x >= left && x < left + shown_width
-            ? std::min((x - left) * source_width / shown_width, source_width - 1)
-            : -1;
-    }
-    std::vector<int> rows(static_cast<std::size_t>(height));
-    for (int y = 0; y < height; ++y) {
-        rows[static_cast<std::size_t>(y)] = y >= top && y < top + shown_height
-            ? std::min((y - top) * source_height / shown_height, source_height - 1)
-            : -1;
+    // Each source line blended across once, reused by the two lines every display line takes.
+    static std::vector<std::uint32_t> blended;
+    blended.resize(static_cast<std::size_t>(source_height) * static_cast<std::size_t>(shown.width));
+    for (int y = 0; y < source_height; ++y) {
+        const std::uint32_t* const row = source + static_cast<std::ptrdiff_t>(y) * source_width;
+        std::uint32_t* const out =
+            blended.data() + static_cast<std::ptrdiff_t>(y) * shown.width;
+        for (int x = 0; x < shown.width; ++x) {
+            const Tap& tap = columns[static_cast<std::size_t>(x)];
+            const int next = std::min(tap.index + 1, source_width - 1);
+            out[x] = blend(row[tap.index], row[next], tap.weight);
+        }
     }
 
     for (int y = 0; y < height; ++y) {
-        const int source_y = rows[static_cast<std::size_t>(y)];
-        const std::uint32_t* const source_row =
-            source_y >= 0 ? source + static_cast<std::ptrdiff_t>(source_y) * source_width : nullptr;
+        const int line = y - shown.top;
         for (int x = 0; x < width; ++x) {
-            const int source_x = columns[static_cast<std::size_t>(x)];
+            std::uint32_t value = 0xFF000000u;
+            const int column = x - shown.left;
+            if (line >= 0 && line < shown.height && column >= 0 && column < shown.width) {
+                const Tap& down = lines[static_cast<std::size_t>(line)];
+                const int below = std::min(down.index + 1, source_height - 1);
+                const std::uint32_t* const a =
+                    blended.data() + static_cast<std::ptrdiff_t>(down.index) * shown.width;
+                const std::uint32_t* const b =
+                    blended.data() + static_cast<std::ptrdiff_t>(below) * shown.width;
+                value = blend(a[column], b[column], down.weight);
+            }
             openrac_st_u32(
                 pixels + tiled_offset(
                              static_cast<std::uint32_t>(x), static_cast<std::uint32_t>(y), pitch_texels
                          ),
-                source_row != nullptr && source_x >= 0 ? source_row[source_x] : 0xFF000000u
+                value
             );
         }
     }
@@ -866,7 +942,7 @@ void show_movie(
             | static_cast<std::uint32_t>(rgba[i * 4 + 2]);
     }
 
-    scale_into(picture.data(), width, height, pixels, display_width, display_height, pitch);
+    scale_into(picture.data(), width, height, pixels, display_width, display_height, pitch, 4.0f / 3.0f);
 }
 
 bool write_frame(const char* path) {
@@ -893,9 +969,59 @@ bool write_frame(const char* path) {
     return true;
 }
 
+bool write_display(const char* path, const std::uint32_t* pixels, int width, int height, int pitch) {
+    if (path == nullptr || pixels == nullptr || width <= 0 || height <= 0) {
+        return false;
+    }
+
+    std::FILE* const file = std::fopen(path, "wb");
+    if (file == nullptr) {
+        return false;
+    }
+
+    // The tiled display read back the way it was written, as a binary PPM.
+    std::fprintf(file, "P6\n%d %d\n255\n", width, height);
+    const auto pitch_texels = static_cast<std::uint32_t>(pitch);
+    for (int y = 0; y < height; ++y) {
+        for (int x = 0; x < width; ++x) {
+            const std::uint32_t pixel = openrac_ld_u32(
+                pixels + tiled_offset(
+                             static_cast<std::uint32_t>(x), static_cast<std::uint32_t>(y), pitch_texels
+                         )
+            );
+            const std::uint8_t rgb[3] = {
+                static_cast<std::uint8_t>((pixel >> 16) & 0xFF),
+                static_cast<std::uint8_t>((pixel >> 8) & 0xFF),
+                static_cast<std::uint8_t>(pixel & 0xFF)};
+            std::fwrite(rgb, 1, sizeof(rgb), file);
+        }
+    }
+    std::fclose(file);
+    return true;
+}
+
 void present(std::uint32_t* pixels, int width, int height, int pitch) {
     if (!start() || pixels == nullptr || width <= 0 || height <= 0) {
         return;
+    }
+
+    // The picture's shape from the run, once: OPENRAC_SOFT_ASPECT=16:9 (or a ratio like 1.7778)
+    // over the 16:9 default.
+    static const float wanted_aspect = [] {
+        const char* const text = std::getenv("OPENRAC_SOFT_ASPECT");
+        if (text == nullptr) {
+            return 0.0f;
+        }
+        float across = 0.0f;
+        float down = 0.0f;
+        if (std::sscanf(text, "%f:%f", &across, &down) == 2 && down > 0.0f) {
+            return across / down;
+        }
+        const float ratio = std::strtof(text, nullptr);
+        return ratio > 0.0f ? ratio : 0.0f;
+    }();
+    if (wanted_aspect > 0.0f) {
+        set_picture_aspect(wanted_aspect);
     }
 
     Replay& r = replay();
@@ -910,13 +1036,8 @@ void present(std::uint32_t* pixels, int width, int height, int pitch) {
 
     // The picture keeps its shape in the display's middle, the sides black.
     const auto began = std::chrono::steady_clock::now();
-    scale_into(r.frame.data(), kWidth, kHeight, pixels, width, height, pitch);
-    const float scale = std::min(
-        static_cast<float>(width) / static_cast<float>(kWidth),
-        static_cast<float>(height) / static_cast<float>(kHeight)
-    );
-    const int shown_width = std::min(static_cast<int>(static_cast<float>(kWidth) * scale), width);
-    const int shown_height = std::min(static_cast<int>(static_cast<float>(kHeight) * scale), height);
+    scale_into(r.frame.data(), kWidth, kHeight, pixels, width, height, pitch, r.picture_aspect);
+    const Shown shown = shown_rect(width, height, r.picture_aspect);
 
     // The picture kept for the next frame that shows the same.
     const auto pitch_words = static_cast<std::size_t>(pitch) * static_cast<std::size_t>(height);
@@ -930,8 +1051,8 @@ void present(std::uint32_t* pixels, int width, int height, int pitch) {
         log::info(
             "replay: {} us scaling to {}x{}",
             std::chrono::duration_cast<std::chrono::microseconds>(ended - began).count(),
-            shown_width,
-            shown_height
+            shown.width,
+            shown.height
         );
     }
 }
