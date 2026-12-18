@@ -1560,3 +1560,12 @@ vez com `OPENRAC_VMX=0` e o mesmo pad para comparar conteúdo idêntico.
 - O harness do M11 segue desenhando o 2D no quadro final: as camadas do mundo chamam os
   programas, mas a composição do alvo do mundo na janela ainda depende dos shaders restantes
   (P26). O XEX foi reempacotado com o soft GL novo.
+
+### Console, XEX de e3f50fd (log de 2026-12-18 00:30)
+Sem fault, VMX ligado. Frames 1/121/241 de novo com os checksums do PC escalar
+(`fa32d706003d8325`, `7af75ec3543d8325`, `5e9ed8af603d8325`). O frame 481
+desenhou 635.040 fragmentos em 604 ms (o mais pesado já medido) e o 601,
+423.360 em 403 ms; a escala fica em ~56 ms. O custo por fragmento no console
+(~2,4 µs) segue ~30x o do PC otimizado. O log agora também traz quantos
+fragmentos passaram pelos caminhos rápidos do rasterizador (`... fragments,
+N fast, ...`), para a próxima corrida dizer onde o console gasta.

@@ -478,6 +478,7 @@ void triangle(Target target, DepthBuffer depth, const Vertex (&v)[3], const Draw
                     alignas(16) int lanes[4];
                     store4u(reinterpret_cast<std::uint32_t*>(lanes), reinterpret_cast<V4u>(fragments_v));
                     g_raster_fragments += lanes[0] + lanes[1] + lanes[2] + lanes[3];
+                    g_raster_fragments_fast += lanes[0] + lanes[1] + lanes[2] + lanes[3];
                     fragments_v = splat4i(0);
                 }
             }
@@ -496,6 +497,7 @@ void triangle(Target target, DepthBuffer depth, const Vertex (&v)[3], const Draw
                 const float l2 = e2 + offs2[i];
                 if (l0 >= 0.0f && l1 >= 0.0f && l2 >= 0.0f) {
                     g_raster_fragments += 1.0;
+                    g_raster_fragments_fast += 1.0;
                     const float z = (l0 * scale_fast) * v[0].z + (l1 * scale_fast) * v[1].z
                         + (l2 * scale_fast) * v[2].z;
                     shade(pixel_row, depth_row, x, z);
@@ -774,6 +776,7 @@ void triangle(Target target, DepthBuffer depth, const Vertex (&v)[3], const Draw
             alignas(16) int lanes[4];
             store4u(reinterpret_cast<std::uint32_t*>(lanes), reinterpret_cast<V4u>(fragments_v));
             g_raster_fragments += lanes[0] + lanes[1] + lanes[2] + lanes[3];
+            g_raster_fragments_fast += lanes[0] + lanes[1] + lanes[2] + lanes[3];
         }
 
         for (; x <= x1; ++x) {

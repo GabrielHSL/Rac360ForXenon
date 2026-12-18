@@ -43,7 +43,9 @@ void reset_raster_timer();
 // by soft_raster.cpp's loops.
 double raster_fragments();
 
-// The fragment count itself, added to by the rasterizer.
+// The fragment count itself, added to by the rasterizer, and how many of them the constant
+// fill's fast path (and the vector kernels) drew: the rest goes through the general path.
 extern double g_raster_fragments;
+extern double g_raster_fragments_fast;
 
 }  // namespace openrac::soft

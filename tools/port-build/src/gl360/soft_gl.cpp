@@ -983,10 +983,13 @@ void draw_indexed(unsigned mode, const std::vector<int>& indices) {
     }
 
     if (std::getenv("OPENRAC_SOFT_GL_DEBUG") != nullptr) {
-        static int counts[8];
+        // The first draw of each (program, framebuffer) pair: where the passes go.
+        static std::set<std::pair<int, unsigned>> seen;
         const int kind = static_cast<int>(openrac::soft::active_program_kind());
-        if (kind >= 0 && kind < 8 && counts[kind]++ < 3) {
-            std::fprintf(stderr, "soft draw: program %d, %d indices\n", kind, count_of(indices));
+        const unsigned fbo = state().draw_framebuffer;
+        if (seen.insert({kind, fbo}).second) {
+            std::fprintf(stderr, "soft draw: program %d, framebuffer %u, %d indices\n", kind, fbo,
+                         count_of(indices));
         }
     }
 
@@ -2525,6 +2528,7 @@ double raster_seconds() {
 void reset_raster_timer() {
     gl_software::raster_seconds_state() = 0.0;
     g_raster_fragments = 0.0;
+    g_raster_fragments_fast = 0.0;
 }
 
 // The fragments rasterised since the last reset.
@@ -2534,6 +2538,9 @@ double raster_fragments() {
 
 // The fragment count, added to by the rasterizer.
 double g_raster_fragments = 0.0;
+
+// The fragments the fast paths drew.
+double g_raster_fragments_fast = 0.0;
 
 // The current program's kind, ProgramKind::None when none is in use.
 ProgramKind active_program_kind() {

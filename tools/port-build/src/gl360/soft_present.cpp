@@ -689,10 +689,11 @@ bool draw_into_frame(Replay& r) {
             soft::vmx::use_vmx() ? 1 : 0
         );
         log::info(
-            "replay: {} us drawing ({} us rasterising {} fragments, {} us the rest)",
+            "replay: {} us drawing ({} us rasterising {} fragments, {} fast, {} us the rest)",
             std::chrono::duration_cast<std::chrono::microseconds>(ended - began).count(),
             static_cast<long long>(raster * 1000000.0),
             static_cast<long long>(fragments),
+            static_cast<long long>(soft::g_raster_fragments_fast),
             std::chrono::duration_cast<std::chrono::microseconds>(ended - began).count()
                 - static_cast<long long>(raster * 1000000.0)
         );
