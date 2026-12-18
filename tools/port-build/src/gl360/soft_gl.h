@@ -48,4 +48,15 @@ double raster_fragments();
 extern double g_raster_fragments;
 extern double g_raster_fragments_fast;
 
+// Why a textured draw stayed on the general path, one count of fragments each (soft_raster.cpp's
+// kernel_reason): the blending, alpha test, source scale, filtering, wrapping, texture function
+// and perspective/divisor conditions of the vector kernel, plus one for the draws it does not
+// consider. Logged by the replay, so a console run says which condition keeps it busy.
+inline constexpr int kRasterReasonCount = 9;
+extern double g_raster_reason_fragments[kRasterReasonCount];
+
+// The first non-standard blend of the frame (src, dst, equation; the last entry set once):
+// what the vector kernel would have to implement to draw those fragments.
+extern unsigned g_raster_blend_seen[4];
+
 }  // namespace openrac::soft

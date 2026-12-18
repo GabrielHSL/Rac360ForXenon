@@ -689,6 +689,26 @@ bool draw_into_frame(Replay& r) {
             soft::vmx::use_vmx() ? 1 : 0
         );
         log::info(
+            "replay: general-path fragments: blend {} alpha {} scale {} filter {} wrap {} tfx {} "
+            "persp {} other {}",
+            static_cast<long long>(soft::g_raster_reason_fragments[1]),
+            static_cast<long long>(soft::g_raster_reason_fragments[2]),
+            static_cast<long long>(soft::g_raster_reason_fragments[3]),
+            static_cast<long long>(soft::g_raster_reason_fragments[4]),
+            static_cast<long long>(soft::g_raster_reason_fragments[5]),
+            static_cast<long long>(soft::g_raster_reason_fragments[6]),
+            static_cast<long long>(soft::g_raster_reason_fragments[7]),
+            static_cast<long long>(soft::g_raster_reason_fragments[8])
+        );
+        if (soft::g_raster_blend_seen[3] != 0) {
+            log::info(
+                "replay: a non-standard blend: src {:#x} dst {:#x} equation {:#x}",
+                soft::g_raster_blend_seen[0],
+                soft::g_raster_blend_seen[1],
+                soft::g_raster_blend_seen[2]
+            );
+        }
+        log::info(
             "replay: {} us drawing ({} us rasterising {} fragments, {} fast, {} us the rest)",
             std::chrono::duration_cast<std::chrono::microseconds>(ended - began).count(),
             static_cast<long long>(raster * 1000000.0),

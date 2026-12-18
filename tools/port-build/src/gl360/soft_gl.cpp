@@ -2529,6 +2529,10 @@ void reset_raster_timer() {
     gl_software::raster_seconds_state() = 0.0;
     g_raster_fragments = 0.0;
     g_raster_fragments_fast = 0.0;
+    for (double& reason : g_raster_reason_fragments) {
+        reason = 0.0;
+    }
+    g_raster_blend_seen[3] = 0;
 }
 
 // The fragments rasterised since the last reset.
@@ -2541,6 +2545,13 @@ double g_raster_fragments = 0.0;
 
 // The fragments the fast paths drew.
 double g_raster_fragments_fast = 0.0;
+
+// The fragments of each kind of general-path draw.
+double g_raster_reason_fragments[kRasterReasonCount] = {};
+
+// The first non-standard blend of the frame.
+unsigned g_raster_blend_seen[4] = {};
+
 
 // The current program's kind, ProgramKind::None when none is in use.
 ProgramKind active_program_kind() {

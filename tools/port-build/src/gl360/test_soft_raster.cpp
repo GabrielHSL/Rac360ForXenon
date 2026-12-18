@@ -8,12 +8,16 @@
 #include <cstring>
 #include <vector>
 
+#include "soft_gl.h"
 #include "soft_raster.h"
 #include "soft_vmx.h"
 
-// The rasterizer counts fragments into this, defined by the software GL in the replay.
+// The rasterizer counts fragments into these, defined by the software GL in the replay.
 namespace openrac::soft {
 double g_raster_fragments = 0;
+double g_raster_fragments_fast = 0;
+double g_raster_reason_fragments[kRasterReasonCount] = {};
+unsigned g_raster_blend_seen[4] = {};
 }
 
 namespace {
@@ -62,6 +66,15 @@ void check_vmx_matches_scalar() {
         s.depth_mask = false;
         s.colour_mask[0] = false;
         s.colour_mask[2] = false;
+        states.push_back(s);
+    }
+    {
+        // The premultiplied blend (GL_ONE, GL_ONE_MINUS_SRC_ALPHA): the fast fill's other case.
+        openrac::soft::DrawState s = base;
+        s.blend = true;
+        s.blend_src = 0x1;
+        s.blend_dst = 0x303;
+        s.blend_equation = 0x8006;
         states.push_back(s);
     }
     {
@@ -197,6 +210,15 @@ void check_vmx_textured_matches_scalar() {
         s.colour_mask[1] = false;
         states.push_back(s);
     }
+    {
+        // The premultiplied blend, the case the title's picture draws with.
+        openrac::soft::DrawState s = base;
+        s.blend = true;
+        s.blend_src = 0x1;
+        s.blend_dst = 0x303;
+        s.blend_equation = 0x8006;
+        states.push_back(s);
+    }
 
     for (const openrac::soft::DrawState& state : states) {
         std::vector<std::uint32_t> first_pixels(kWidth * kHeight);
@@ -235,6 +257,15 @@ void check_vmx_textured_matches_scalar() {
         }
         check(differing == 0 && differing_depth == 0,
               "the vector textured fill matches the scalar one (pixels and depth)");
+        if (differing != 0) {
+            for (std::size_t i = 0; i < first_pixels.size(); ++i) {
+                if (first_pixels[i] != second_pixels[i]) {
+                    std::printf("  first at %zu: scalar %08x vector %08x\n", i,
+                                first_pixels[i], second_pixels[i]);
+                    break;
+                }
+            }
+        }
         if (differing != 0 || differing_depth != 0) {
             std::printf("  differing pixels: %d, depth: %d\n", differing, differing_depth);
         }

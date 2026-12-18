@@ -217,6 +217,52 @@ float blend_channel(
     }
 }
 
+// Why a draw stayed on the general path instead of the textured vector kernel: the first
+// condition that fails (soft_gl.h's kRasterReasonCount). 0: the kernel draws it.
+int kernel_reason(const DrawState& state, const Vertex (&v)[3], bool textured) {
+    if (!state.gl_state || !textured) {
+        return 8;
+    }
+    if (state.blend && !(state.blend_src == 0x0302 && state.blend_dst == 0x0303
+                         && state.blend_equation == 0x8006)) {
+        if (g_raster_blend_seen[3] == 0) {
+            g_raster_blend_seen[0] = state.blend_src;
+            g_raster_blend_seen[1] = state.blend_dst;
+            g_raster_blend_seen[2] = state.blend_equation;
+            g_raster_blend_seen[3] = 1;
+        }
+        return 1;
+    }
+    if (state.alpha_test_compare != 0) {
+        return 2;
+    }
+    if (state.source_scale != 0) {
+        return 3;
+    }
+    if (state.texture.linear) {
+        return 4;
+    }
+    if (!state.texture.clamp_s || !state.texture.clamp_t) {
+        return 5;
+    }
+    if (state.combine != TextureFunction::Modulate) {
+        return 6;
+    }
+    if (v[0].w != 1.0f || v[1].w != 1.0f || v[2].w != 1.0f || v[0].q != 1.0f || v[1].q != 1.0f
+        || v[2].q != 1.0f) {
+        return 7;
+    }
+    return 0;
+}
+
+// Adds a triangle's fragments to its reason's count when it is done.
+struct ReasonCount {
+    double before;
+    int reason;
+
+    ~ReasonCount() { g_raster_reason_fragments[reason] += g_raster_fragments - before; }
+};
+
 }  // namespace
 
 void clear(Target target, std::uint32_t argb) {
@@ -250,6 +296,11 @@ void triangle(Target target, DepthBuffer depth, const Vertex (&v)[3], const Draw
         return;
     }
 
+    // Why this draw's fragments stay on the general path, counted for the log.
+    const ReasonCount reason_count{
+        g_raster_fragments, kernel_reason(state, v, state.textured && state.texture.valid())
+    };
+
     // The box the triangle covers, cut to the target.
     const float min_x = std::min({v[0].x, v[1].x, v[2].x});
     const float max_x = std::max({v[0].x, v[1].x, v[2].x});
@@ -275,9 +326,13 @@ void triangle(Target target, DepthBuffer depth, const Vertex (&v)[3], const Draw
         && v[0].b == v[1].b && v[0].b == v[2].b && v[0].a == v[1].a && v[0].a == v[2].a;
     const bool standard_blend = state.blend_src == 0x0302 && state.blend_dst == 0x0303
         && state.blend_equation == 0x8006;
+    // GL_ONE, GL_ONE_MINUS_SRC_ALPHA: the alpha-premultiplied source over the target.
+    const bool premultiplied_blend = state.blend_src == 0x1 && state.blend_dst == 0x303
+        && state.blend_equation == 0x8006;
     if (state.gl_state && !state.textured && constant && !state.fog && v[0].w == 1.0f
         && v[1].w == 1.0f && v[2].w == 1.0f && state.alpha_test_compare == 0
-        && state.source_scale == 0 && (!state.blend || standard_blend)) {
+        && state.source_scale == 0
+        && (!state.blend || standard_blend || premultiplied_blend)) {
         // The fragment's colour, as bytes: the chip's units clamped to 0..255.
         const auto byte = [](float value) {
             return static_cast<std::uint32_t>(std::clamp(value, 0.0f, 255.0f));
@@ -286,10 +341,12 @@ void triangle(Target target, DepthBuffer depth, const Vertex (&v)[3], const Draw
         const std::uint32_t fragment_g = byte(v[0].g);
         const std::uint32_t fragment_b = byte(v[0].b);
         const std::uint32_t fragment_a = byte(v[0].a);
-        // The blend's source weight, a byte: alpha over 128, held at 1.
-        const std::uint32_t weight =
-            std::min<std::uint32_t>(static_cast<std::uint32_t>(fragment_a * 255u / 128u), 255u);
-        const std::uint32_t inverse = 255u - weight;
+        // The blend's source weight, a byte: alpha over 128, held at 1 (the usual blend); the
+        // premultiplied one takes the source whole and fades the target by 1 - alpha.
+        const std::uint32_t weight = premultiplied_blend
+            ? 255u
+            : std::min<std::uint32_t>(static_cast<std::uint32_t>(fragment_a * 255u / 128u), 255u);
+        const std::uint32_t inverse = premultiplied_blend ? 255u - fragment_a : 255u - weight;
         const bool blended = state.blend && weight != 255u;
         const bool depth_tested = state.depth_test;
         const bool depth_written = state.depth_mask;
@@ -330,10 +387,13 @@ void triangle(Target target, DepthBuffer depth, const Vertex (&v)[3], const Draw
             std::uint32_t& pixel = pixel_row[x];
             std::uint32_t drawn = opaque_word;
             if (blended) {
+                // The 16-bit lane wrap of the vector kernel, kept here too so both paths
+                // agree to the last bit (the usual blend's sum never wraps).
                 const auto mix = [this_weight = weight, this_inverse = inverse](
                                      std::uint32_t source, std::uint32_t target) {
-                    const std::uint32_t sum = source * this_weight + target * this_inverse + 128u;
-                    return (sum + (sum >> 8)) >> 8;
+                    const std::uint32_t sum =
+                        (source * this_weight + target * this_inverse + 128u) & 0xFFFFu;
+                    return ((sum + (sum >> 8)) >> 8) & 0xFFu;
                 };
                 drawn = mix(fragment_a, pixel >> 24) << 24
                     | mix(fragment_r, (pixel >> 16) & 0xFFu) << 16
@@ -1092,7 +1152,8 @@ void triangle(Target target, DepthBuffer depth, const Vertex (&v)[3], const Draw
                             std::uint32_t alpha = 0;
 
                             // The usual alpha blend in bytes, the same integer mix as the fast
-                            // path; every other blend stays in floats.
+                            // path; every other blend stays in floats (the premultiplied one
+                            // included: the vector kernel would have to match its floats).
                             if (state.blend && state.blend_src == 0x0302 && state.blend_dst == 0x0303
                                 && state.blend_equation == 0x8006) {
                                 const std::uint32_t inverse = 255u - fragment_alpha;

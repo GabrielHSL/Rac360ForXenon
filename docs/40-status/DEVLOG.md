@@ -1569,3 +1569,14 @@ desenhou 635.040 fragmentos em 604 ms (o mais pesado já medido) e o 601,
 (~2,4 µs) segue ~30x o do PC otimizado. O log agora também traz quantos
 fragmentos passaram pelos caminhos rápidos do rasterizador (`... fragments,
 N fast, ...`), para a próxima corrida dizer onde o console gasta.
+
+### Onde o console gasta (instrumentação de 2026-12-18)
+O relatório passou a separar os fragmentos do caminho geral pelo primeiro motivo
+que impede o kernel vetorial (`general-path fragments: blend ... persp ...`) e a
+mostrar o primeiro blend não-padrão do frame. No PC, no frame 241, os 39.552
+fragmentos são todos texturizados com blend **pré-multiplicado**
+(`src 0x1 dst 0x303`, GL_ONE/GL_ONE_MINUS_SRC_ALPHA) - o kernel vetorial só cobre
+o blend padrão. O fill rápido ganhou o pré-multiplicado (peso 255, alvo por
+1 - alpha, mesma conta inteira nos dois caminhos); o texturizado exige o blend
+em float do shader, que fica para o próximo corte. O blend padrão continua
+bit a bit entre VMX e escalar no `test_soft_raster`.
