@@ -819,6 +819,22 @@ void triangle(Target target, DepthBuffer depth, const Vertex (&v)[3], const Draw
                         ? k0 * v[0].fog + k1 * v[1].fog + k2 * v[2].fog
                         : v[0].fog;
 
+                    // The scene mesh's attributes: the normal and the fog pair smooth, the
+                    // lit/glow flags flat from the provoking (last) vertex.
+                    const bool mesh = state.program >= 2;
+                    float nx = 0;
+                    float ny = 0;
+                    float nz = 0;
+                    float fog_w0 = 0;
+                    float fog_w1 = 1;
+                    if (mesh) {
+                        nx = k0 * v[0].nx + k1 * v[1].nx + k2 * v[2].nx;
+                        ny = k0 * v[0].ny + k1 * v[1].ny + k2 * v[2].ny;
+                        nz = k0 * v[0].nz + k1 * v[1].nz + k2 * v[2].nz;
+                        fog_w0 = k0 * v[0].fog_w0 + k1 * v[1].fog_w0 + k2 * v[2].fog_w0;
+                        fog_w1 = k0 * v[0].fog_w1 + k1 * v[1].fog_w1 + k2 * v[2].fog_w1;
+                    }
+
                     // The chip's texture function: modulate, 0x80 a unit (the first pass).
                     bool drawn = true;
                     if (!gl) {
@@ -866,7 +882,77 @@ void triangle(Target target, DepthBuffer depth, const Vertex (&v)[3], const Draw
                                 ta = smoothstep(edge - w, edge + w, an) * 128.0f;
                             }
 
-                            if (state.program == 1) {
+                            if (state.program >= 2) {
+                                // The scene mesh's fragment (mesh.frag, static colour): the
+                                // texel times the vertex colour times the material, cut out
+                                // and split by pass, lit by the fixed sun, fogged.
+                                const float tr = static_cast<float>((texel_word >> 16) & 0xFFu) / 255.0f;
+                                const float tg = static_cast<float>((texel_word >> 8) & 0xFFu) / 255.0f;
+                                const float tb = static_cast<float>(texel_word & 0xFFu) / 255.0f;
+                                const float ta = static_cast<float>(texel_word >> 24) / 255.0f;
+                                const float cr = tr * r * state.mesh.material_colour[0];
+                                const float cg = tg * g * state.mesh.material_colour[1];
+                                const float cb = tb * b * state.mesh.material_colour[2];
+                                const float ca = ta * a * state.mesh.material_colour[3];
+
+                                // The alpha variant's discards, as the GS's splits draw them.
+                                if (state.program == 3) {
+                                    if (state.mesh.opacity_split != 0
+                                        && (ca >= 1.0f) != (state.mesh.opacity_split > 0)) {
+                                        drawn = false;
+                                    }
+                                    if (drawn && state.mesh.effect_pass == 0) {
+                                        if (state.mesh.glow_pass != 0 && state.mesh.glow_split != 0
+                                            && (ca >= 96.0f / 128.0f)
+                                                   != (state.mesh.glow_split == 1)) {
+                                            drawn = false;
+                                        }
+                                        if (drawn && state.mesh.cutout != 0
+                                            && state.mesh.translucent_pass == 0
+                                            && state.mesh.glow_pass == 0 && ca < 0.99f) {
+                                            drawn = false;
+                                        }
+                                        if (drawn && state.mesh.translucent_pass != 0
+                                            && (state.mesh.cutout == 0 || ca >= 0.99f
+                                                || ca < 0.02f)) {
+                                            drawn = false;
+                                        }
+                                    }
+                                }
+
+                                // The fixed sun, when the level's lighting did not colour it.
+                                float light = 1.0f;
+                                if (state.mesh.lighting != 0 && v[2].lit == 0.0f) {
+                                    const float length = std::sqrt(nx * nx + ny * ny + nz * nz);
+                                    const float cosine = length > 0.0f
+                                        ? (nx * 0.36f + ny * 0.48f + nz * 0.80f) / length
+                                        : 0.0f;
+                                    light = 0.55f + 0.45f * std::abs(cosine);
+                                }
+
+                                float rr = std::min(cr * light, 1.0f);
+                                float gg = std::min(cg * light, 1.0f);
+                                float bb = std::min(cb * light, 1.0f);
+                                const float mesh_fog = fog_w1 != 0.0f ? fog_w0 / fog_w1 : 0.0f;
+                                if (state.mesh.fog_colour[3] > 0.5f) {
+                                    rr = state.mesh.fog_colour[0]
+                                        + (rr - state.mesh.fog_colour[0]) * mesh_fog;
+                                    gg = state.mesh.fog_colour[1]
+                                        + (gg - state.mesh.fog_colour[1]) * mesh_fog;
+                                    bb = state.mesh.fog_colour[2]
+                                        + (bb - state.mesh.fog_colour[2]) * mesh_fog;
+                                }
+
+                                r = rr * 255.0f;
+                                g = gg * 255.0f;
+                                b = bb * 255.0f;
+                                a = (state.program == 3
+                                         ? ((v[2].glow != 0.0f || state.mesh.translucent_pass != 0)
+                                                ? std::clamp(ca, 0.0f, 1.0f)
+                                                : 1.0f)
+                                         : 1.0f)
+                                    * 128.0f;
+                            } else if (state.program == 1) {
                                 // The sky's fragment (viewer/shaders/sky.frag): the texel times
                                 // the vertex colour times the tint, alpha texel * colour. The
                                 // colours stay in bytes and the alpha in the chip's units

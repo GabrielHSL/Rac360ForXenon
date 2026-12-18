@@ -76,6 +76,52 @@ void main() {
     out_colour = vec4(vec3(texel.rgb * v_colour.rgb) * sky_tint, texel.a * v_colour.a);
 })";
 
+// The scene mesh's static colour shape (viewer/shaders/mesh.vert/.frag), as the shader layer
+// recognises it: the fog pair and the probe selector out of the vertex, the solid define in the
+// fragment.
+constexpr const char* kMeshVertex = R"(#version 410 core
+#define OPENRAC_STATIC_COLOUR 1
+layout(location = 0) in vec3 position;
+layout(location = 1) in vec3 normal;
+layout(location = 2) in vec2 uv;
+layout(location = 3) in vec4 colour;
+layout(location = 4) in mat4 model;
+layout(location = 8) in vec4 tint;
+uniform mat4 view_projection;
+uniform vec4 fog_params;
+out vec2 v_fog_w;
+flat out vec4 v_probe_selector;
+out vec2 v_uv;
+out vec4 v_colour;
+out vec3 v_normal;
+void main() {
+    vec4 world = model * vec4(position, 1.0);
+    gl_Position = view_projection * world;
+    v_fog_w = vec2(0.0, 1.0);
+    v_probe_selector = vec4(0.0);
+    v_uv = uv;
+    v_colour = colour * tint;
+    v_normal = mat3(model) * normal;
+})";
+
+constexpr const char* kMeshFragment = R"(#version 410 core
+#define OPENRAC_COLOUR_SPECIALISED 1
+#define OPENRAC_SOLID 1
+in vec2 v_uv;
+in vec4 v_colour;
+in vec3 v_normal;
+in vec2 v_fog_w;
+flat in vec4 v_probe_selector;
+uniform sampler2D tex_T0;
+uniform vec4 material_colour;
+uniform vec4 fog_colour;
+uniform int cutout;
+uniform int lighting;
+void main() {
+    vec4 texel = texture(tex_T0, v_uv);
+    out_colour = vec4(texel.rgb * v_colour.rgb * material_colour.rgb, 1.0);
+})";
+
 // A 2 x 2 texture in GL's RGBA byte order: red, green / blue, white.
 constexpr std::uint32_t kTexture[4] = {0xFF0000FFu, 0xFF00FF00u, 0xFFFF0000u, 0xFFFFFFFFu};
 
@@ -353,6 +399,106 @@ int main() {
               "the sky's red is the texel times the colour");
         check((sky_pixel & 0xFFu) == 0u, "the sky's blue is the texel's (zero)");
         check((sky_pixel >> 24) == 0xFFu, "the sky's alpha is the texel's times the colour's");
+    }
+
+    // The scene mesh's static colour program: one placed triangle, identity matrices, the
+    // texture's first texel (red) times a half-grey vertex colour.
+    {
+        const GLuint mesh_vertex = glCreateShader(GL_VERTEX_SHADER);
+        const GLuint mesh_fragment = glCreateShader(GL_FRAGMENT_SHADER);
+        glShaderSource(mesh_vertex, 1, &kMeshVertex, nullptr);
+        glShaderSource(mesh_fragment, 1, &kMeshFragment, nullptr);
+        glCompileShader(mesh_vertex);
+        glCompileShader(mesh_fragment);
+        const GLuint mesh = glCreateProgram();
+        glAttachShader(mesh, mesh_vertex);
+        glAttachShader(mesh, mesh_fragment);
+        glLinkProgram(mesh);
+        glUseProgram(mesh);
+
+        const float identity[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
+        glUniformMatrix4fv(glGetUniformLocation(mesh, "view_projection"), 1, GL_FALSE, identity);
+
+        struct MeshVertex {
+            float x, y, z;
+            float nx, ny, nz;
+            float u, v;
+            std::uint8_t rgba[4];
+            float model[16];
+            float tint[4];
+            float light_slot;
+            float lights;
+        };
+        const auto mesh_vertex_at = [&](float x, float y) {
+            MeshVertex v{};
+            v.x = x;
+            v.y = y;
+            v.z = 0.5f;
+            v.nz = 1.0f;
+            v.u = 0.25f;
+            v.v = 0.25f;
+            v.rgba[0] = 128;
+            v.rgba[1] = 128;
+            v.rgba[2] = 128;
+            v.rgba[3] = 255;
+            for (int i = 0; i < 16; ++i) v.model[i] = identity[i];
+            v.tint[0] = 1.0f;
+            v.tint[1] = 1.0f;
+            v.tint[2] = 1.0f;
+            v.tint[3] = 1.0f;
+            v.light_slot = 0.0f;
+            v.lights = -1.0f;  // not a lit tie
+            return v;
+        };
+        const MeshVertex mesh_vertices[3] = {
+            mesh_vertex_at(-1.0f, -1.0f), mesh_vertex_at(3.0f, -1.0f),
+            mesh_vertex_at(-1.0f, 3.0f)};
+
+        GLuint mesh_vao = 0;
+        GLuint mesh_vbo = 0;
+        glGenVertexArrays(1, &mesh_vao);
+        glGenBuffers(1, &mesh_vbo);
+        glBindVertexArray(mesh_vao);
+        glBindBuffer(GL_ARRAY_BUFFER, mesh_vbo);
+        glBufferData(GL_ARRAY_BUFFER, sizeof(mesh_vertices), mesh_vertices, GL_STREAM_DRAW);
+        constexpr auto mesh_stride = static_cast<GLsizei>(sizeof(MeshVertex));
+        glEnableVertexAttribArray(0);
+        glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, mesh_stride, reinterpret_cast<const void*>(0));
+        glEnableVertexAttribArray(1);
+        glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, mesh_stride, reinterpret_cast<const void*>(12));
+        glEnableVertexAttribArray(2);
+        glVertexAttribPointer(2, 2, GL_FLOAT, GL_FALSE, mesh_stride, reinterpret_cast<const void*>(24));
+        glEnableVertexAttribArray(3);
+        glVertexAttribPointer(
+            3, 4, GL_UNSIGNED_BYTE, GL_TRUE, mesh_stride, reinterpret_cast<const void*>(32)
+        );
+        for (unsigned column = 0; column < 4; ++column) {
+            glEnableVertexAttribArray(4 + column);
+            glVertexAttribPointer(
+                4 + column, 4, GL_FLOAT, GL_FALSE, mesh_stride,
+                reinterpret_cast<const void*>(36 + column * 16)
+            );
+        }
+        glEnableVertexAttribArray(8);
+        glVertexAttribPointer(8, 4, GL_FLOAT, GL_FALSE, mesh_stride, reinterpret_cast<const void*>(100));
+        glEnableVertexAttribArray(12);
+        glVertexAttribPointer(12, 1, GL_FLOAT, GL_FALSE, mesh_stride, reinterpret_cast<const void*>(116));
+        glEnableVertexAttribArray(13);
+        glVertexAttribPointer(13, 1, GL_FLOAT, GL_FALSE, mesh_stride, reinterpret_cast<const void*>(120));
+
+        glActiveTexture(GL_TEXTURE0);
+        glBindTexture(GL_TEXTURE_2D, texture);
+        glDisable(GL_BLEND);
+        glDisable(GL_DEPTH_TEST);
+        glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+        glClear(GL_COLOR_BUFFER_BIT);
+        glDrawArrays(GL_TRIANGLES, 0, 3);
+
+        // The texel is red (1, 0, 0), the vertex colour 128/255: red 128, opaque.
+        const std::uint32_t mesh_pixel = pixels[16 * kWidth + 16];
+        check(((mesh_pixel >> 16) & 0xFFu) == 128u,
+              "the mesh's red is the texel times the vertex colour");
+        check((mesh_pixel >> 24) == 0xFFu, "the mesh's solid program is opaque");
     }
 
     std::printf("%s: %d failure(s)\n", failures == 0 ? "PASS" : "FAIL", failures);

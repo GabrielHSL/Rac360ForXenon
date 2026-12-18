@@ -1532,3 +1532,31 @@ anterior, 86,5 ms), 129 ms nos frames 361-601 (58.272) e 200 ms no 721
 comparação de tempo com a linha de base da sessão 72 (382-872 ms) fica TBD
 porque a contagem de fragmentos de então não foi registrada; falta rodar uma
 vez com `OPENRAC_VMX=0` e o mesmo pad para comparar conteúdo idêntico.
+
+## 2026-12-18 · Sessão 77 — M11: o primeiro mesh da cena no soft GL
+
+### O que foi feito
+- **Instrumentação do harness**: `soft_shader.cpp` registra em log (com `OPENRAC_SOFT_GL_DEBUG`)
+  cada programa compilado (reconhecido ou não) e o primeiro uso de cada um. Na corrida do título
+  do OpenGL em software, só o `direct` e o `sky` tinham implementação; todas as camadas do mundo
+  desenhavam com programas pulados.
+- **Família mesh static colour** (`solid static colour` e `alpha static colour`, as variantes
+  estáticas de `mesh.vert`/`mesh.frag`) implementada no soft GL:
+  - `run_mesh_vertex`: matriz de modelo por atributo (locations 4-7), normal do mundo,
+    `view_projection`, termo de fog em espaço de tela (`v_fog_w`) e a textura de luz do tie
+    (`texelFetch`);
+  - no rasterizador: interpolação da normal e do par de fog, `lit`/`glow` flat do vértice
+    provocador, o fragmento estático (texel × cor do vértice × material, cutout/splits do alpha,
+    sol fixo, fog) e a conversão de saída;
+  - `DrawState::Mesh` carrega os controles (`material_colour`, `cutout`, `lighting`,
+    `fog_colour`, splits) e `soft_program.h` ganhou `MeshSolid`/`MeshAlpha`; a classificação
+    exige os defines da variante estática (o mesh completo, com mais passes, não é desenhado
+    pelo caminho simplificado).
+- **Teste**: `test_soft_gl` desenha um triângulo com o programa no formato do mesh (matrizes de
+  identidade, textura conhecida, cor do vértice 128) e confere o pixel (vermelho 128, opaco).
+
+### Resultado
+- `test_soft_raster`, `test_soft_gl` e `test_soft_vif` PASS no PC; build 360 compila.
+- O harness do M11 segue desenhando o 2D no quadro final: as camadas do mundo chamam os
+  programas, mas a composição do alvo do mundo na janela ainda depende dos shaders restantes
+  (P26). O XEX foi reempacotado com o soft GL novo.

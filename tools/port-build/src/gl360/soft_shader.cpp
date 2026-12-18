@@ -8,6 +8,7 @@
 
 #include <cstdio>
 #include <cstdlib>
+#include <map>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -17,6 +18,14 @@
 #include "soft_program.h"
 
 namespace openrac::renderer {
+
+namespace {
+// The program names, for the debug log of which programs a frame draws with.
+std::map<unsigned, std::string>& program_names() {
+    static std::map<unsigned, std::string> names;
+    return names;
+}
+}  // namespace
 
 // The Shader class (shader.h) over the software program table.
 Shader::~Shader() = default;
@@ -86,6 +95,9 @@ bool Shader::build(
     }
 
     m_program = program;
+    if (std::getenv("OPENRAC_SOFT_GL_DEBUG") != nullptr) {
+        program_names()[program] = std::string(name);
+    }
     return true;
 }
 
@@ -96,6 +108,15 @@ bool Shader::build_compute(std::string_view name, std::string_view, std::string&
 
 void Shader::use() const {
     openrac::gl::glUseProgram(m_program);
+    if (std::getenv("OPENRAC_SOFT_GL_DEBUG") != nullptr) {
+        static std::map<unsigned, int> counts;
+        if (m_program != 0 && counts[m_program]++ == 0) {
+            const auto& names = program_names();
+            const auto it = names.find(m_program);
+            std::fprintf(stderr, "shader used: %s\n",
+                         it != names.end() ? it->second.c_str() : "?");
+        }
+    }
 }
 
 int Shader::uniform(const char* name) const {

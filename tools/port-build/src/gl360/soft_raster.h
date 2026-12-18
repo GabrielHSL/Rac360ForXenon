@@ -40,6 +40,16 @@ struct Vertex {
     float w = 1;  // the perspective divisor: the chip interpolates with 1/w
     float q = 1;  // the texture coordinates' divisor: the chip divides S/Q, T/Q a pixel
     float fog = 1;
+    // The scene mesh's attributes (soft_gl.cpp's mesh vertex shader): the world normal, the
+    // fog term times the clip w and that w (their ratio is fog in screen space, as the GS does),
+    // and the flat per-primitive lit/glow flags of the provoking vertex.
+    float nx = 0;
+    float ny = 0;
+    float nz = 0;
+    float fog_w0 = 0;
+    float fog_w1 = 1;
+    float lit = 0;
+    float glow = 0;
 };
 
 // A texture as the replay hands it: 32-bit pixels, 0xAARRGGBB, a row at a time.
@@ -69,6 +79,21 @@ struct DrawState {
     bool textured = false;   // off: the vertex colour alone
     float alpha_test = 0.0f;  // 0: off; else the reference, the chip's units
     bool blend = false;       // source alpha over the target
+
+    // The scene mesh's fragment controls (soft_gl.cpp's draw_state), read when `program` is 2
+    // (solid static colour) or 3 (alpha static colour).
+    struct Mesh {
+        float material_colour[4] = {1, 1, 1, 1};
+        int cutout = 0;
+        int lighting = 0;
+        float fog_colour[4] = {0, 0, 0, 0};  // RGB 0..1; w = 1 when fog is on
+        int translucent_pass = 0;
+        int glow_pass = 0;
+        int glow_split = 0;
+        int opacity_split = 0;
+        int effect_pass = 0;
+        float effect_reference = 0.0f;
+    } mesh;
 
     // The fragment program the draw runs: 0 is the replay's direct shader, 1 the scene's sky
     // (viewer/shaders/sky.frag: the texel times the vertex colour times the tint).

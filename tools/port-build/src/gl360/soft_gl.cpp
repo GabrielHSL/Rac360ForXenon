@@ -546,6 +546,15 @@ struct VsOut {
     float b = 0;
     float a = 0;
     float fog = 1;
+    // The scene mesh's attributes (mesh.vert): the world normal, the screen-space fog pair and
+    // the flat lit/glow flags.
+    float nx = 0;
+    float ny = 0;
+    float nz = 0;
+    float fog_w0 = 0;
+    float fog_w1 = 1;
+    float lit = 0;
+    float glow = 0;
 };
 
 // Reads attribute `location` of vertex `index` from the vertex array into `out`, `count`
@@ -653,10 +662,149 @@ VsOut run_sky_vertex(const VertexArrayObject& vao, int index) {
     return out;
 }
 
+// A 4x4 matrix (column-major) times a point.
+std::array<float, 4> matrix_point(const std::array<float, 16>& m, const float p[3]) {
+    std::array<float, 4> out{};
+    for (int row = 0; row < 4; ++row) {
+        out[static_cast<std::size_t>(row)] = m[static_cast<std::size_t>(row)] * p[0]
+            + m[static_cast<std::size_t>(4 + row)] * p[1]
+            + m[static_cast<std::size_t>(8 + row)] * p[2]
+            + m[static_cast<std::size_t>(12 + row)];
+    }
+    return out;
+}
+
+// A named matrix uniform, the identity when it was not set.
+std::array<float, 16> matrix_uniform(const char* name) {
+    std::array<float, 16> out{1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
+    if (const std::vector<float>* const value = named_uniform(name);
+        value != nullptr && value->size() == 16) {
+        std::copy(value->begin(), value->end(), out.begin());
+    }
+    return out;
+}
+
+// A named vector uniform, zero when it was not set.
+std::array<float, 4> vector_uniform(const char* name) {
+    std::array<float, 4> out{0, 0, 0, 0};
+    if (const std::vector<float>* const value = named_uniform(name); value != nullptr) {
+        for (std::size_t i = 0; i < std::min<std::size_t>(value->size(), 4); ++i) {
+            out[i] = (*value)[i];
+        }
+    }
+    return out;
+}
+
+// A named int uniform (GL keeps ints as floats here).
+int int_uniform(const char* name) {
+    const std::vector<float>* const value = named_uniform(name);
+    return value != nullptr && !value->empty() ? static_cast<int>((*value)[0]) : 0;
+}
+
+// The texel of a texture bound to the unit a sampler uniform names, at (x, y) as texelFetch
+// reads it (no filtering); 0 outside the image.
+std::uint32_t texel_fetch(const char* sampler, int x, int y) {
+    const std::vector<float>* const unit = named_uniform(sampler);
+    TextureObject* const texture = bound_texture(
+        unit != nullptr && !unit->empty() ? static_cast<unsigned>((*unit)[0]) : 0u
+    );
+    if (texture == nullptr || x < 0 || y < 0 || x >= texture->width || y >= texture->height) {
+        return 0;
+    }
+    return texture->pixels[static_cast<std::size_t>(y) * texture->width + x];
+}
+
+// Runs the scene mesh's vertex shader (viewer/shaders/mesh.vert) for the static colour variants:
+// the placed geometry by its model matrix, the tie light texture, the fog term in screen space.
+VsOut run_mesh_vertex(const VertexArrayObject& vao, int index) {
+    VsOut out;
+    float position[3] = {0, 0, 0};
+    float normal[3] = {0, 0, 0};
+    float uv[2] = {0, 0};
+    float colour[4] = {1, 1, 1, 1};
+    float model_values[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
+    float tint[4] = {1, 1, 1, 1};
+    float light_slot = 0;
+    float lights = 0;
+    float moby_light[4] = {0, 0, 0, 0};
+    float moby_ambient[4] = {0, 0, 0, 0};
+    read_attribute(vao, 0, index, position, 3);
+    read_attribute(vao, 1, index, normal, 3);
+    read_attribute(vao, 2, index, uv, 2);
+    read_attribute(vao, 3, index, colour, 4);
+    for (unsigned column = 0; column < 4; ++column) {
+        read_attribute(vao, 4 + column, index, model_values + column * 4, 4);
+    }
+    read_attribute(vao, 8, index, tint, 4);
+    read_attribute(vao, 12, index, &light_slot, 1);
+    read_attribute(vao, 13, index, &lights, 1);
+    read_attribute(vao, 14, index, moby_light, 4);
+    read_attribute(vao, 15, index, moby_ambient, 4);
+
+    std::array<float, 16> model{};
+    std::copy(model_values, model_values + 16, model.begin());
+    const std::array<float, 16> view_projection = matrix_uniform("view_projection");
+    const std::array<float, 16> view = matrix_uniform("view");
+
+    const std::array<float, 4> world = matrix_point(model, position);
+    const std::array<float, 4> clip = matrix_point(view_projection, world.data());
+    const float w = clip[3];
+    const float inv = w != 0.0f ? 1.0f / w : 0.0f;
+
+    out.x = clip[0] * inv;
+    out.y = clip[1] * inv;
+    out.z = clip[2] * inv * 2.0f - 1.0f;
+    out.w = w;
+    out.s = uv[0];
+    out.t = uv[1];
+    out.q = 1;
+
+    // v_colour, then the lit tie's light texture or the moby's light sets, as the shader does.
+    float vertex_colour[4] = {colour[0] * tint[0], colour[1] * tint[1], colour[2] * tint[2],
+                              colour[3] * tint[3]};
+    out.lit = 0;
+    out.glow = 0;
+    if (lights >= 0.0f && light_slot >= 0.0f) {
+        const int texel = static_cast<int>(lights + 0.5f) + static_cast<int>(light_slot + 0.5f);
+        const std::uint32_t word = texel_fetch("light_texture", texel % 1024, texel / 1024);
+        vertex_colour[0] = channel_of(word, 16) / 255.0f * (255.0f / 128.0f) * tint[0];
+        vertex_colour[1] = channel_of(word, 8) / 255.0f * (255.0f / 128.0f) * tint[1];
+        vertex_colour[2] = channel_of(word, 0) / 255.0f * (255.0f / 128.0f) * tint[2];
+        vertex_colour[3] = channel_of(word, 24) / 255.0f * (255.0f / 128.0f) * tint[3];
+        out.lit = 1;
+    }
+    out.r = vertex_colour[0];
+    out.g = vertex_colour[1];
+    out.b = vertex_colour[2];
+    out.a = vertex_colour[3];
+
+    // v_normal = mat3(model) * n.
+    out.nx = model[0] * normal[0] + model[4] * normal[1] + model[8] * normal[2];
+    out.ny = model[1] * normal[0] + model[5] * normal[1] + model[9] * normal[2];
+    out.nz = model[2] * normal[0] + model[6] * normal[1] + model[10] * normal[2];
+
+    // The game's fog line: depth x slope + offset, clamped, then a screen-space term.
+    const std::array<float, 4> fog_params = vector_uniform("fog_params");
+    const std::array<float, 4> eye = matrix_point(view, world.data());
+    const float depth = -eye[2] * 1024.0f;
+    const float clamped = std::clamp(
+        depth * fog_params[0] + fog_params[1], fog_params[2], fog_params[3]
+    );
+    const float fog = std::trunc(clamped) / 255.0f;
+    out.fog_w0 = fog * w;
+    out.fog_w1 = w;
+    return out;
+}
+
 // Runs the current program's vertex shader on vertex `index` of the vertex array.
 VsOut run_vertex_shader(const VertexArrayObject& vao, int index) {
-    if (openrac::soft::active_program_kind() == openrac::soft::ProgramKind::Sky) {
+    const openrac::soft::ProgramKind kind = openrac::soft::active_program_kind();
+    if (kind == openrac::soft::ProgramKind::Sky) {
         return run_sky_vertex(vao, index);
+    }
+    if (kind == openrac::soft::ProgramKind::MeshSolid
+        || kind == openrac::soft::ProgramKind::MeshAlpha) {
+        return run_mesh_vertex(vao, index);
     }
 
     const openrac::soft::UniformValues& uniforms = openrac::soft::active_uniforms();
@@ -712,8 +860,41 @@ openrac::soft::DrawState draw_state() {
     out.combine = static_cast<openrac::soft::TextureFunction>(
         static_cast<int>(uniforms[openrac::soft::kTfx][0])
     );
+    if (openrac::soft::active_program_kind() == openrac::soft::ProgramKind::MeshSolid
+        || openrac::soft::active_program_kind() == openrac::soft::ProgramKind::MeshAlpha) {
+        // The scene mesh's fragment (mesh.frag, static colour): its controls.
+        out.program = openrac::soft::active_program_kind() == openrac::soft::ProgramKind::MeshSolid
+                          ? 2
+                          : 3;
+        out.textured = true;
+        const auto set_vector = [](const char* name, float* values) {
+            if (const std::vector<float>* const value = named_uniform(name); value != nullptr) {
+                for (std::size_t i = 0; i < std::min<std::size_t>(value->size(), 4); ++i) {
+                    values[i] = (*value)[i];
+                }
+            }
+        };
+        const auto set_int = [](const char* name) {
+            const std::vector<float>* const value = named_uniform(name);
+            return value != nullptr && !value->empty() ? static_cast<int>((*value)[0]) : 0;
+        };
+        set_vector("material_colour", out.mesh.material_colour);
+        set_vector("fog_colour", out.mesh.fog_colour);
+        out.mesh.cutout = set_int("cutout");
+        out.mesh.lighting = set_int("lighting");
+        out.mesh.translucent_pass = set_int("translucent_pass");
+        out.mesh.glow_pass = set_int("glow_pass");
+        out.mesh.glow_split = set_int("glow_split");
+        out.mesh.opacity_split = set_int("opacity_split");
+        out.mesh.effect_pass = set_int("effect_pass");
+        if (const std::vector<float>* const reference = named_uniform("effect_reference");
+            reference != nullptr && !reference->empty()) {
+            out.mesh.effect_reference = (*reference)[0];
+        }
+    }
+
     // The sky's alpha is the texel's own, not the GS alpha scale the direct shader applies.
-    out.tex_alpha_scale = out.program == 1 ? 1.0f : uniforms[openrac::soft::kTexAlphaScale][0];
+    out.tex_alpha_scale = out.program != 0 ? 1.0f : uniforms[openrac::soft::kTexAlphaScale][0];
     out.fog = uniforms[openrac::soft::kFogEnable][0] != 0.0f;
     out.fog_colour[0] = uniforms[openrac::soft::kFogColour][0];
     out.fog_colour[1] = uniforms[openrac::soft::kFogColour][1];
@@ -848,6 +1029,13 @@ void draw_indexed(unsigned mode, const std::vector<int>& indices) {
         out.q = v.q;
         out.w = v.w;
         out.fog = v.fog;
+        out.nx = v.nx;
+        out.ny = v.ny;
+        out.nz = v.nz;
+        out.fog_w0 = v.fog_w0;
+        out.fog_w1 = v.fog_w1;
+        out.lit = v.lit;
+        out.glow = v.glow;
         return out;
     };
 
@@ -1841,6 +2029,14 @@ void glLinkProgram(GLuint program) {
     } else if (has(vertex, "uniform mat4 shell") && has(vertex, "v_uv")
                && has(fragment, "sky_tint")) {
         object->kind = openrac::soft::ProgramKind::Sky;
+    } else if (has(vertex, "#define OPENRAC_STATIC_COLOUR 1")
+               && has(fragment, "#define OPENRAC_COLOUR_SPECIALISED 1")
+               && has(vertex, "v_fog_w")) {
+        // The scene mesh's static colour variants only (not the full mesh, which has more
+        // passes): the fragment's solid define says which.
+        object->kind = has(fragment, "#define OPENRAC_SOLID 1")
+                           ? openrac::soft::ProgramKind::MeshSolid
+                           : openrac::soft::ProgramKind::MeshAlpha;
     } else {
         object->kind = openrac::soft::ProgramKind::None;
     }

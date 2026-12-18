@@ -21,6 +21,8 @@ enum class ProgramKind {
     Direct,        // renderer/shaders/direct.vert + direct.frag
     DirectMasked,  // direct.frag with OPENRAC_SAMPLE_MASK (the alpha test's second pass)
     Sky,           // viewer/shaders/sky.vert + sky.frag (the world's sky shells)
+    MeshSolid,     // viewer/shaders/mesh.vert + mesh.frag, OPENRAC_SOLID (static solid colour)
+    MeshAlpha,     // mesh.vert + mesh.frag, static colour with cutout/alpha (ties, shrubs)
 };
 
 // Where the named uniforms of a non-direct program start in glGetUniformLocation's numbering
