@@ -4,7 +4,7 @@ Atualizado em: **2026-12-18**
 
 ## Handoff (retomar daqui)
 
-- **Última sessão:** 2026-12-18 · Sessão 80 (16:9 no replay e upscale bilinear).
+- **Última sessão:** 2026-12-18 · Sessão 81 (lote: P24, P27 e P09, além do 16:9/bilinear da 80).
 - **Estado:** o port **roda no console** (memória de 32 bits, disco, nível, display,
   áudio, input) e o M8.2 (endianness) está no modelo A, com os conversores por
   formato completos na camada de assets (P13 aguarda a validação de um nível no
@@ -40,7 +40,9 @@ Atualizado em: **2026-12-18**
   software. Sessão 79: build PC completo (437 arestas) e 27 testes PASS (`sky_chain` skipa:
   precisa dos dados do jogo); build 360 do jogo linkando com os conversores de endianness
   novos no caminho big-endian. Sessão 80: PPM do display do replay conferido em 16:9 e 4:3 no
-  harness do PC (bilinear); o XEX de `87550f6` foi empacotado na pasta de jogo.
+  harness do PC (bilinear); o XEX de `87550f6` foi empacotado na pasta de jogo. Sessão 81: os
+  cinco testes do caminho de 32 bits no host PASS (e `guest_split`/`memory_elf` no 64 bits);
+  `python3 tools/test_elf2xex.py` 4 testes OK.
 - **Bloqueio:** nenhum de build; os de semântica estão em P13/P21. O ganho do VMX no console
   segue sem medição (precisa de uma corrida com `OPENRAC_VMX=0`).
 - **Ambiente:** Linux Mint 22.2 (Ubuntu 24.04), `remux-server`, 4 núcleos.

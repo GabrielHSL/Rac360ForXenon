@@ -1823,3 +1823,42 @@ baixa (quadriculado) e a imagem sai em 4:3; o port deve ser 16:9.
   escala no log) e decidir o default (16:9 esticado × 4:3 até o M11).
 - P26 segue: os shaders da cena no soft GL são o caminho da nitidez e do
   widescreen nativos.
+
+## 2026-12-18 · Sessão 81 — Lote de pendências: P24, P27 e P09
+
+### Objetivo
+Fechar o lote de pendências anunciado na sessão 80, além do 16:9/bilinear.
+
+### O que foi feito
+- **P27 (fechada):** conferido - o kernel vetorial já aceita o blend pré-multiplicado
+  (`kernel_reason`) e o `test_soft_raster` compara VMX × escalar bit a bit no fill e no
+  texturizado (sessão 78). A pendência estava defasada.
+- **P24 (fechada):** no host de 32 bits (`/tmp/opencode/port-build-32`) os cinco testes
+  passam (`runtime`, `expanded_memory`, `ee_ops`, `guest_split`, `memory_elf`):
+  - `guest_split`: o modo `traced` lia a primeira página não mapeada da reserva de 4 GB
+    (soft faults), que não existe no modelo de janelas - o trecho fica sob
+    `#if !OPENRAC_32BIT`;
+  - `memory_elf`: o `check_ram_without_aliases` esperava o fallback sem aliases, mas o
+    modelo de janelas sempre tem aliases; e a reserva de 4 GB é só do modelo plano
+    (`create_without_address_space` fica sob `#if !OPENRAC_32BIT`).
+  - No build de 64 bits os mesmos testes continuam passando.
+- **P09 (fechada):** `tools/elf2xex.py` vendorizado do xsdk (MIT, copyright Mena, aviso
+  completo no arquivo) e `tools/test_elf2xex.py` com a fixture ELF mínima
+  (`tools/testdata/elf2xex/minimal.elf`): XEX2 gerado, determinístico, título no XEX e
+  entrada inválida recusada.
+- Patch `0003-xsdk-host-gaps.patch` regenerado com tudo o que está em `port/`
+  (conversores do P13, aspecto/bilinear e os testes de 32 bits), verificado aplicando
+  sobre HEAD + 0001 + 0002 e comparando a árvore.
+
+### Descobertas
+- O P28 (perspectiva/Q no kernel vetorial) perdeu prioridade: os logs do console não
+  mostram fragmentos no caminho geral nos frames medidos (todas as razões em 0).
+
+### Validação
+- 32 bits no host: 5/5 testes PASS.
+- 64 bits: `guest_split` e `memory_elf` PASS.
+- `python3 tools/test_elf2xex.py`: 4 testes OK.
+
+### Pendências
+- P28, P26, P29, P30 (console), P23, P22, P21, P16, P15, P14, P13 (nível no console),
+  P12, P18, P10, P06, P05, P04.
