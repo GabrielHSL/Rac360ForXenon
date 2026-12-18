@@ -12102,6 +12102,32 @@
  }
  
  // Returns the game memory at `address` as a `T`: guest.h's GREF, without its C casts.
+@@ -2291,11 +2291,16 @@
+     CHECK(openrac::env::flag(openrac::env::Var::TraceRelocation));
+     Memory::create();
+     openrac::runtime::install_crash_handler();
+-    // A read and a write of RAM's first missing page (0x02000000): two soft faults.
++#if !defined(OPENRAC_32BIT)
++    // A read and a write of RAM's first missing page (0x02000000): two soft faults. The window
++    // model (OPENRAC_32BIT) has no 4 GB reservation to fault on: every region is mapped when it
++    // is made.
+     const std::uint32_t read = *static_cast<volatile std::uint32_t*>(guest_pointer(GUEST_RAM_SIZE));
+ 
+     *static_cast<volatile std::uint32_t*>(guest_pointer(GUEST_RAM_SIZE + 0x1'0000u)) = read;
++#endif
+     run_all();
++#if !defined(OPENRAC_32BIT)
+     const std::filesystem::path path =
+         std::filesystem::temp_directory_path() / ("openrac-split-faults-" + unique());
+ 
+@@ -2308,6 +2313,7 @@
+     );
+     CHECK(text.find("{\"page\": \"0x02010000\", \"write\": true") != std::string::npos);
+     std::filesystem::remove(path);
++#endif
+ 
+     return openrac::test::result();
+ }
 --- a/port/tests/memory_elf_test.cpp
 +++ b/port/tests/memory_elf_test.cpp
 @@ -42,13 +42,13 @@
@@ -12120,7 +12146,57 @@
  }
  
  // ---- map_all ----
-@@ -208,7 +208,7 @@
+@@ -115,11 +115,18 @@
+ int check_ram_without_aliases() {
+     const Memory& memory = Memory::create();
+ 
++#if defined(OPENRAC_32BIT)
++    // The window model maps main RAM and its views explicitly, with no shared object to fail.
++    CHECK(memory.has_aliases());
++#else
+     CHECK(!memory.has_aliases());
++#endif
+     CHECK(memory.mapped(GUEST_RAM, GUEST_RAM_SIZE));
+     CHECK(memory.mapped(GUEST_SCRATCHPAD, GUEST_SCRATCHPAD_SIZE));
+     CHECK(memory.mapped(GUEST_PORT_WORLDS, GUEST_PORT_WORLDS_SIZE));
++#if !defined(OPENRAC_32BIT)
+     CHECK(!memory.mapped(GUEST_RAM_UNCACHED, 4));
++#endif
+     set_word(0x0010'0000u, 0x1234'5678u);
+     CHECK(word(0x0010'0000u) == 0x1234'5678u);
+ 
+@@ -154,7 +161,9 @@
+ }
+ 
+ // Creates game memory with too little address space left for the 4 GB reservation: the process's
+-// size now and 512 MB more. Ends the program with status 1 (log::fatal).
++// size now and 512 MB more. Ends the program with status 1 (log::fatal). Only the flat model
++// reserves 4 GB: the window model (OPENRAC_32BIT) maps each region as it needs it.
++#if !defined(OPENRAC_32BIT)
+ int create_without_address_space() {
+     long pages = 0;
+     std::ifstream statm("/proc/self/statm");
+@@ -170,6 +179,7 @@
+     Memory::create();
+     return 3;
+ }
++#endif
+ 
+ // When main RAM's shared object cannot be made, main RAM is private pages at its cached view only.
+ void test_ram_falls_back_without_a_descriptor() {
+@@ -188,7 +198,11 @@
+         return;
+     }
+ 
++#if !defined(OPENRAC_32BIT)
+     CHECK(run_child(create_without_address_space) == 1);
++#else
++    // The window model reserves nothing: there is no failure to see here.
++#endif
+ }
+ 
+ #endif
+@@ -208,7 +222,7 @@
  
  // Returns true when each of the `count` bytes at game address `address` is `value`.
  bool all_bytes(gaddr address, unsigned count, std::uint8_t value) {
@@ -12129,7 +12205,7 @@
  
      // Byte by byte, so any one that differs shows.
      for (unsigned i = 0; i < count; i++) {
-@@ -282,7 +282,7 @@
+@@ -282,7 +296,7 @@
  
      CHECK(memory.restore_snapshot(snapshot, saved));
      CHECK(word(kRamWord) == 0xAABB'CCDDu);
