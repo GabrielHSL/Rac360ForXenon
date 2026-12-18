@@ -1591,3 +1591,24 @@ textura (fragmento = cor interpolada), com o blend padrão. No PC, depois disso,
 o frame 241 aparece barrado pelo **alpha test** (o texto 2D em duas passagens) -
 o próximo caso a cobrir se o ganho justificar (triângulos finos de glifo
 limitam o ganho do kernel de 4 pixels).
+
+### Lote do kernel vetorial (2026-12-18)
+Em vez de uma condição por rodada, o kernel texturizado passou a cobrir de uma
+vez, e o `test_soft_raster` compara bit a bit com o escalar em todos:
+- **alpha test** (as duas passagens do desenho duplo, com `alpha_keep_failing`);
+- **source scale** (formas 1, 2 e 5 do shader);
+- **filtro linear** e coordenadas com **wrap repeat** (o gather é o mesmo `sample()`);
+- **blend pré-multiplicado** (`ONE, ONE_MINUS_SRC_ALPHA`) com a mesma expressão
+  float do caminho escalar (que ganhou um ramo dedicado em bytes);
+- desenho **sem textura** com as cores interpoladas (feito na rodada anterior).
+A corrida completa do harness com `OPENRAC_VMX=0` e `=1` (800 ticks, pad
+roteirizado) deu os 7 checksums idênticos. O motivo restante no log é só
+`persp` (divisão de perspectiva/Q), que fica para o próximo lote.
+
+### M11: a composição do mundo (2026-12-18)
+Medido no harness `OPENRAC_SOFT_GL`: o present final lê o framebuffer 1
+(1280x960) e o lote do céu desenha **no mesmo framebuffer 1** - o caminho do
+mundo chega ao alvo apresentado. O que se vê preto nos primeiros frames é a
+tela do texto legal, que desenha um fundo preto sobre ele; o dump passou a
+amostrar 1 a cada 30 presents (não só os 20 primeiros) para pegar a fase 3D
+depois da abertura.

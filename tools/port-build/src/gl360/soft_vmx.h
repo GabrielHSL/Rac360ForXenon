@@ -62,6 +62,7 @@ inline V4f mul(V4f a, V4f b) { return vec_madd(a, b, vec_splats(0.0f)); }
 inline V4f min4(V4f a, V4f b) { return vec_min(a, b); }
 inline V4f max4(V4f a, V4f b) { return vec_max(a, b); }
 inline V4u min4u(V4u a, V4u b) { return vec_min(a, b); }
+inline V4u and4u(V4u a, V4u b) { return vec_and(a, b); }
 inline V4u add4u(V4u a, V4u b) { return vec_add(a, b); }
 inline V4u sub4u(V4u a, V4u b) { return vec_sub(a, b); }
 inline V4u sl32(V4u a, unsigned n) { return vec_sl(a, vec_splats(n)); }
@@ -163,6 +164,11 @@ inline V4f max4(V4f a, V4f b) {
 inline V4u min4u(V4u a, V4u b) {
     V4u out;
     for (int i = 0; i < 4; ++i) out[i] = a[i] < b[i] ? a[i] : b[i];
+    return out;
+}
+inline V4u and4u(V4u a, V4u b) {
+    V4u out;
+    for (int i = 0; i < 4; ++i) out[i] = a[i] & b[i];
     return out;
 }
 inline V4u add4u(V4u a, V4u b) {

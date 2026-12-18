@@ -229,6 +229,36 @@ void check_vmx_textured_matches_scalar() {
         s.blend_equation = 0x8006;
         states.push_back(s);
     }
+    {
+        // The alpha test, both passes of the double draw.
+        openrac::soft::DrawState s = base;
+        s.alpha_test_compare = 5;  // GL_GEQUAL
+        s.alpha_ref = 96.0f;
+        states.push_back(s);
+        s.alpha_keep_failing = true;
+        states.push_back(s);
+    }
+    {
+        // The shader's source scale, each form the scalar path has.
+        openrac::soft::DrawState s = base;
+        s.source_scale = 1;
+        states.push_back(s);
+        s.source_scale = 2;
+        s.source_fix = 0.5f;
+        states.push_back(s);
+        s.source_scale = 5;
+        states.push_back(s);
+    }
+    {
+        // Bilinear filtering, and coordinates that wrap.
+        openrac::soft::DrawState s = base;
+        s.texture.linear = true;
+        states.push_back(s);
+        s.texture.linear = false;
+        s.texture.clamp_s = false;
+        s.texture.clamp_t = false;
+        states.push_back(s);
+    }
 
     for (const openrac::soft::DrawState& state : states) {
         std::vector<std::uint32_t> first_pixels(kWidth * kHeight);

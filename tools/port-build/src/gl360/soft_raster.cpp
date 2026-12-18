@@ -238,23 +238,10 @@ int kernel_reason(const DrawState& state, const Vertex (&v)[3], bool texture_val
         return 1;
     }
 
+    // The kernel covers the untextured draws (any colour, fog, alpha test, source scale).
     if (!state.textured) {
-        // The constant fill's conditions, told apart.
-        if (!(v[0].r == v[1].r && v[0].r == v[2].r && v[0].g == v[1].g && v[0].g == v[2].g
-              && v[0].b == v[1].b && v[0].b == v[2].b && v[0].a == v[1].a && v[0].a == v[2].a)) {
-            return 9;
-        }
-        if (state.fog) {
-            return 10;
-        }
         if (v[0].w != 1.0f || v[1].w != 1.0f || v[2].w != 1.0f) {
             return 11;
-        }
-        if (state.alpha_test_compare != 0) {
-            return 12;
-        }
-        if (state.source_scale != 0) {
-            return 13;
         }
         return 0;
     }
@@ -262,19 +249,8 @@ int kernel_reason(const DrawState& state, const Vertex (&v)[3], bool texture_val
     if (!texture_valid) {
         return 8;
     }
-    if (state.alpha_test_compare != 0) {
-        return 2;
-    }
-    if (state.source_scale != 0) {
-        return 3;
-    }
-    if (state.texture.linear) {
-        return 4;
-    }
-    if (!state.texture.clamp_s || !state.texture.clamp_t) {
-        return 5;
-    }
-    if (state.combine != TextureFunction::Modulate) {
+    if (state.combine != TextureFunction::Modulate || state.distance_field != 0
+        || state.sharpen_alpha != 0) {
         return 6;
     }
     if (v[0].w != 1.0f || v[1].w != 1.0f || v[2].w != 1.0f || v[0].q != 1.0f || v[1].q != 1.0f
@@ -642,15 +618,14 @@ void triangle(Target target, DepthBuffer depth, const Vertex (&v)[3], const Draw
     // The textured replay draw four pixels at a time (soft_vmx.h): nearest sampling with clamped
     // coordinates, modulate, the usual alpha blend, no perspective, no q divisor, no alpha test,
     // no source scale, no distance field. Everything else keeps the scalar path below.
-    // The vector kernel draws textured nearest+clamp modulate draws and untextured ones, with
-    // no perspective, no q divisor, no alpha test, no source scale and the usual blend.
+    // The vector kernel draws textured modulate draws (any filter or wrap) and untextured ones,
+    // with the alpha test, the shader's source scale, no perspective, no q divisor and the usual
+    // or the premultiplied blend.
     const bool vmx_texture_ok = !textured
-        || (!state.texture.linear && state.texture.clamp_s && state.texture.clamp_t
-            && state.combine == TextureFunction::Modulate && state.distance_field == 0
+        || (state.combine == TextureFunction::Modulate && state.distance_field == 0
             && state.sharpen_alpha == 0);
     const bool vmx_textured = vmx::use_vmx() && gl && vmx_texture_ok
-        && state.alpha_test_compare == 0 && state.source_scale == 0
-        && (!state.blend || standard_blend)
+        && (!state.blend || standard_blend || premultiplied_blend)
         && v[0].w == 1.0f && v[1].w == 1.0f && v[2].w == 1.0f
         && v[0].q == 1.0f && v[1].q == 1.0f && v[2].q == 1.0f;
 
@@ -665,6 +640,9 @@ void triangle(Target target, DepthBuffer depth, const Vertex (&v)[3], const Draw
     const V4f half_f = splat4f(0.5f);
     const V4f inv128_f = splat4f(1.0f / 128.0f);
     const V4f c001_f = splat4f(0.01f);
+    const V4f c0001_f = splat4f(0.001f);
+    const V4f one_f = splat4f(1.0f);
+    const V4f c128_f = splat4f(128.0f);
     const V4f c005_f = splat4f(0.05f);
     const V4f a255_f = splat4f(255.0f / 128.0f);
     const V4u c255_u = splat4u(255);
@@ -738,7 +716,6 @@ void triangle(Target target, DepthBuffer depth, const Vertex (&v)[3], const Draw
             }
         }
 
-
         // COLCLAMP.
         r = min4(max4(r, zero_f), c255_f);
         g = min4(max4(g, zero_f), c255_f);
@@ -747,13 +724,100 @@ void triangle(Target target, DepthBuffer depth, const Vertex (&v)[3], const Draw
 
         // Fog, when on: mix toward the colour with the interpolated term.
         if (fogged) {
-            const V4f fog = same_fog ? splat4f(v[0].fog) : lerp(splat4f(v[0].fog), splat4f(v[1].fog), splat4f(v[2].fog));
+            const V4f fog = same_fog ? splat4f(v[0].fog)
+                                     : lerp(splat4f(v[0].fog), splat4f(v[1].fog), splat4f(v[2].fog));
             const V4f fr = splat4f(state.fog_colour[0]);
             const V4f fg = splat4f(state.fog_colour[1]);
             const V4f fb = splat4f(state.fog_colour[2]);
             r = add(fr, mul(sub(r, fr), fog));
             g = add(fg, mul(sub(g, fg), fog));
             b = add(fb, mul(sub(b, fb), fog));
+        }
+
+        // The alpha test: a pixel failing it is not drawn (the second pass keeps the failures).
+        if (state.alpha_test_compare != 0) {
+            const V4f reference = splat4f(state.alpha_ref);
+            const V4f value = itof(ftoi(add(a, half_f)));
+            V4i passes = all_v;
+            switch (state.alpha_test_compare) {
+                case 2:  // GL_LESS
+                    passes = cmpgt(reference, value);
+                    break;
+                case 3:  // GL_LEQUAL
+                    passes = not4(cmpgt(value, reference));
+                    break;
+                case 4:  // GL_EQUAL
+                    passes = cmpeq(value, reference);
+                    break;
+                case 5:  // GL_GEQUAL
+                    passes = not4(cmpgt(reference, value));
+                    break;
+                case 6:  // GL_GREATER
+                    passes = cmpgt(value, reference);
+                    break;
+                case 7:  // GL_NOTEQUAL
+                    passes = not4(cmpeq(value, reference));
+                    break;
+                default:
+                    break;
+            }
+            if (state.alpha_keep_failing) {
+                passes = not4(passes);
+            }
+            keep = and4(keep, passes);
+        }
+
+        // The shader's source scale, with the scalar path's expressions.
+        switch (state.source_scale) {
+            case 1: {
+                const V4f factor = itof(ftoi(add(a, c001_f)));
+                const auto scaled = [&](V4f value) {
+                    return min4(
+                        itof(ftoi(add(mul(mul(value, factor), inv128_f), c0001_f))), c255_f
+                    );
+                };
+                r = scaled(r);
+                g = scaled(g);
+                b = scaled(b);
+                break;
+            }
+            case 2: {
+                const V4f factor = splat4f(state.source_fix);
+                const auto scaled = [&](V4f value) {
+                    return min4(itof(ftoi(add(mul(value, factor), c0001_f))), c255_f);
+                };
+                r = scaled(r);
+                g = scaled(g);
+                b = scaled(b);
+                break;
+            }
+            case 3: {
+                const V4f weight = mul(min4(mul(a, inv128_f), one_f), c255_f);
+                r = weight;
+                g = weight;
+                b = weight;
+                break;
+            }
+            case 4: {
+                const V4f weight = mul(min4(splat4f(state.source_fix), one_f), c255_f);
+                r = weight;
+                g = weight;
+                b = weight;
+                break;
+            }
+            case 5: {
+                const auto scaled = [&](V4f value) {
+                    return max4(
+                        sub(mul(mul(value, min4(a, c128_f)), inv128_f), splat4f(0.498f)), zero_f
+                    );
+                };
+                r = scaled(r);
+                g = scaled(g);
+                b = scaled(b);
+                break;
+            }
+            default:
+                break;
         }
 
         // The bytes out: the shader's alpha is 0..1 of 0x80, the colours 0..255.
@@ -768,29 +832,42 @@ void triangle(Target target, DepthBuffer depth, const Vertex (&v)[3], const Draw
 
         const V4u target_pixels = load4u(pixel_row + x);
         V4u drawn = source_word;
-        if (state.blend) {
-            // The blend's weight of each lane is the fragment's alpha byte, and its complement.
-            const V8u16 weights = pack32(fa, fa);
-            const V8u16 inverses = sub16(c255_16, weights);
-            const V8u16 weight_lo = perm16(weights, weights, weight_lo_index);
-            const V8u16 weight_hi = perm16(weights, weights, weight_hi_index);
-            const V8u16 inverse_lo = perm16(inverses, inverses, weight_lo_index);
-            const V8u16 inverse_hi = perm16(inverses, inverses, weight_hi_index);
+        if (state.blend && standard_blend) {
+            // The usual blend in 16-bit lanes: weight alpha, target (1 - alpha).
+            const V8u16 alphas = pack32(fa, fa);
+            const V8u16 inverses = sub16(c255_16, alphas);
             const V16u8 dst = reinterpret_cast<V16u8>(target_pixels);
             const V16u8 src = reinterpret_cast<V16u8>(source_word);
-            const auto half_blend = [&](V8u16 d, V8u16 s, V8u16 w, V8u16 inv) {
-                const V8u16 sum = mladd16(s, w, mladd16(d, inv, c128_16));
+            const auto half_blend = [&](V8u16 d, V8u16 ss, V8u16 w, V8u16 inv) {
+                const V8u16 sum = mladd16(ss, w, mladd16(d, inv, c128_16));
                 return sr16(add16(sum, sr16(sum, 8)), 8);
             };
             drawn = reinterpret_cast<V4u>(pack(
-                half_blend(mergeh(zero_bytes, dst), mergeh(zero_bytes, src), weight_lo, inverse_lo),
-                half_blend(mergel(zero_bytes, dst), mergel(zero_bytes, src), weight_hi, inverse_hi)
+                half_blend(mergeh(zero_bytes, dst), mergeh(zero_bytes, src),
+                           perm16(alphas, alphas, weight_lo_index),
+                           perm16(inverses, inverses, weight_lo_index)),
+                half_blend(mergel(zero_bytes, dst), mergel(zero_bytes, src),
+                           perm16(alphas, alphas, weight_hi_index),
+                           perm16(inverses, inverses, weight_hi_index))
+            ));
+        } else if (state.blend) {
+            // ONE, ONE_MINUS_SRC_ALPHA: source + target x (1 - alpha), as the scalar branch.
+            const V4f keep_v = sub(one_f, min4(mul(a, inv128_f), one_f));
+            const auto mix = [&](V4f source, V4u target_channel) {
+                const V4f value =
+                    add(source, mul(itof(reinterpret_cast<V4i>(target_channel)), keep_v));
+                return ftoi(add(min4(max4(value, zero_f), c255_f), half_f));
+            };
+            drawn = reinterpret_cast<V4u>(or4(
+                or4(reinterpret_cast<V4i>(sl32(reinterpret_cast<V4u>(mix(a, sr32(target_pixels, 24))), 24)),
+                     reinterpret_cast<V4i>(sl32(reinterpret_cast<V4u>(mix(r, sr32(and4u(target_pixels, red_mask), 16))), 16))),
+                or4(reinterpret_cast<V4i>(sl32(reinterpret_cast<V4u>(mix(g, sr32(and4u(target_pixels, green_mask), 8))), 8)),
+                     reinterpret_cast<V4i>(mix(b, and4u(target_pixels, blue_mask))))
             ));
         }
 
         const V4u masked = select4u(reinterpret_cast<V4i>(mask_v), drawn, target_pixels);
         store4u(pixel_row + x, select4u(keep, masked, target_pixels));
-
         if (state.depth_mask) {
             store4f(depth_row + x, select4(keep, z, load4f(depth_row + x)));
         }
@@ -1200,6 +1277,22 @@ void triangle(Target target, DepthBuffer depth, const Vertex (&v)[3], const Draw
                                 green = mix(byte_of(g), (pixel >> 8) & 0xFFu);
                                 blue = mix(byte_of(b), pixel & 0xFFu);
                                 alpha = mix(fragment_alpha, pixel >> 24);
+                            } else if (state.blend && state.blend_src == 0x1
+                                       && state.blend_dst == 0x303
+                                       && state.blend_equation == 0x8006) {
+                                // ONE, ONE_MINUS_SRC_ALPHA in bytes: source + target x (1 - alpha).
+                                // The vector kernel computes the same expression (soft_vmx.h).
+                                const float keep = 1.0f - std::min(a * (1.0f / 128.0f), 1.0f);
+                                const auto mix = [keep](float source, std::uint32_t target) {
+                                    const float value = std::clamp(
+                                        source + static_cast<float>(target) * keep, 0.0f, 255.0f
+                                    );
+                                    return static_cast<std::uint32_t>(value + 0.5f);
+                                };
+                                red = mix(r, (pixel >> 16) & 0xFFu);
+                                green = mix(g, (pixel >> 8) & 0xFFu);
+                                blue = mix(b, pixel & 0xFFu);
+                                alpha = mix(a, pixel >> 24);
                             } else if (state.blend) {
                                 const float sr = std::clamp(r / 255.0f, 0.0f, 1.0f);
                                 const float sg = std::clamp(g / 255.0f, 0.0f, 1.0f);
