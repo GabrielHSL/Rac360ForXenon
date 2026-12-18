@@ -1862,3 +1862,37 @@ Fechar o lote de pendências anunciado na sessão 80, além do 16:9/bilinear.
 ### Pendências
 - P28, P26, P29, P30 (console), P23, P22, P21, P16, P15, P14, P13 (nível no console),
   P12, P18, P10, P06, P05, P04.
+
+## 2026-12-18 · Sessão 82 — Lote de fechamento: P04, P05, P15 e P21
+
+### Objetivo
+Continuar o lote de pendências até fechar as que são fecháveis nesta máquina.
+
+### O que foi feito
+- **P05 (fechada):** o caminho do renderer foi decidido no ADR-007 (C, 2026-12-16); o registro
+  estava defasado.
+- **P04 (fechada, fora do escopo):** o escopo é o PAL v2.00 (a USA foi descartada no P02);
+  reabrir se a USA voltar.
+- **P21 (fechada, nada a implementar hoje):** inspeção do uso de 128 bits: nem o código gerado
+  nem o C à mão fazem aritmética - o tipo só carrega valores (16 bytes alinhados, copiados
+  inteiros) e os cortes para inteiro da máquina vão por `openrac_low_u32/u64` (`memcpy` do
+  início + `bswap` no BE), exercitados pelo jogo no console. Risco documentado: no 360 o tipo
+  é `_Complex double`, então uma soma/multiplicação futura compilaria com semântica de
+  complexo - reabrir e implementar os helpers antes disso.
+- **P15 (fechada):** `tools/rac_toc.py` passou a sondar o tamanho dos lumps só-LBA
+  (espelho do `probe_lump_size` do port, `port/assets/disc/toc.cpp`) e o `tools/extract_toc.py`
+  usa o tamanho sondado, marcando no manifesto quando ele veio do header.
+  - No ISO PAL: 5.972 referências sondadas (854 globais + 5.118 de áudio dos níveis), **0 sem
+    tamanho**, ~775 MiB no total (4.843 exatas pelo header, 275 de um setor).
+  - Validação sem extrair: os lumps globais ordenados por LBA encostam: 1.579 dos 1.580 pares
+    com o fim calculado igual ao próximo LBA, 0 sobrepostos.
+  - A extração continua bloqueada por espaço: 2,9 GB livres, abaixo do piso de 3 GB do
+    extrator (P10/P12).
+- `tools/test_rac_toc.py`: 4 testes do probe (VAG, WAD, desconhecido, leitura curta).
+
+### Validação
+- `python3 tools/test_rac_toc.py`: 4 testes OK.
+- `extract_toc.py --only global --dry-run`: 1.581 referências com tamanho, 0 sem.
+
+### Pendências
+- P06, P10, P12, P13, P14, P16, P18, P22, P23, P26, P28, P29, P30.

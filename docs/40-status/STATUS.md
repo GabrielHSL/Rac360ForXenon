@@ -4,7 +4,7 @@ Atualizado em: **2026-12-18**
 
 ## Handoff (retomar daqui)
 
-- **Última sessão:** 2026-12-18 · Sessão 81 (lote: P24, P27 e P09, além do 16:9/bilinear da 80).
+- **Última sessão:** 2026-12-18 · Sessão 82 (lote de fechamento: P04, P05, P15 e P21).
 - **Estado:** o port **roda no console** (memória de 32 bits, disco, nível, display,
   áudio, input) e o M8.2 (endianness) está no modelo A, com os conversores por
   formato completos na camada de assets (P13 aguarda a validação de um nível no
