@@ -1645,3 +1645,11 @@ Resultado no harness do M11 (25% de resolução interna para iterar): a cena do
 título inteira é desenhada pelo caminho em software - planeta, estrelas,
 construções, arco, rochas, arbustos, atmosfera - faltando o logotipo e o Ratchet
 (mobys do mesh completo) e diferenças finas de cor.
+
+### O harness do M11 ganha pad roteirizado (2026-12-18)
+Sem pad, o harness do frontend parava na tela do texto legal. O `OPENRAC_SOFT_PAD`
+agora vale também com `OPENRAC_SOFT_GL` (antes do pad da janela: uma corrida sem
+controle real ainda anda pelo fluxo do jogo). Com o roteiro do console
+(start, cross, cross) o harness chega ao menu do memory card sobre a cena 3D
+desenhada em software; os painéis do menu ainda saem listrados (textura do
+menu, a investigar).
