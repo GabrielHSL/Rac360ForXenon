@@ -1519,3 +1519,16 @@ O rasterizador vetorial também ganhou folga de um vetor nas imagens em que
 desenha: as cargas não alinhadas do Altivec leem até 31 bytes além do grupo de
 quatro, e o frame termina numa fronteira de página. Checksums do harness
 inalterados com `OPENRAC_VMX=0` e `=1`.
+
+### Novo teste no console (XEX de d67cf03)
+O replay voltou a desenhar, sem fault, com o VMX ligado (`vmx 1`). Os checksums
+dos frames 1, 121 e 241 são **idênticos** aos do harness escalar no PC
+(`fa32d706003d8325`, `7af75ec3543d8325`, `5e9ed8af603d8325`) - primeira
+evidência no Altivec real de que o kernel vetorial dá a mesma saída do escalar.
+Os frames seguintes divergem do PC porque o console recebeu entrada do pad.
+Tempos: 87 ms no frame 241 (39.552 fragmentos - praticamente o mesmo do log
+anterior, 86,5 ms), 129 ms nos frames 361-601 (58.272) e 200 ms no 721
+(212.928) - o mais pesado do log; a escala segue ~56 ms por frame. A
+comparação de tempo com a linha de base da sessão 72 (382-872 ms) fica TBD
+porque a contagem de fragmentos de então não foi registrada; falta rodar uma
+vez com `OPENRAC_VMX=0` e o mesmo pad para comparar conteúdo idêntico.
