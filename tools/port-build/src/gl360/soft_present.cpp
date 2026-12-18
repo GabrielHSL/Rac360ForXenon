@@ -93,8 +93,10 @@ struct PendingPicture {
 struct Replay {
     renderer::TexturePool textures;
     std::unique_ptr<renderer::DirectRenderer> direct;
-    std::vector<std::uint32_t> frame = std::vector<std::uint32_t>(kWidth * kHeight);
-    std::vector<float> depth = std::vector<float>(kWidth * kHeight);
+    // One vector of slack: the Altivec kernels read a group of four with unaligned loads that
+    // may touch bytes after it (soft_vmx.h), and the frame ends on a page boundary.
+    std::vector<std::uint32_t> frame = std::vector<std::uint32_t>(kWidth * kHeight + 16);
+    std::vector<float> depth = std::vector<float>(kWidth * kHeight + 16);
     bool started = false;
     bool failed = false;
     std::uint64_t frames = 0;
@@ -671,14 +673,14 @@ bool draw_into_frame(Replay& r) {
     // The report: the time, the numbers, the colour map and the draws.
     if (report) {
         std::uint32_t lit = 0;
-        for (const std::uint32_t pixel : r.frame) {
-            lit += (pixel & 0x00FFFFFFu) != 0 ? 1u : 0u;
+        for (std::size_t i = 0; i < static_cast<std::size_t>(kWidth) * kHeight; ++i) {
+            lit += (r.frame[i] & 0x00FFFFFFu) != 0 ? 1u : 0u;
         }
 
         // The frame's checksum: the same run with OPENRAC_VMX=0 must give the same hash.
         std::uint64_t frame_hash = 0xCBF29CE484222325ull;
-        for (const std::uint32_t pixel : r.frame) {
-            frame_hash = (frame_hash ^ pixel) * 0x100000001B3ull;
+        for (std::size_t i = 0; i < static_cast<std::size_t>(kWidth) * kHeight; ++i) {
+            frame_hash = (frame_hash ^ r.frame[i]) * 0x100000001B3ull;
         }
         log::info(
             "replay: frame {} checksum {:016x} (vmx {})",
@@ -770,7 +772,8 @@ bool write_frame(const char* path) {
 
     // A binary PPM: RGB bytes, the red in the top byte of each 0xAARRGGBB pixel.
     std::fprintf(file, "P6\n%d %d\n255\n", kWidth, kHeight);
-    for (const std::uint32_t pixel : replay().frame) {
+    for (std::size_t i = 0; i < static_cast<std::size_t>(kWidth) * kHeight; ++i) {
+        const std::uint32_t pixel = replay().frame[i];
         const std::uint8_t rgb[3] = {
             static_cast<std::uint8_t>((pixel >> 16) & 0xFF),
             static_cast<std::uint8_t>((pixel >> 8) & 0xFF),

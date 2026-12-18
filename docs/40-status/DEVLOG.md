@@ -1507,3 +1507,15 @@ escala de resolução interna.
 - Implementar os shaders da cena no soft GL (P26), um a um, comparando o PPM do harness
   `OPENRAC_SOFT_GL` com o frame do build OpenGL.
 - Medir o ganho do VMX no console (o host emulado não mede Altivec).
+
+### Correção após o teste no console
+O XEX desta sessão voltou a mostrar o clear azul que muda a cada frame (o loop
+azul→rosa): o `Games.cmake` passou a definir `OPENRAC_SOFT_REPLAY=1` só com a
+opção de CMake, mas o build do 360 não a passa - e o console sempre desenhou
+pelo replay. O log parou no `display: 512x448` sem nenhuma linha de replay. A
+condição voltou a valer para `XSDK` também e o XEX foi reempacotado (26,8 MB,
+o tamanho do que funcionava).
+O rasterizador vetorial também ganhou folga de um vetor nas imagens em que
+desenha: as cargas não alinhadas do Altivec leem até 31 bytes além do grupo de
+quatro, e o frame termina numa fronteira de página. Checksums do harness
+inalterados com `OPENRAC_VMX=0` e `=1`.

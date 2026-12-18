@@ -1381,7 +1381,7 @@ void glTexImage2D(
     texture->height = height;
     texture->is_depth = depth_format(internal_format);
     if (texture->is_depth) {
-        texture->depths.assign(static_cast<std::size_t>(std::max(width, 0)) * std::max(height, 0), 1.0f);
+        texture->depths.assign(static_cast<std::size_t>(std::max(width, 0)) * std::max(height, 0) + 8, 1.0f);
         texture->pixels.clear();
         // Depth uploads are not read by the 2D path; the storage is what a framebuffer attaches.
         (void)format;
@@ -1404,7 +1404,7 @@ void glCompressedTexImage2D(GLenum, GLint, GLenum, GLsizei width, GLsizei height
     texture->width = width;
     texture->height = height;
     texture->is_depth = false;
-    texture->pixels.assign(static_cast<std::size_t>(std::max(width, 0)) * std::max(height, 0), 0);
+    texture->pixels.assign(static_cast<std::size_t>(std::max(width, 0)) * std::max(height, 0) + 8, 0);
     texture->depths.clear();
 }
 
@@ -2137,10 +2137,10 @@ void glRenderbufferStorage(GLenum, GLenum format, GLsizei width, GLsizei height)
     rb->is_depth = depth_format(static_cast<int>(format))
         || format == GL_DEPTH_STENCIL || format == GL_STENCIL_ATTACHMENT;
     if (rb->is_depth) {
-        rb->depths.assign(static_cast<std::size_t>(std::max(width, 0)) * std::max(height, 0), 1.0f);
+        rb->depths.assign(static_cast<std::size_t>(std::max(width, 0)) * std::max(height, 0) + 8, 1.0f);
         rb->pixels.clear();
     } else {
-        rb->pixels.assign(static_cast<std::size_t>(std::max(width, 0)) * std::max(height, 0), 0);
+        rb->pixels.assign(static_cast<std::size_t>(std::max(width, 0)) * std::max(height, 0) + 8, 0);
         rb->depths.clear();
     }
 }
