@@ -2,9 +2,11 @@
 """Extract the Ratchet & Clank TOC content from an ISO, following the map.
 
 The map is the JSON that rac_toc.py writes: global table groups and the level
-headers' ranges, bindata and audio. Every reference with a known size is copied
-into its own file with a SHA-256 in a manifest; references without a size
-(lba-only groups, music and scene audio) are listed as skipped.
+headers' ranges, bindata and audio. Every reference is copied into its own
+file with a SHA-256 in a manifest: with the size the TOC stores, or the one
+probed from the lump's header when the TOC has only an LBA (a VAG or WAD
+header; anything else is one sector). Only a reference with no size and no
+probe is listed as skipped.
 
 The ISO is only read, never written. The output tree is reproducible from the
 ISO and the map.
@@ -35,12 +37,32 @@ def fail(message):
     sys.exit(f"extract_toc: {message}")
 
 
+def size_of(ref):
+    """The reference's byte count: the TOC's, or the one probed from its header."""
+    if ref.get("bytes") is not None:
+        return ref["bytes"]
+    probe = ref.get("probe")
+    return probe["bytes"] if probe else None
+
+
+def source_of(ref):
+    """The reference named, with how its size was had when the TOC has none."""
+    name = ref.get("group", "")
+    if "scene" in ref:
+        name = f"{name}[scene {ref['scene']}]"
+    name = f"{name}[{ref['index']}]" if "index" in ref else name
+    if ref.get("bytes") is None and ref.get("probe"):
+        exact = ref["probe"]["exact"]
+        return f"{name} (size probed{' from its header' if exact else ', one sector'})"
+    return name
+
+
 def jobs_of_map(toc_map):
     """Every extraction the map names: (relative path, lba, bytes or None, source)."""
     jobs = []
     for ref in toc_map["global_references"]:
         path = os.path.join("global", ref["group"], f"{ref['index']:03d}.bin")
-        jobs.append((path, ref["lba"], ref["bytes"], f"global {ref['group']}[{ref['index']}]"))
+        jobs.append((path, ref["lba"], size_of(ref), f"global {source_of(ref)}"))
     for level in toc_map["levels"]:
         if not level.get("present"):
             continue
@@ -54,7 +76,8 @@ def jobs_of_map(toc_map):
             jobs.append((path, item["lba"], item["bytes"], f"level {level['id']} bindata[{item['index']}]"))
         for item in level["audio"]:
             path = os.path.join(folder, "audio", f"{item['group']}-{item['index']:02d}.bin")
-            jobs.append((path, item["lba"], None, f"level {level['id']} {item['group']}[{item['index']}]"))
+            jobs.append((path, item["lba"], size_of(item),
+                         f"level {level['id']} {source_of(item)}"))
     return jobs
 
 

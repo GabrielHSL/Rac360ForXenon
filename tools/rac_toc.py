@@ -63,6 +63,27 @@ def read_at(fp, lba, size):
     return data
 
 
+# The bytes a lump without a size in the TOC is read as when its header gives none: one sector.
+PROBE_BYTES = 2048
+
+
+def probe_lump_size(fp, lba):
+    """Returns (bytes, exact) for a lump at `lba`, from its first sector.
+
+    Mirrors the port's probe_lump_size (port/assets/disc/toc.cpp): a VAG file
+    starts with "VAGp" and stores its length big-endian at 0x0c; a WAD lump
+    carries its compressed size at 3. Anything else is one sector, not exact.
+    """
+    head = read_at(fp, lba, PROBE_BYTES)
+    if head[:4] == b"VAGp":
+        length, = struct.unpack_from(">I", head, 0x0c)
+        return 0x30 + length, True
+    if head[:3] == b"WAD":
+        length, = struct.unpack_from("<I", head, 3)
+        return length, True
+    return PROBE_BYTES, False
+
+
 def survey(fp, disc_bytes, disc_id):
     toc = read_at(fp, TOC_LBA, TOC_SIZE)
     if struct.unpack_from("<II", toc) != (1, TOC_SIZE):
@@ -80,7 +101,11 @@ def survey(fp, disc_bytes, disc_id):
                 size = struct.unpack_from("<I", toc, at + 4)[0] * (SECTOR if unit == "sectors" else 1)
             if lba * SECTOR + (size or 0) > disc_bytes:
                 fail(f"grupo {name}[{index}] fora do disco: LBA {lba}")
-            refs.append({"group": name, "index": index, "toc_offset": at, "lba": lba, "bytes": size})
+            entry = {"group": name, "index": index, "toc_offset": at, "lba": lba, "bytes": size}
+            if unit == "lba":
+                probed, exact = probe_lump_size(fp, lba)
+                entry["probe"] = {"bytes": probed, "exact": exact}
+            refs.append(entry)
 
     levels = []
     for level in range(LEVEL_COUNT):
@@ -105,12 +130,15 @@ def survey(fp, disc_bytes, disc_id):
             start, = struct.unpack_from("<I", header, 0x148 + i * 4)
             if not start:
                 continue
+            probed, exact = probe_lump_size(fp, start)
+            entry = {"lba": start, "probe": {"bytes": probed, "exact": exact}}
             if i < 15:
-                audio.append({"group": "music", "index": i, "lba": start})
+                entry.update({"group": "music", "index": i})
             else:
                 scene, item = divmod(i - 15, 74)
-                audio.append({"group": "scene_audio" if item < 6 else "scene_wad",
-                              "scene": scene, "index": item, "lba": start})
+                entry.update({"group": "scene_audio" if item < 6 else "scene_wad",
+                              "scene": scene, "index": item})
+            audio.append(entry)
         levels.append({"id": level, "present": True, "header_lba": lba,
                        "toc_size_sectors": sectors, "ranges": ranges,
                        "bindata": bindata, "audio": audio})
