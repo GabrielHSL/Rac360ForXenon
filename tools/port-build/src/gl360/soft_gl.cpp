@@ -649,11 +649,10 @@ VsOut run_sky_vertex(const VertexArrayObject& vao, int index, int instance) {
     }
 
     const float w = clip[3];
-    const float inv = w != 0.0f ? 1.0f / w : 0.0f;
     // The window mapping of the rasterizer takes z in [-1, 1]; the clip is 0..1 (glClipControl).
-    out.x = clip[0] * inv;
-    out.y = clip[1] * inv;
-    out.z = clip[2] * inv * 2.0f - 1.0f;
+    out.x = clip[0];
+    out.y = clip[1];
+    out.z = 2.0f * clip[2] - w;
     out.w = w;
     out.s = uv[0];
     out.t = uv[1];
@@ -752,11 +751,10 @@ VsOut run_mesh_vertex(const VertexArrayObject& vao, int index, int instance) {
     const std::array<float, 4> world = matrix_point(model, position);
     const std::array<float, 4> clip = matrix_point(view_projection, world.data());
     const float w = clip[3];
-    const float inv = w != 0.0f ? 1.0f / w : 0.0f;
 
-    out.x = clip[0] * inv;
-    out.y = clip[1] * inv;
-    out.z = clip[2] * inv * 2.0f - 1.0f;
+    out.x = clip[0];
+    out.y = clip[1];
+    out.z = 2.0f * clip[2] - w;
     out.w = w;
     out.s = uv[0];
     out.t = uv[1];
@@ -1020,12 +1018,17 @@ void draw_indexed(unsigned mode, const std::vector<int>& indices, int instance) 
     const float half_h = static_cast<float>(vh) * 0.5f;
 
     const auto window = [&](const VsOut& v) {
+        // The perspective divide, then GL's viewport transform.
+        const float inv = v.w != 0.0f ? 1.0f / v.w : 0.0f;
+        const float ndc_x = v.x * inv;
+        const float ndc_y = v.y * inv;
+        const float ndc_z = v.z * inv;
         openrac::soft::Vertex out;
-        out.x = (v.x + 1.0f) * half_w + static_cast<float>(vx);
+        out.x = (ndc_x + 1.0f) * half_w + static_cast<float>(vx);
         // GL's window y is from the bottom; the image's rows are from the top.
         out.y =
-            static_cast<float>(colour.height) - ((v.y + 1.0f) * half_h + static_cast<float>(vy));
-        out.z = (v.z + 1.0f) * 0.5f;
+            static_cast<float>(colour.height) - ((ndc_y + 1.0f) * half_h + static_cast<float>(vy));
+        out.z = std::clamp((ndc_z + 1.0f) * 0.5f, 0.0f, 1.0f);
         out.r = v.r;
         out.g = v.g;
         out.b = v.b;
@@ -1097,13 +1100,9 @@ void draw_indexed(unsigned mode, const std::vector<int>& indices, int instance) 
         return face != GL_BACK && face != GL_FRONT_AND_BACK;
     };
 
-    // Draws the triangle of three indices.
-    const auto triangle = [&](int i0, int i1, int i2) {
-        openrac::soft::Vertex v[3] = {
-            window(run_vertex_shader(*vao, i0, instance)),
-            window(run_vertex_shader(*vao, i1, instance)),
-            window(run_vertex_shader(*vao, i2, instance))
-        };
+    // One triangle of window vertices, drawn.
+    const auto raster = [&](const VsOut& a, const VsOut& b, const VsOut& c) {
+        openrac::soft::Vertex v[3] = {window(a), window(b), window(c)};
 
         // Into the scissored target's coordinates.
         for (openrac::soft::Vertex& vertex : v) {
@@ -1119,6 +1118,63 @@ void draw_indexed(unsigned mode, const std::vector<int>& indices, int instance) 
         }
 
         openrac::soft::triangle(target, depth_buffer, v, raster_state);
+    };
+
+    // A vertex between two, `t` of the way, every field linear in clip space.
+    const auto between = [](const VsOut& a, const VsOut& b, float t) {
+        VsOut out;
+        const auto mix = [t](float x, float y) { return x + (y - x) * t; };
+        out.x = mix(a.x, b.x);
+        out.y = mix(a.y, b.y);
+        out.z = mix(a.z, b.z);
+        out.w = mix(a.w, b.w);
+        out.s = mix(a.s, b.s);
+        out.t = mix(a.t, b.t);
+        out.q = mix(a.q, b.q);
+        out.r = mix(a.r, b.r);
+        out.g = mix(a.g, b.g);
+        out.b = mix(a.b, b.b);
+        out.a = mix(a.a, b.a);
+        out.fog = mix(a.fog, b.fog);
+        out.nx = mix(a.nx, b.nx);
+        out.ny = mix(a.ny, b.ny);
+        out.nz = mix(a.nz, b.nz);
+        out.fog_w0 = mix(a.fog_w0, b.fog_w0);
+        out.fog_w1 = mix(a.fog_w1, b.fog_w1);
+        out.lit = b.lit;
+        out.glow = b.glow;
+        return out;
+    };
+
+    // Draws the triangle of three indices, clipped at the near plane (w small): a vertex
+    // behind the camera would otherwise project to the wrong side and cover the frame.
+    const auto triangle = [&](int i0, int i1, int i2) {
+        const VsOut corners[3] = {
+            run_vertex_shader(*vao, i0, instance),
+            run_vertex_shader(*vao, i1, instance),
+            run_vertex_shader(*vao, i2, instance)
+        };
+
+        constexpr float kNearW = 1e-4f;
+        VsOut polygon[4];
+        int count = 0;
+        for (int i = 0; i < 3; ++i) {
+            const VsOut& current = corners[i];
+            const VsOut& previous = corners[(i + 2) % 3];
+            const bool current_in = current.w >= kNearW;
+            const bool previous_in = previous.w >= kNearW;
+            if (current_in != previous_in) {
+                polygon[count++] =
+                    between(previous, current, (kNearW - previous.w) / (current.w - previous.w));
+            }
+            if (current_in) {
+                polygon[count++] = current;
+            }
+        }
+
+        for (int i = 1; i + 1 < count; ++i) {
+            raster(polygon[0], polygon[i], polygon[i + 1]);
+        }
     };
 
     switch (mode) {

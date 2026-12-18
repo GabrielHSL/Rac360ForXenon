@@ -1631,3 +1631,17 @@ Depois dos dois, o harness do M11 (render_scale 25% para iterar rápido) desenha
 a cena do título em software: campo de estrelas, o arco com as luzes ciano e a
 geometria da cenografia. O que ainda falta de cor/brilho é diferença de shader
 contra a referência OpenGL, não mais geometria perdida.
+
+### Clipping de near plane (2026-12-18)
+O rasterizador não recortava triângulos que cruzam o plano próximo: um vértice
+atrás da câmera (w <= 0) projetava para o lado errado e cobria o quadro inteiro
+(o terreno aparecia como uma parede gigante). O soft GL agora:
+- guarda o espaço de clip no vertex shader e faz a divisão perspectiva na
+  transformação de janela;
+- recorta o triângulo contra w >= 1e-4 (Sutherland-Hodgman, atributos lineares
+  no espaço de clip, até 4 vértices → leque de triângulos);
+- limita a profundidade da janela a 0..1.
+Resultado no harness do M11 (25% de resolução interna para iterar): a cena do
+título inteira é desenhada pelo caminho em software - planeta, estrelas,
+construções, arco, rochas, arbustos, atmosfera - faltando o logotipo e o Ratchet
+(mobys do mesh completo) e diferenças finas de cor.
