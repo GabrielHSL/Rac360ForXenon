@@ -66,8 +66,9 @@ inline V4u and4u(V4u a, V4u b) { return vec_and(a, b); }
 inline V4u add4u(V4u a, V4u b) { return vec_add(a, b); }
 inline V4u sub4u(V4u a, V4u b) { return vec_sub(a, b); }
 inline V4u sl32(V4u a, unsigned n) { return vec_sl(a, vec_splats(n)); }
-// The C cast: truncation toward zero, and the reverse.
-inline V4i ftoi(V4f a) { return vec_cts(a, 0); }
+// The C cast: truncation toward zero (vec_trunc first: the hardware's convert
+// is then exact whatever its rounding), and the reverse.
+inline V4i ftoi(V4f a) { return vec_cts(vec_trunc(a), 0); }
 inline V4f itof(V4i a) { return vec_ctf(a, 0); }
 inline V4i cmpgt(V4f a, V4f b) { return reinterpret_cast<V4i>(vec_cmpgt(a, b)); }
 inline V4i cmpeq(V4f a, V4f b) { return reinterpret_cast<V4i>(vec_cmpeq(a, b)); }
@@ -188,7 +189,7 @@ inline V4u sl32(V4u a, unsigned n) {
 }
 inline V4i ftoi(V4f a) {
     V4i out;
-    for (int i = 0; i < 4; ++i) out[i] = static_cast<int>(a[i]);
+    for (int i = 0; i < 4; ++i) out[i] = static_cast<int>(a[i]);  // truncates, as the C cast
     return out;
 }
 inline V4f itof(V4i a) {

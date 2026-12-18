@@ -735,28 +735,33 @@ void triangle(Target target, DepthBuffer depth, const Vertex (&v)[3], const Draw
         }
 
         // The alpha test: a pixel failing it is not drawn (the second pass keeps the failures).
+        // The scalar path's int(value + 0.5) compared with the reference is, for an integer
+        // reference, the same as comparing value + 0.5 in floats (exact on both sides).
         if (state.alpha_test_compare != 0) {
             const V4f reference = splat4f(state.alpha_ref);
-            const V4f value = itof(ftoi(add(a, half_f)));
+            const V4f value = add(a, half_f);
             V4i passes = all_v;
             switch (state.alpha_test_compare) {
-                case 2:  // GL_LESS
+                case 2:  // GL_LESS: trunc < R is x < R
                     passes = cmpgt(reference, value);
                     break;
-                case 3:  // GL_LEQUAL
-                    passes = not4(cmpgt(value, reference));
+                case 3:  // GL_LEQUAL: <= R is x < R + 1
+                    passes = cmpgt(add(reference, one_f), value);
                     break;
-                case 4:  // GL_EQUAL
-                    passes = cmpeq(value, reference);
+                case 4:  // GL_EQUAL: == R is R <= x < R + 1
+                    passes = and4(
+                        not4(cmpgt(reference, value)),
+                        cmpgt(add(reference, one_f), value)
+                    );
                     break;
-                case 5:  // GL_GEQUAL
+                case 5:  // GL_GEQUAL: >= R is x >= R
                     passes = not4(cmpgt(reference, value));
                     break;
-                case 6:  // GL_GREATER
-                    passes = cmpgt(value, reference);
+                case 6:  // GL_GREATER: > R is x >= R + 1
+                    passes = not4(cmpgt(add(reference, one_f), value));
                     break;
                 case 7:  // GL_NOTEQUAL
-                    passes = not4(cmpeq(value, reference));
+                    passes = or4(cmpgt(reference, value), not4(cmpgt(add(reference, one_f), value)));
                     break;
                 default:
                     break;
@@ -1178,10 +1183,35 @@ void triangle(Target target, DepthBuffer depth, const Vertex (&v)[3], const Draw
                             b = state.fog_colour[2] + (b - state.fog_colour[2]) * fog;
                         }
 
-                        // The alpha test: a pixel failing it is discarded.
+                        // The alpha test: a pixel failing it is discarded. The value with a
+                        // half added, compared in floats: for an integer reference this is the
+                        // same as the chip's int(value + 0.5) (soft_vmx.h compares the same).
                         if (state.alpha_test_compare != 0) {
-                            const float value = static_cast<float>(static_cast<int>(a + 0.5f));
-                            const bool passes = alpha_passes(state.alpha_test_compare, value, state.alpha_ref);
+                            const float value = a + 0.5f;
+                            const float reference = state.alpha_ref;
+                            bool passes = true;
+                            switch (state.alpha_test_compare) {
+                                case 2:  // GL_LESS
+                                    passes = value < reference;
+                                    break;
+                                case 3:  // GL_LEQUAL
+                                    passes = value < reference + 1.0f;
+                                    break;
+                                case 4:  // GL_EQUAL
+                                    passes = value >= reference && value < reference + 1.0f;
+                                    break;
+                                case 5:  // GL_GEQUAL
+                                    passes = value >= reference;
+                                    break;
+                                case 6:  // GL_GREATER
+                                    passes = value >= reference + 1.0f;
+                                    break;
+                                case 7:  // GL_NOTEQUAL
+                                    passes = value < reference || value >= reference + 1.0f;
+                                    break;
+                                default:
+                                    break;
+                            }
                             if (passes == state.alpha_keep_failing) {
                                 drawn = false;
                             }

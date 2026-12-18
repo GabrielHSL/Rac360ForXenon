@@ -1663,3 +1663,12 @@ silencioso por enquanto (não há `AudioOutput` do port no 360; o relógio usa o
 blanks). Qualquer falha (sem disco, filme vazio) retorna como se tivesse sido
 pulado, como antes. O `--skip-movies` continua sendo só uma opção de execução -
 o XEX não a embute.
+
+### Nitidez do texto (2026-12-18)
+O log do XEX com filmes mostrou o texto passando pelo kernel vetorizado
+(39.346 de 39.552 fragmentos no frame 121) e o usuário notou o texto menos
+nítido. Para eliminar a diferença entre o Altivec real e a emulação:
+- `ftoi` no 360 faz `vec_trunc` antes da conversão (o arredondamento do
+  `vec_cts` do hardware deixa de importar);
+- o alpha test compara em float (`a + 0.5` contra a referência inteira), sem
+  conversão para inteiro, nos dois caminhos - mesma decisão por pixel.
