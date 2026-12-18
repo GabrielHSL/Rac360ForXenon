@@ -4,9 +4,11 @@ Atualizado em: **2026-12-18**
 
 ## Handoff (retomar daqui)
 
-- **Última sessão:** 2026-12-18 · Sessão 78 (filmes no console, nitidez do texto e fechamento).
+- **Última sessão:** 2026-12-18 · Sessão 79 (P13/P14: conversores restantes e float do EE).
 - **Estado:** o port **roda no console** (memória de 32 bits, disco, nível, display,
-  áudio, input) e o M8.2 (endianness) está no modelo A. No console, o replay desenha o 2D,
+  áudio, input) e o M8.2 (endianness) está no modelo A, com os conversores por
+  formato completos na camada de assets (P13 aguarda a validação de um nível no
+  console). No console, o replay desenha o 2D,
   os **filmes tocam** (player PSS do port no display do 360, sem som por enquanto) e o XEX
   responde ao pad. No PC, o harness `OPENRAC_SOFT_GL` desenha a **cena inteira do título em
   software** (terreno, céu, ties, shrubs, atmosfera) graças ao clipping de near plane, ao
@@ -17,19 +19,24 @@ Atualizado em: **2026-12-18**
 - **Próximo passo exato:**
   1. Console: validar o XEX de `470eb55` (truncamento explícito + alpha test em float) para a
      nitidez do texto; se ainda estiver diferente, rodar uma vez com `OPENRAC_VMX=0` e
-     comparar os checksums (mesmo conteúdo = mesma linha do log).
+     comparar os checksums (mesmo conteúdo = mesma linha do log). Na mesma corrida, ver no
+     log se o nível carrega sem corrupção (P13).
   2. M11 (P26): no harness `OPENRAC_SOFT_GL` do PC (`OPENRAC_SOFT_GL_LAZY=1
      OPENRAC_SOFT_GL_DUMP=<prefixo>` sob Xvfb; `--window`, mesmo `--data`), implementar no
      `soft_shader.cpp`/`soft_gl.cpp` o mesh completo, os efeitos e as sombras da cena,
      comparando cada PPM com o frame do build OpenGL (`OPENRAC_SHOT="30:<prefixo>"`).
-  3. Se houver fault no console, simbolizar o IAR com
+  3. P14: confirmar o FPU do EE em hardware (um PS2); o que as fontes dizem está em
+     `docs/10-arquitetura/FLOAT-PS2.md`.
+  4. Se houver fault no console, simbolizar o IAR com
      `~/xsdk-gcc/bin/powerpc-xsdk-elf-addr2line -f -C -e /tmp/opencode/port-build-360b/openrac-rac1-pal 0x....`
 - **Validação feita nesta máquina (sem console):** `test_soft_raster` (VMX x escalar bit a bit,
   incluindo alpha test, source scale, filtro, wrap e blends), `test_soft_gl` (incluindo o
   programa do céu) e `test_soft_vif` PASS; harness do replay com checksums iguais em
   `OPENRAC_VMX=0/1`; builds 360, replay, híbrido e PC linkando; `--check-levels` nos 21
   níveis; frame OpenGL do título capturado sob Xvfb; cena do título desenhada pelo harness em
-  software.
+  software. Sessão 79: build PC completo (437 arestas) e 27 testes PASS (`sky_chain` skipa:
+  precisa dos dados do jogo); build 360 do jogo linkando com os conversores de endianness
+  novos no caminho big-endian.
 - **Bloqueio:** nenhum de build; os de semântica estão em P13/P21. O ganho do VMX no console
   segue sem medição (precisa de uma corrida com `OPENRAC_VMX=0`).
 - **Ambiente:** Linux Mint 22.2 (Ubuntu 24.04), `remux-server`, 4 núcleos.
@@ -63,9 +70,10 @@ Atualizado em: **2026-12-18**
 
 O port do R&C1 roda no console RGH/JTAG pelo XEX do xsdk: o replay em software
 desenha o 2D, toca os filmes e lê o pad; o runtime de 32 bits, o disco e o áudio
-estão ligados. O M11 (mundo) está em andamento: no PC, o harness do frontend
-sobre o soft GL desenha a cena do título; no console, o fundo 3D dos menus é o
-que falta. As decisões vão do ADR-001 ao ADR-012.
+estão ligados. Os conversores de endianness por formato (M8.2) estão completos;
+falta validar um nível no console. O M11 (mundo) está em andamento: no PC, o
+harness do frontend sobre o soft GL desenha a cena do título; no console, o fundo
+3D dos menus é o que falta. As decisões vão do ADR-001 ao ADR-012.
 
 ## Marcos
 
@@ -79,8 +87,8 @@ que falta. As decisões vão do ADR-001 ao ADR-012.
 | M5 · Extração de assets e overlays | Em andamento (TOC mapeado e extraído cru; falta tipar os formatos) |
 | M6 · Build de validação da decomp | Concluído (imagem idêntica ao retail) |
 | M7 · Contrato de plataforma e runtime 360 | Concluído (contrato + PC/360 + teste no console) |
-| M8 · Endianness e conversores | Em andamento (M8.1: memória do guest; M8.2: conversores por formato — o port já linka no 360, ver ADR-010 e P13) |
-| M9 · Float do PS2 | Em andamento (camada `ps2float` com testes x86; uso no port pendente) |
+| M8 · Endianness e conversores | Em andamento (M8.1 e M8.2 implementados: memória do guest e conversores por formato; falta validar um nível no console, P13) |
+| M9 · Float do PS2 | Em andamento (camada `ps2float` com testes x86; modelos documentados em `FLOAT-PS2.md`, comportamento do EE TBD; uso no port pendente) |
 | M10 · Spike de renderização | Em andamento (caminho C escolhido; replay em software integrado ao build 360, filmes no display, sonda Xenos provada) |
 | M11 · Renderer do mundo | Em andamento (caminho fixado no ADR-012; dados de nível exportados e validados; harness `OPENRAC_SOFT_GL` montado; shaders da cena no soft GL são o que falta, P26) |
 | M12–M20 | Não iniciados |

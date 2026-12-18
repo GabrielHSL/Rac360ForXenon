@@ -1,7 +1,7 @@
 # Endianness do port no 360 (M8.2)
 
-- **Status:** inventário feito; modelo recomendado (A), decisão ainda sem ADR
-- **Data:** 2026-12-16
+- **Status:** modelo A decidido (ADR-011) e implementado; falta a validação de um nível no console
+- **Data:** 2026-12-16 (atualizado em 2026-12-18)
 - **Relacionado:** ADR-006, P13, P25
 
 ## O problema, medido
@@ -125,15 +125,25 @@ Os `GREF` por tipo: `float` 31.987, `int` 15.540, `f32` 8.911, `gaddr` 7.915,
 
 ### Resta (M8.2 aberto)
 
-- Records lidos como bloco por `ByteView::read`: o mecanismo existe
-  (`ByteSwappable` + `byte_swap(T&)` em `bytes.h`), com conversores feitos para
-  `MobySequenceHeader` e `TfragBlockHeader`. Faltam: `LevelHeader`, `SoundDef`,
-  `Vec4`, `TieUnpackHeader`, `TieClassHeader`, `TfragVuHeader`, `TfragHeader`,
-  `SkyHeader`, `ShrubClassHeader`, `ShrubBillboard`, `OcclusionMask`,
-  `MobyVertexTableHeader`, `MobyMetalVertexTableHeader` (e os records aninhados
-  que cada um usa).
+- Records lidos como bloco por `ByteView::read`: em 2026-12-18, os conversores
+  que faltavam foram escritos (`CamRecord`, `ChunkHeader`, `DirLightSet`,
+  `FxEntry`, os dois `FxTextureEntry`, `GadgetEntry`, `LevelCoreHeader` com o
+  `ArrayRange`, `MobyClassHeader`, `MobyFrameHeader`, `MobyPacketEntry`,
+  `MobyScaleRecord`, `MobyTrans`, `MobyTransRecord`, `Shape`, `ShrubInstance`,
+  `ShrubPacketEntry`, `SkyClusterHeader`, `SkyTextureDef`, `SkyVertex`,
+  `TfragLight`, `TieAdGifs`, `TieDinkyVertex`, `TieFatVertex`, `TieInstance`,
+  `TiePacketHeader`), além dos que já existiam. A varredura de todos os
+  `read<T>`/`read_array<T>` do port agora só deixa sem conversor escalares
+  (`from_le` genérico), `Vec4`/arrays (a sobrecarga de `std::array` converte
+  elemento a elemento) e records só de bytes (`MobyMatrixTransfer`,
+  `OcclusionMask`, `SkyFace`, `SkyVertexAttr`, `TfragRgba`, `TieStrip`,
+  `TieUnpackHeader`). O que falta é a validação real: carregar um nível no
+  console sem corrupção (depende do renderer).
 - C host que recebe `openrac_guest_base` direto: `front_end.c` (hero
-  attachments), `mods.cpp` (API de mods), `asm_part.h` (partes no Android).
+  attachments) passou a ir por `G()` na sessão 70. `mods.cpp` e `asm_part.h`
+  são não-boot e não têm o que corrigir no 360: não há carregamento dinâmico de
+  mods no console (o shim de `dlfcn.h` é stub) e o `asm_part.h` só existe para
+  as partes em Android.
 - **`memcpy` entre memória do guest e variáveis do host**: 166 sítios no
   rac1+common+runtime; 76 revistos e convertidos (lotes 1–8: kernel, guest.cpp,
   world, render/vector/strips, collision, graph/vu0/pad/mc/frame, menus,

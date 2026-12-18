@@ -1711,3 +1711,65 @@ consolidar o que a sessão mediu.
   P28 (perspectiva no kernel), P29 (som dos filmes no 360).
 - Validar no console a nitidez do texto do XEX de `470eb55` e medir o ganho do
   VMX com `OPENRAC_VMX=0`.
+
+## 2026-12-18 · Sessão 79 — P13/P14: conversores restantes e o float do EE
+
+### Objetivo
+Retomar as pendências do DEVLOG/STATUS: fechar os conversores de endianness que
+faltavam no M8.2 (P13) e documentar o que se sabe do FPU do EE (P14).
+
+### O que foi feito
+- **P13, conversores em bloco:** escritos os `byte_swap` que faltavam para os
+  records lidos pelo `ByteView`: `CamRecord`, `ChunkHeader`, `DirLightSet`,
+  `FxEntry`, os dois `FxTextureEntry`, `GadgetEntry`, `LevelCoreHeader` (com o
+  `ArrayRange`), `MobyClassHeader`, `MobyFrameHeader`, `MobyPacketEntry`,
+  `MobyScaleRecord`, `MobyTrans`, `MobyTransRecord`, `Shape`, `ShrubInstance`,
+  `ShrubPacketEntry`, `SkyClusterHeader`, `SkyTextureDef`, `SkyVertex`,
+  `TfragLight`, `TieAdGifs`, `TieDinkyVertex`, `TieFatVertex`, `TieInstance` e
+  `TiePacketHeader`, seguindo o estilo dos existentes (campo a campo, aninhados
+  por `byte_swap`).
+- **Varredura de fechamento:** cruzei todo `read<T>`/`read_array<T>` do port
+  com os `byte_swap` existentes. O que resta sem conversor é só escalar
+  (`from_le` genérico), `Vec4`/arrays (a sobrecarga de `std::array` converte
+  elemento a elemento) e records só de bytes (`MobyMatrixTransfer`,
+  `OcclusionMask`, `SkyFace`, `SkyVertexAttr`, `TfragRgba`, `TieStrip`,
+  `TieUnpackHeader`).
+- **Checagem mecânica de campos:** comparei, por script, os campos de cada
+  struct com os tocados pelo seu conversor; os únicos "faltantes" são de 1 byte
+  (que não troca), o que confirma os conversores grandes (`LevelCoreHeader`,
+  `MobyClassHeader`, `TieInstance`, `TfragHeader`...).
+- **P13, base direta:** `mods.cpp` e `asm_part.h` são não-boot no 360 - não há
+  carregamento dinâmico de mods no console (o shim de `dlfcn.h` é stub) e o
+  `asm_part.h` só existe para as partes em Android - então não há o que
+  corrigir ali. `front_end.c` já tinha ido para `G()` na sessão 70.
+- **P14:** `docs/10-arquitetura/FLOAT-PS2.md` separa os modelos: o do FPU do EE
+  (segundo o PCSX2, S19: denormais zerados na entrada e na saída, inf/NaN
+  tratados como ±maior finito, estouro saturado, div/sqrt com um
+  arredondamento do host), o do VU (o do port, validado pelos bytes do jogo) e
+  o nosso `rac::ps2float` (IEEE de referência, para os testes da plataforma).
+- `docs/10-arquitetura/ENDIANNESS-M8.md` e as pendências P13/P14 atualizados.
+
+### Descobertas
+- A lista do `ENDIANNESS-M8.md` estava defasada: muitos conversores já existiam
+  (`LevelHeader`, `TieClassHeader`, `TfragHeader`, `SkyHeader`,
+  `ShrubClassHeader`, `MobyVertexTableHeader`, `SoundDef`...). O que faltava
+  era um conjunto menor do que o documento dizia.
+- Um teste dos conversores no host não é possível de forma fiel: no host
+  little-endian o `memcpy` já entrega o valor certo, e forçar o swap daria
+  conversão dupla (o teste válido é em big-endian: o console).
+- O PCSX2 modela o EE sem denormais e sem inf/NaN, com saturação - mais perto
+  do modelo do port do que do nosso `ps2float` IEEE.
+
+### Validação
+- PC (`/tmp/opencode/port-build`): build completo dos alvos tocados (437
+  arestas, `openrac-rac1-pal` e os testes linkados); 27 testes passam;
+  `sky_chain` sai com 77 (skip: precisa dos dados do jogo).
+- 360 (`/tmp/opencode/port-build-360b`): `openrac-rac1-pal` linka (73/73) com
+  os conversores no caminho big-endian.
+- Sem console nesta sessão: o carregamento de um nível sem corrupção (critério
+  do M8) segue pendente.
+
+### Pendências
+- P13: validar no console um nível carregado sem corrupção (depende do
+  renderer).
+- P14: confirmar o FPU do EE em hardware (um PS2); TBD.
