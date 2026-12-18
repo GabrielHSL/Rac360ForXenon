@@ -68,6 +68,12 @@ A toolchain do xsdk não depende do GCC do sistema: ela constrói o GCC 15 cross
 Configuração versionada em `.opencode/opencode.json`; a memória local fica em
 `.opencode/memory.json` (ignorada pelo git). Requer `node`/`npx`.
 
+O servidor de filesystem roda por um proxy (`.opencode/mcp-filesystem-roots.mjs`)
+que responde `roots/list` com as pastas do projeto e das referências: o cliente
+OpenCode expõe só a pasta do workspace como root, e o servidor substituiria por
+ela os diretórios passados na linha de comando (negaria `/tmp/opencode/refs` e o
+symlink `games/rac1/decomp`).
+
 | MCP | Para quê |
 |---|---|
 | `memory` | Fatos estáveis do projeto entre sessões |

@@ -12,7 +12,7 @@
     "filesystem": {
       "type": "local",
       "command": [
-        "npx", "-y", "@modelcontextprotocol/server-filesystem",
+        "node", "/home/gabriel/Documentos/Rac360ForXenon/.opencode/mcp-filesystem-roots.mjs",
         "/home/gabriel/Documentos/Rac360ForXenon",
         "/tmp/opencode/refs"
       ],
