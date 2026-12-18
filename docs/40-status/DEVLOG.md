@@ -1672,3 +1672,42 @@ nítido. Para eliminar a diferença entre o Altivec real e a emulação:
   `vec_cts` do hardware deixa de importar);
 - o alpha test compara em float (`a + 0.5` contra a referência inteira), sem
   conversão para inteiro, nos dois caminhos - mesma decisão por pixel.
+
+## 2026-12-18 · Sessão 78 — Filmes no console, nitidez do texto e fechamento
+
+### Objetivo
+Fazer o XEX do console exibir os filmes de abertura e as imagens do menu, e
+consolidar o que a sessão mediu.
+
+### O que foi feito
+- Player de PSS do port no 360 (`OPENRAC_MOVIES` no alvo xsdk + `openrac_media`):
+  decodifica do disco e desenha cada blank no display pela escala/tiling do
+  replay (`openrac::replay::show_movie`), com o ritmo do jogo; som silencioso.
+- `--skip-movies` é só uma opção de execução: o XEX não a embute.
+- Pad roteirizado no harness do frontend (`OPENRAC_SOFT_PAD` com
+  `OPENRAC_SOFT_GL`).
+- Nitidez do texto: `ftoi` do 360 com `vec_trunc` explícito antes da conversão,
+  e alpha test comparado em float (`a + 0.5` contra a referência) nos dois
+  caminhos.
+- Lote do kernel vetorial: alpha test, source scale, filtro linear, wrap repeat
+  e blend pré-multiplicado no fill; testes bit a bit no PC.
+- Correções do soft GL que destravaram o mundo no harness: instancing por
+  instância, offset dos índices no element buffer, clipping de near plane.
+
+### Descobertas
+- O jogo desenha o mundo pela trilha da cena (`LevelScene`), não pelos world
+  renderers soltos; o replay 2D não pode desenhar a saída da VU1 (XGKICK).
+- O caminho do mundo chega ao framebuffer apresentado (FBO 1) no harness: não
+  falta composição, faltam os shaders da cena.
+- Com os filmes tocando, a linha do tempo do jogo muda e os checksums entre
+  corridas antigas e novas não são comparáveis (só o frame 1 bate).
+
+### Decisões
+- ADR-012: o M11 segue o renderer da cena do jogo, exercitado pelo harness
+  sobre o soft GL.
+
+### Pendências
+- P26 (shaders da cena no soft GL), P27 (blend pré-multiplicado no texturizado),
+  P28 (perspectiva no kernel), P29 (som dos filmes no 360).
+- Validar no console a nitidez do texto do XEX de `470eb55` e medir o ganho do
+  VMX com `OPENRAC_VMX=0`.

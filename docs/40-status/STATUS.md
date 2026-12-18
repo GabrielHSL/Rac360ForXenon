@@ -1,35 +1,44 @@
 # Status do desenvolvimento
 
-Atualizado em: **2026-12-17**
+Atualizado em: **2026-12-18**
 
 ## Handoff (retomar daqui)
 
-- **Última sessão:** 2026-12-17 · Sessão 76 (M11: caminho do mundo, dados de nível e VMX).
+- **Última sessão:** 2026-12-18 · Sessão 78 (filmes no console, nitidez do texto e fechamento).
 - **Estado:** o port **roda no console** (memória de 32 bits, disco, nível, display,
-  áudio, input) e o M8.2 (endianness) está implementado no modelo A. O replay em software
-  desenha o 2D do jogo no console. O M11 foi encaminhado: o mundo do jogo vem da trilha da
-  cena (`LevelScene`, ADR-012), os dados dos 21 níveis foram exportados e validados, a
-  referência OpenGL do título roda no PC, e o harness `OPENRAC_SOFT_GL` compila o frontend
-  real sobre o soft GL. O VMX existe para os dois alvos quentes do rasterizador, com a mesma
-  saída do escalar.
-- **Próximo passo exato:** M11 - rodar o harness `OPENRAC_SOFT_GL` no PC
-  (`OPENRAC_SOFT_GL_LAZY=1 OPENRAC_SOFT_GL_DUMP=<prefixo>` sob Xvfb) e implementar os shaders
-  da cena no `soft_shader.cpp` um a um (P26), comparando o PPM do harness com o frame do build
-  OpenGL (`--window`, mesmo `--data`, mesmo pad roteirizado). O céu (`sky.vert`/`sky.frag`) já
-  está implementado e testado. No console, validar o XEX novo com `OPENRAC_VMX=0` e `=1`
-  (mesmo checksum, tempos do log) e o menu do card (~137 mil fragmentos esperados).
-  Se houver fault, simbolizar o IAR com
-  `~/xsdk-gcc/bin/powerpc-xsdk-elf-addr2line -f -C -e /tmp/opencode/port-build-360b/openrac-rac1-pal 0x....`
-- **Validação feita nesta máquina (sem console):** `test_soft_raster` (incluindo VMX x escalar
-  bit a bit), `test_soft_gl` (incluindo o programa do céu) e `test_soft_vif` PASS; harness do
-  replay com checksums iguais em `OPENRAC_VMX=0/1`; build 360 linkando; `--check-levels` nos 21
-  níveis ("all 21 levels can be drawn"); frame OpenGL do título capturado sob Xvfb.
-- **Bloqueio:** nenhum de build; os de semântica estão em P13/P21.
+  áudio, input) e o M8.2 (endianness) está no modelo A. No console, o replay desenha o 2D,
+  os **filmes tocam** (player PSS do port no display do 360, sem som por enquanto) e o XEX
+  responde ao pad. No PC, o harness `OPENRAC_SOFT_GL` desenha a **cena inteira do título em
+  software** (terreno, céu, ties, shrubs, atmosfera) graças ao clipping de near plane, ao
+  instancing e ao offset dos índices corrigidos no soft GL. O VMX cobre os dois alvos quentes
+  do rasterizador (fill e texturizado, com alpha test, source scale, filtro, wrap e blend
+  padrão) com saída bit a bit igual ao escalar no PC e checksums iguais no console nos frames
+  comparáveis antes dos filmes.
+- **Próximo passo exato:**
+  1. Console: validar o XEX de `470eb55` (truncamento explícito + alpha test em float) para a
+     nitidez do texto; se ainda estiver diferente, rodar uma vez com `OPENRAC_VMX=0` e
+     comparar os checksums (mesmo conteúdo = mesma linha do log).
+  2. M11 (P26): no harness `OPENRAC_SOFT_GL` do PC (`OPENRAC_SOFT_GL_LAZY=1
+     OPENRAC_SOFT_GL_DUMP=<prefixo>` sob Xvfb; `--window`, mesmo `--data`), implementar no
+     `soft_shader.cpp`/`soft_gl.cpp` o mesh completo, os efeitos e as sombras da cena,
+     comparando cada PPM com o frame do build OpenGL (`OPENRAC_SHOT="30:<prefixo>"`).
+  3. Se houver fault no console, simbolizar o IAR com
+     `~/xsdk-gcc/bin/powerpc-xsdk-elf-addr2line -f -C -e /tmp/opencode/port-build-360b/openrac-rac1-pal 0x....`
+- **Validação feita nesta máquina (sem console):** `test_soft_raster` (VMX x escalar bit a bit,
+  incluindo alpha test, source scale, filtro, wrap e blends), `test_soft_gl` (incluindo o
+  programa do céu) e `test_soft_vif` PASS; harness do replay com checksums iguais em
+  `OPENRAC_VMX=0/1`; builds 360, replay, híbrido e PC linkando; `--check-levels` nos 21
+  níveis; frame OpenGL do título capturado sob Xvfb; cena do título desenhada pelo harness em
+  software.
+- **Bloqueio:** nenhum de build; os de semântica estão em P13/P21. O ganho do VMX no console
+  segue sem medição (precisa de uma corrida com `OPENRAC_VMX=0`).
 - **Ambiente:** Linux Mint 22.2 (Ubuntu 24.04), `remux-server`, 4 núcleos.
   Toolchain xsdk em `~/xsdk-gcc` (GCC 15.3.0); árvore do xsdk em
   `out/work/xsdk`; clone do xsdk em `/tmp/opencode/refs/xsdk`; decomp em
   `/tmp/opencode/refs/rac1-decomp`, ligada por symlink em `games/rac1/decomp` e
-  `games/rac1/ntsc-decomp` (ignorados pelo git).
+  `games/rac1/ntsc-decomp` (ignorados pelo git). Dados do port para o harness do M11 em
+  `out/work/game-packages/OpenRAC - Ratchet & Clank (PAL)/port/pal` (21 níveis, ~807 MB,
+  exportados da ISO do usuário; não versionados).
 - **Builds:** PC em `/tmp/opencode/port-build`; 360 em
   `/tmp/opencode/port-build-360b`; harness do replay em `/tmp/opencode/port-build-soft`;
   harness do M11 em `/tmp/opencode/port-build-front-soft` (efêmeros: reconfigurar com
@@ -52,9 +61,11 @@ Atualizado em: **2026-12-17**
 
 ## Resumo
 
-Fase 0 concluída: base de referências (S01–S25), ADR-001 a ADR-008 aprovados,
-escopo travado em **Ratchet & Clank 1** e host definido. Nenhum código de
-pipeline implementado ainda.
+O port do R&C1 roda no console RGH/JTAG pelo XEX do xsdk: o replay em software
+desenha o 2D, toca os filmes e lê o pad; o runtime de 32 bits, o disco e o áudio
+estão ligados. O M11 (mundo) está em andamento: no PC, o harness do frontend
+sobre o soft GL desenha a cena do título; no console, o fundo 3D dos menus é o
+que falta. As decisões vão do ADR-001 ao ADR-012.
 
 ## Marcos
 
@@ -70,7 +81,7 @@ pipeline implementado ainda.
 | M7 · Contrato de plataforma e runtime 360 | Concluído (contrato + PC/360 + teste no console) |
 | M8 · Endianness e conversores | Em andamento (M8.1: memória do guest; M8.2: conversores por formato — o port já linka no 360, ver ADR-010 e P13) |
 | M9 · Float do PS2 | Em andamento (camada `ps2float` com testes x86; uso no port pendente) |
-| M10 · Spike de renderização | Em andamento (caminho C escolhido; replay em software integrado ao build 360, sonda Xenos provada) |
+| M10 · Spike de renderização | Em andamento (caminho C escolhido; replay em software integrado ao build 360, filmes no display, sonda Xenos provada) |
 | M11 · Renderer do mundo | Em andamento (caminho fixado no ADR-012; dados de nível exportados e validados; harness `OPENRAC_SOFT_GL` montado; shaders da cena no soft GL são o que falta, P26) |
 | M12–M20 | Não iniciados |
 
