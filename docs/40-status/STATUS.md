@@ -4,23 +4,26 @@ Atualizado em: **2026-12-18**
 
 ## Handoff (retomar daqui)
 
-- **Última sessão:** 2026-12-18 · Sessão 79 (P13/P14: conversores restantes e float do EE).
+- **Última sessão:** 2026-12-18 · Sessão 80 (16:9 no replay e upscale bilinear).
 - **Estado:** o port **roda no console** (memória de 32 bits, disco, nível, display,
   áudio, input) e o M8.2 (endianness) está no modelo A, com os conversores por
   formato completos na camada de assets (P13 aguarda a validação de um nível no
   console). No console, o replay desenha o 2D,
   os **filmes tocam** (player PSS do port no display do 360, sem som por enquanto) e o XEX
-  responde ao pad. No PC, o harness `OPENRAC_SOFT_GL` desenha a **cena inteira do título em
+  responde ao pad. O display do replay mostra em **16:9** por padrão (preenche a tela 16:9; a
+  câmera do mundo abre hor+) com **upscale bilinear**, e `OPENRAC_SOFT_ASPECT=4:3` volta ao
+  aspecto antigo. No PC, o harness `OPENRAC_SOFT_GL` desenha a **cena inteira do título em
   software** (terreno, céu, ties, shrubs, atmosfera) graças ao clipping de near plane, ao
   instancing e ao offset dos índices corrigidos no soft GL. O VMX cobre os dois alvos quentes
   do rasterizador (fill e texturizado, com alpha test, source scale, filtro, wrap e blend
   padrão) com saída bit a bit igual ao escalar no PC e checksums iguais no console nos frames
   comparáveis antes dos filmes.
 - **Próximo passo exato:**
-  1. Console: validar o XEX de `470eb55` (truncamento explícito + alpha test em float) para a
-     nitidez do texto; se ainda estiver diferente, rodar uma vez com `OPENRAC_VMX=0` e
-     comparar os checksums (mesmo conteúdo = mesma linha do log). Na mesma corrida, ver no
-     log se o nível carrega sem corrupção (P13).
+  1. Console: rodar o XEX do commit `87550f6` (16:9 + bilinear) e ler o log: o aspecto deve
+     preencher o 16:9 (a linha `scaling to` mostra `1280x720`), o texto deve perder o
+     quadriculado (mas não ganhar detalhe além do 512x448), e o nível deve carregar sem
+     corrupção (P13). `OPENRAC_SOFT_ASPECT=4:3` volta ao aspecto antigo se o 16:9 esticado
+     desagradar (P30).
   2. M11 (P26): no harness `OPENRAC_SOFT_GL` do PC (`OPENRAC_SOFT_GL_LAZY=1
      OPENRAC_SOFT_GL_DUMP=<prefixo>` sob Xvfb; `--window`, mesmo `--data`), implementar no
      `soft_shader.cpp`/`soft_gl.cpp` o mesh completo, os efeitos e as sombras da cena,
@@ -36,7 +39,8 @@ Atualizado em: **2026-12-18**
   níveis; frame OpenGL do título capturado sob Xvfb; cena do título desenhada pelo harness em
   software. Sessão 79: build PC completo (437 arestas) e 27 testes PASS (`sky_chain` skipa:
   precisa dos dados do jogo); build 360 do jogo linkando com os conversores de endianness
-  novos no caminho big-endian.
+  novos no caminho big-endian. Sessão 80: PPM do display do replay conferido em 16:9 e 4:3 no
+  harness do PC (bilinear); o XEX de `87550f6` foi empacotado na pasta de jogo.
 - **Bloqueio:** nenhum de build; os de semântica estão em P13/P21. O ganho do VMX no console
   segue sem medição (precisa de uma corrida com `OPENRAC_VMX=0`).
 - **Ambiente:** Linux Mint 22.2 (Ubuntu 24.04), `remux-server`, 4 núcleos.

@@ -1773,3 +1773,53 @@ faltavam no M8.2 (P13) e documentar o que se sabe do FPU do EE (P14).
 - P13: validar no console um nível carregado sem corrupção (depende do
   renderer).
 - P14: confirmar o FPU do EE em hardware (um PS2); TBD.
+
+## 2026-12-18 · Sessão 80 — 16:9 no replay e upscale bilinear
+
+### Objetivo
+Atender ao retorno do teste no console do XEX de `470eb55`: a nitidez continua
+baixa (quadriculado) e a imagem sai em 4:3; o port deve ser 16:9.
+
+### O que foi feito
+- **Diagnóstico:** o present do replay ajustava o quadro 512x448 pela altura
+  (822x719) dentro do display 1280x720 e o upscale era nearest - o
+  "quadriculado" é o fator 1,6 do nearest sobre o 2D de 512x448 do jogo.
+- `soft_present.cpp`:
+  - escala **bilinear** em dois passes (cada linha fonte interpolada nas colunas
+    uma vez; depois a interpolação vertical), com mapeamento pelo centro do
+    pixel e bordas clampadas;
+  - o aspecto do quadro virou parâmetro da escala (não mais o 512/448): o
+    buffer é mostrado como a televisão mostra (4:3 ou 16:9);
+  - aspecto do replay em **16:9 por padrão**, com `OPENRAC_SOFT_ASPECT=4:3`
+    (ou `WxH`/razão) para trocar; `picture_aspect()`/`set_picture_aspect()` na
+    API do replay;
+  - o dump do display apresentado (`replay-NNNN-display.ppm`) no harness do PC,
+    que antes só gravava o frame 384x336 e não exercitava a escala.
+- `game_host.cpp`: sem janela, `openrac_game_picture_wider` abre a câmera por
+  `aspecto / (4/3)` (o 16:9 abre 4/3 na horizontal): o mundo, quando o
+  renderer da cena desenhá-lo, sai hor+ em vez de esticado.
+- Filmes seguem em 4:3 (conteúdo de televisão).
+
+### Descobertas
+- A baixa resolução de origem (512x448 do 2D do jogo) não muda com filtro: o
+  bilinear tira o grid do nearest, não cria detalhe.
+- O 2D do jogo é diagramado para 512x448: esticado a 16:9, os glifos ficam
+  ~1,33x mais largos. O conserto definitivo é desenhar o 2D na resolução da
+  janela (caminho do frontend/M11), o que o replay não faz.
+- Sem janela, o módulo `settings` não existe no build do console
+  (`settings.cpp` é do build da janela): o aspecto do display pertence ao
+  replay, não às settings.
+
+### Validação
+- PC (harness do replay, 600 frames, pad roteirizado): PPM do display conferido
+  em 16:9 (preenche 1280x720) e em 4:3 (960x720 com barras), texto suave.
+- PC e 360: os três builds compilam os arquivos tocados; `openrac-rac1-pal`
+  linka no 360.
+- XEX empacotado na pasta de jogo (26,9 MB, título `4F520001` "OpenRAC Rac1
+  PAL"), do commit `87550f6`.
+
+### Pendências
+- P30: validar no console o XEX desta sessão (aspecto, nitidez e o tempo de
+  escala no log) e decidir o default (16:9 esticado × 4:3 até o M11).
+- P26 segue: os shaders da cena no soft GL são o caminho da nitidez e do
+  widescreen nativos.
