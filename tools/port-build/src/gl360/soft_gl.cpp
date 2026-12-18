@@ -560,7 +560,8 @@ struct VsOut {
 // Reads attribute `location` of vertex `index` from the vertex array into `out`, `count`
 // components. A disabled attribute is GL's default (0, 0, 0, 1).
 void read_attribute(
-    const VertexArrayObject& vao, unsigned location, int index, float* out, int count
+    const VertexArrayObject& vao, unsigned location, int index, int instance, float* out,
+    int count
 ) {
     const AttribPointer& attribute = vao.attributes[location];
     BufferObject* const buffer = object_at(buffers(), attribute.buffer);
@@ -577,10 +578,12 @@ void read_attribute(
     const std::size_t stride = attribute.stride != 0
                                   ? static_cast<std::size_t>(attribute.stride)
                                   : static_cast<std::size_t>(attribute.size) * size;
-    // With a divisor the attribute advances once each `divisor` vertices.
+    // With a divisor the attribute advances once each `divisor` instances (GL's rule), the
+    // same value for every vertex of one instance.
     const std::size_t element =
-        attribute.divisor != 0 ? static_cast<std::size_t>(index) / attribute.divisor
-                               : static_cast<std::size_t>(index);
+        attribute.divisor != 0
+            ? static_cast<std::size_t>(std::max(instance, 0)) / attribute.divisor
+            : static_cast<std::size_t>(index);
     const std::size_t base = static_cast<std::size_t>(attribute.offset) + element * stride;
 
     for (int c = 0; c < count; ++c) {
@@ -618,14 +621,14 @@ std::array<float, 16> matrix_product(const std::vector<float>& a, const std::vec
 
 // Runs the sky's vertex shader (viewer/shaders/sky.vert) on vertex `index`: the shell's position
 // by the model matrix the game gave (shell), then the view-projection, as GL clips it.
-VsOut run_sky_vertex(const VertexArrayObject& vao, int index) {
+VsOut run_sky_vertex(const VertexArrayObject& vao, int index, int instance) {
     VsOut out;
     float position[3] = {0, 0, 0};
     float uv[2] = {0, 0};
     float colour[4] = {1, 1, 1, 1};
-    read_attribute(vao, 0, index, position, 3);
-    read_attribute(vao, 2, index, uv, 2);
-    read_attribute(vao, 3, index, colour, 4);
+    read_attribute(vao, 0, index, instance, position, 3);
+    read_attribute(vao, 2, index, instance, uv, 2);
+    read_attribute(vao, 3, index, instance, colour, 4);
 
     static const std::vector<float> identity = {
         1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1
@@ -716,7 +719,7 @@ std::uint32_t texel_fetch(const char* sampler, int x, int y) {
 
 // Runs the scene mesh's vertex shader (viewer/shaders/mesh.vert) for the static colour variants:
 // the placed geometry by its model matrix, the tie light texture, the fog term in screen space.
-VsOut run_mesh_vertex(const VertexArrayObject& vao, int index) {
+VsOut run_mesh_vertex(const VertexArrayObject& vao, int index, int instance) {
     VsOut out;
     float position[3] = {0, 0, 0};
     float normal[3] = {0, 0, 0};
@@ -728,18 +731,18 @@ VsOut run_mesh_vertex(const VertexArrayObject& vao, int index) {
     float lights = 0;
     float moby_light[4] = {0, 0, 0, 0};
     float moby_ambient[4] = {0, 0, 0, 0};
-    read_attribute(vao, 0, index, position, 3);
-    read_attribute(vao, 1, index, normal, 3);
-    read_attribute(vao, 2, index, uv, 2);
-    read_attribute(vao, 3, index, colour, 4);
+    read_attribute(vao, 0, index, instance, position, 3);
+    read_attribute(vao, 1, index, instance, normal, 3);
+    read_attribute(vao, 2, index, instance, uv, 2);
+    read_attribute(vao, 3, index, instance, colour, 4);
     for (unsigned column = 0; column < 4; ++column) {
-        read_attribute(vao, 4 + column, index, model_values + column * 4, 4);
+        read_attribute(vao, 4 + column, index, instance, model_values + column * 4, 4);
     }
-    read_attribute(vao, 8, index, tint, 4);
-    read_attribute(vao, 12, index, &light_slot, 1);
-    read_attribute(vao, 13, index, &lights, 1);
-    read_attribute(vao, 14, index, moby_light, 4);
-    read_attribute(vao, 15, index, moby_ambient, 4);
+    read_attribute(vao, 8, index, instance, tint, 4);
+    read_attribute(vao, 12, index, instance, &light_slot, 1);
+    read_attribute(vao, 13, index, instance, &lights, 1);
+    read_attribute(vao, 14, index, instance, moby_light, 4);
+    read_attribute(vao, 15, index, instance, moby_ambient, 4);
 
     std::array<float, 16> model{};
     std::copy(model_values, model_values + 16, model.begin());
@@ -797,14 +800,14 @@ VsOut run_mesh_vertex(const VertexArrayObject& vao, int index) {
 }
 
 // Runs the current program's vertex shader on vertex `index` of the vertex array.
-VsOut run_vertex_shader(const VertexArrayObject& vao, int index) {
+VsOut run_vertex_shader(const VertexArrayObject& vao, int index, int instance) {
     const openrac::soft::ProgramKind kind = openrac::soft::active_program_kind();
     if (kind == openrac::soft::ProgramKind::Sky) {
-        return run_sky_vertex(vao, index);
+        return run_sky_vertex(vao, index, instance);
     }
     if (kind == openrac::soft::ProgramKind::MeshSolid
         || kind == openrac::soft::ProgramKind::MeshAlpha) {
-        return run_mesh_vertex(vao, index);
+        return run_mesh_vertex(vao, index, instance);
     }
 
     const openrac::soft::UniformValues& uniforms = openrac::soft::active_uniforms();
@@ -814,10 +817,10 @@ VsOut run_vertex_shader(const VertexArrayObject& vao, int index) {
     float colour[4] = {1, 1, 1, 1};
     float fog = 1;
 
-    read_attribute(vao, 0, index, position, 3);
-    read_attribute(vao, 1, index, stq, 3);
-    read_attribute(vao, 2, index, colour, 4);
-    read_attribute(vao, 3, index, &fog, 1);
+    read_attribute(vao, 0, index, instance, position, 3);
+    read_attribute(vao, 1, index, instance, stq, 3);
+    read_attribute(vao, 2, index, instance, colour, 4);
+    read_attribute(vao, 3, index, instance, &fog, 1);
 
     // gl_Position = vec4(position.xy + pixel_offset, position.z, 1.0)
     out.x = position[0] + uniforms[openrac::soft::kPixelOffset][0];
@@ -966,7 +969,7 @@ int count_of(const std::vector<int>& indices) {
     return static_cast<int>(indices.size());
 }
 
-void draw_indexed(unsigned mode, const std::vector<int>& indices) {
+void draw_indexed(unsigned mode, const std::vector<int>& indices, int instance) {
     if (std::getenv("OPENRAC_SOFT_GL_DEBUG") != nullptr) {
         static int calls = 0;
         if (calls++ < 8) {
@@ -1097,9 +1100,9 @@ void draw_indexed(unsigned mode, const std::vector<int>& indices) {
     // Draws the triangle of three indices.
     const auto triangle = [&](int i0, int i1, int i2) {
         openrac::soft::Vertex v[3] = {
-            window(run_vertex_shader(*vao, i0)),
-            window(run_vertex_shader(*vao, i1)),
-            window(run_vertex_shader(*vao, i2))
+            window(run_vertex_shader(*vao, i0, instance)),
+            window(run_vertex_shader(*vao, i1, instance)),
+            window(run_vertex_shader(*vao, i2, instance))
         };
 
         // Into the scissored target's coordinates.
@@ -1856,30 +1859,43 @@ void glVertexAttribDivisor(GLuint index, GLuint divisor) {
 }
 
 // glDrawArrays.
-void glDrawArrays(GLenum mode, GLint first, GLsizei count) {
+// The arrays draw of one instance.
+void draw_arrays(GLenum mode, GLint first, GLsizei count, int instance) {
     std::vector<int> indices(static_cast<std::size_t>(std::max(count, 0)));
     for (GLsizei i = 0; i < count; ++i) {
         indices[static_cast<std::size_t>(i)] = first + i;
     }
 
-    draw_indexed(mode, indices);
+    draw_indexed(mode, indices, instance);
 }
 
-// glDrawArraysInstanced: each instance drawn in turn.
+void glDrawArrays(GLenum mode, GLint first, GLsizei count) {
+    draw_arrays(mode, first, count, 0);
+}
+
+// glDrawArraysInstanced: each instance drawn in turn, its per-instance attributes from its own
+// record (read_attribute's divisor rule).
 void glDrawArraysInstanced(GLenum mode, GLint first, GLsizei count, GLsizei instances) {
     for (GLsizei instance = 0; instance < std::max(instances, 1); ++instance) {
-        glDrawArrays(mode, first, count);
+        draw_arrays(mode, first, count, instance);
     }
 }
 
 // glDrawElements.
-void glDrawElements(GLenum mode, GLsizei count, GLenum type, const void* indices) {
+void draw_elements(GLenum mode, GLsizei count, GLenum type, const void* indices, int instance) {
     VertexArrayObject* const vao = object_at(vertex_arrays(), state().current_vertex_array);
     BufferObject* const buffer = vao != nullptr ? object_at(buffers(), vao->element_buffer) : nullptr;
 
-    // No element buffer: the indices are client memory.
-    const std::uint8_t* data = buffer != nullptr ? buffer->data.data() : static_cast<const std::uint8_t*>(indices);
-    const std::size_t available = buffer != nullptr ? buffer->data.size() : static_cast<std::size_t>(count) * 4;
+    // With an element buffer bound, `indices` is a byte offset into it (GL's rule); without
+    // one it is client memory.
+    const std::size_t offset_bytes =
+        buffer != nullptr ? static_cast<std::size_t>(reinterpret_cast<std::uintptr_t>(indices)) : 0;
+    const std::uint8_t* data = buffer != nullptr
+        ? buffer->data.data() + std::min(offset_bytes, buffer->data.size())
+        : static_cast<const std::uint8_t*>(indices);
+    const std::size_t available = buffer != nullptr
+        ? buffer->data.size() - std::min(offset_bytes, buffer->data.size())
+        : static_cast<std::size_t>(count) * 4;
 
     std::vector<int> values;
     values.reserve(static_cast<std::size_t>(std::max(count, 0)));
@@ -1902,13 +1918,18 @@ void glDrawElements(GLenum mode, GLsizei count, GLenum type, const void* indices
         }
     }
 
-    draw_indexed(mode, values);
+    draw_indexed(mode, values, instance);
 }
 
-// glDrawElementsInstanced: each instance drawn in turn.
+void glDrawElements(GLenum mode, GLsizei count, GLenum type, const void* indices) {
+    draw_elements(mode, count, type, indices, 0);
+}
+
+// glDrawElementsInstanced: each instance drawn in turn, its per-instance attributes from its own
+// record.
 void glDrawElementsInstanced(GLenum mode, GLsizei count, GLenum type, const void* indices, GLsizei instances) {
     for (GLsizei instance = 0; instance < std::max(instances, 1); ++instance) {
-        glDrawElements(mode, count, type, indices);
+        draw_elements(mode, count, type, indices, instance);
     }
 }
 
@@ -2354,14 +2375,16 @@ void glRenderbufferStorageMultisample(GLenum target, GLsizei, GLenum format, GLs
 // OPENRAC_SOFT_GL_DUMP names a prefix (the M11 harness: compare with the OpenGL frame).
 void dump_window_picture(const ColourView& picture) {
     static const char* const prefix = std::getenv("OPENRAC_SOFT_GL_DUMP");
-    static int serial = 0;
-    // The first frames are the ones compared; the dump stops to keep the disk bounded.
-    if (prefix == nullptr || !picture.valid() || serial >= 20) {
+    static int presents = 0;
+    // Every thirtieth picture, keeping the disk bounded: a run's late frames (the world) are
+    // sampled too, not only the first ones.
+    const int present = presents++;
+    if (prefix == nullptr || !picture.valid() || present % 30 != 0 || present / 30 >= 24) {
         return;
     }
 
     char path[512];
-    std::snprintf(path, sizeof(path), "%s-%04d.ppm", prefix, serial++);
+    std::snprintf(path, sizeof(path), "%s-%04d.ppm", prefix, present);
     std::FILE* const file = std::fopen(path, "wb");
     if (file == nullptr) {
         return;

@@ -1612,3 +1612,22 @@ mundo chega ao alvo apresentado. O que se vê preto nos primeiros frames é a
 tela do texto legal, que desenha um fundo preto sobre ele; o dump passou a
 amostrar 1 a cada 30 presents (não só os 20 primeiros) para pegar a fase 3D
 depois da abertura.
+
+### O bug que mantinha o mundo errado: instancing e offset dos índices (2026-12-18)
+Com o harness do M11 já rodando, dois bugs do soft GL explicavam a cena escura e
+trocada:
+- **Atributos por instância**: `read_attribute` tratava um atributo com divisor
+  como "um valor a cada N vértices"; o GL diz que ele avança a cada N
+  **instâncias**, com o mesmo valor em todos os vértices de uma. Como o desenho
+  instanciado era um laço de `glDrawArrays`/`glDrawElements` sem número de
+  instância, a matriz de modelo, a cor, o tint e a luz de cada instância saíam
+  errados (a cor de vértice lia zero). O número da instância agora atravessa
+  draw → vertex shader → leitor de atributo.
+- **Offset dos índices**: `glDrawElements` ignorava o offset de bytes passado
+  quando há element buffer ligado, então todo desenho indexado com
+  `first_index` lia a geometria do começo do buffer. Corrigido com o offset e o
+  tamanho restante.
+Depois dos dois, o harness do M11 (render_scale 25% para iterar rápido) desenha
+a cena do título em software: campo de estrelas, o arco com as luzes ciano e a
+geometria da cenografia. O que ainda falta de cor/brilho é diferença de shader
+contra a referência OpenGL, não mais geometria perdida.
