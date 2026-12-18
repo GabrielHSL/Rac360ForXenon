@@ -14,12 +14,18 @@
 namespace openrac::soft {
 
 // The programs the software renderer has an implementation of. The port's direct renderer draws
-// with the first two; anything else is a program the replay does not draw.
+// with the first two; the world adds the scene's programs as they are implemented. Anything else
+// is a program the replay does not draw.
 enum class ProgramKind {
     None,
     Direct,        // renderer/shaders/direct.vert + direct.frag
     DirectMasked,  // direct.frag with OPENRAC_SAMPLE_MASK (the alpha test's second pass)
+    Sky,           // viewer/shaders/sky.vert + sky.frag (the world's sky shells)
 };
+
+// Where the named uniforms of a non-direct program start in glGetUniformLocation's numbering
+// (the direct program's ids are below it, soft_program.h's UniformId).
+inline constexpr int kNamedUniformBase = 1024;
 
 // One uniform the direct shader declares, in the order soft_shader.cpp names them.
 enum UniformId {

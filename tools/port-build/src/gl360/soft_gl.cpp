@@ -21,6 +21,8 @@
 #include <chrono>
 #include <cmath>
 #include <cstddef>
+#include <cstdio>
+#include <cstdlib>
 #include <cstdint>
 #include <cstring>
 #include <set>
@@ -46,6 +48,7 @@ struct TextureObject {
     std::vector<std::uint32_t> pixels;
     std::vector<float> depths;
     bool is_depth = false;
+    unsigned buffer_texture = 0;  // the buffer glTexBuffer attached, 0 for none
     unsigned min_filter = GL_NEAREST;
     unsigned mag_filter = GL_NEAREST;
     unsigned wrap_s = GL_REPEAT;
@@ -120,6 +123,17 @@ struct ProgramObject {
     std::vector<unsigned> shaders;
     openrac::soft::ProgramKind kind = openrac::soft::ProgramKind::None;
     openrac::soft::UniformValues uniforms{};
+    // The uniform blocks the world renderers ask for, by name, and the binding point each is
+    // bound to: the shader reads the block's data through the point's buffer (glBindBufferBase).
+    std::vector<std::string> block_names;
+    std::vector<unsigned> block_bindings;
+    // The named uniforms of a non-direct program (matrices, vectors, arrays), by the id
+    // glGetUniformLocation gave them: soft_program.h's kNamedUniformBase plus the position here.
+    struct NamedUniform {
+        std::string name;
+        std::vector<float> values;
+    };
+    std::vector<NamedUniform> named_uniforms;
 };
 
 // The objects, by GL name (the name is the index plus one).
@@ -199,6 +213,7 @@ struct State {
     int active_unit = 0;
     std::array<unsigned, 8> bound_textures{};
     std::array<unsigned, 8> bound_samplers{};
+    std::array<unsigned, 16> uniform_buffer_bindings{};
     std::array<int, 4> viewport{0, 0, 0, 0};
     bool scissor = false;
     std::array<int, 4> scissor_box{0, 0, 0, 0};
@@ -337,6 +352,22 @@ SamplerObject* bound_sampler(unsigned unit) {
 // The program in use, or null.
 ProgramObject* current_program_object() {
     return object_at(program_objects(), state().bound_program);
+}
+
+// The named uniform `name` of the program in use, or null.
+const std::vector<float>* named_uniform(const char* name) {
+    const ProgramObject* const program = current_program_object();
+    if (program == nullptr || name == nullptr) {
+        return nullptr;
+    }
+
+    for (const ProgramObject::NamedUniform& uniform : program->named_uniforms) {
+        if (uniform.name == name) {
+            return &uniform.values;
+        }
+    }
+
+    return nullptr;
 }
 
 // A uniform's slot of the program in use, or null.
@@ -506,6 +537,7 @@ struct VsOut {
     float x = 0;
     float y = 0;
     float z = 0;
+    float w = 1;  // the clip w, for the perspective-correct interpolation
     float s = 0;
     float t = 0;
     float q = 1;
@@ -559,8 +591,74 @@ void read_attribute(
     }
 }
 
-// Runs the direct vertex shader on vertex `index` of the vertex array.
+// A 4x4 matrix product of two column-major matrices, `a` then `b`.
+std::array<float, 16> matrix_product(const std::vector<float>& a, const std::vector<float>& b) {
+    std::array<float, 16> out{};
+    for (int column = 0; column < 4; ++column) {
+        for (int row = 0; row < 4; ++row) {
+            float sum = 0.0f;
+            for (int k = 0; k < 4; ++k) {
+                sum += a[static_cast<std::size_t>(k * 4 + row)]
+                    * b[static_cast<std::size_t>(column * 4 + k)];
+            }
+            out[static_cast<std::size_t>(column * 4 + row)] = sum;
+        }
+    }
+    return out;
+}
+
+// Runs the sky's vertex shader (viewer/shaders/sky.vert) on vertex `index`: the shell's position
+// by the model matrix the game gave (shell), then the view-projection, as GL clips it.
+VsOut run_sky_vertex(const VertexArrayObject& vao, int index) {
+    VsOut out;
+    float position[3] = {0, 0, 0};
+    float uv[2] = {0, 0};
+    float colour[4] = {1, 1, 1, 1};
+    read_attribute(vao, 0, index, position, 3);
+    read_attribute(vao, 2, index, uv, 2);
+    read_attribute(vao, 3, index, colour, 4);
+
+    static const std::vector<float> identity = {
+        1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1
+    };
+    const std::vector<float>* const view_projection = named_uniform("view_projection");
+    const std::vector<float>* const shell = named_uniform("shell");
+    const std::array<float, 16> mvp = matrix_product(
+        view_projection != nullptr && view_projection->size() == 16 ? *view_projection : identity,
+        shell != nullptr && shell->size() == 16 ? *shell : identity
+    );
+
+    float clip[4];
+    for (int row = 0; row < 4; ++row) {
+        clip[row] = mvp[static_cast<std::size_t>(row)] * position[0]
+            + mvp[static_cast<std::size_t>(4 + row)] * position[1]
+            + mvp[static_cast<std::size_t>(8 + row)] * position[2]
+            + mvp[static_cast<std::size_t>(12 + row)];
+    }
+
+    const float w = clip[3];
+    const float inv = w != 0.0f ? 1.0f / w : 0.0f;
+    // The window mapping of the rasterizer takes z in [-1, 1]; the clip is 0..1 (glClipControl).
+    out.x = clip[0] * inv;
+    out.y = clip[1] * inv;
+    out.z = clip[2] * inv * 2.0f - 1.0f;
+    out.w = w;
+    out.s = uv[0];
+    out.t = uv[1];
+    out.q = 1;
+    out.r = colour[0] * 255.0f;
+    out.g = colour[1] * 255.0f;
+    out.b = colour[2] * 255.0f;
+    out.a = colour[3] * 255.0f;
+    return out;
+}
+
+// Runs the current program's vertex shader on vertex `index` of the vertex array.
 VsOut run_vertex_shader(const VertexArrayObject& vao, int index) {
+    if (openrac::soft::active_program_kind() == openrac::soft::ProgramKind::Sky) {
+        return run_sky_vertex(vao, index);
+    }
+
     const openrac::soft::UniformValues& uniforms = openrac::soft::active_uniforms();
     VsOut out;
     float position[3] = {0, 0, 0};
@@ -597,11 +695,25 @@ openrac::soft::DrawState draw_state() {
 
     out.gl_state = true;
     out.textured = uniforms[openrac::soft::kTextured][0] != 0.0f;
+    if (openrac::soft::active_program_kind() == openrac::soft::ProgramKind::Sky) {
+        // The sky's fragment: the texel times the vertex colour times the tint (soft_raster.cpp).
+        // Its alpha is the texel's own, not the GS alpha scale the direct shader applies.
+        out.program = 1;
+        out.textured = true;
+        out.tex_alpha_scale = 1.0f;
+        if (const std::vector<float>* const tint = named_uniform("sky_tint");
+            tint != nullptr && tint->size() >= 3) {
+            out.sky_tint[0] = (*tint)[0];
+            out.sky_tint[1] = (*tint)[1];
+            out.sky_tint[2] = (*tint)[2];
+        }
+    }
     out.tcc = uniforms[openrac::soft::kTcc][0] != 0.0f;
     out.combine = static_cast<openrac::soft::TextureFunction>(
         static_cast<int>(uniforms[openrac::soft::kTfx][0])
     );
-    out.tex_alpha_scale = uniforms[openrac::soft::kTexAlphaScale][0];
+    // The sky's alpha is the texel's own, not the GS alpha scale the direct shader applies.
+    out.tex_alpha_scale = out.program == 1 ? 1.0f : uniforms[openrac::soft::kTexAlphaScale][0];
     out.fog = uniforms[openrac::soft::kFogEnable][0] != 0.0f;
     out.fog_colour[0] = uniforms[openrac::soft::kFogColour][0];
     out.fog_colour[1] = uniforms[openrac::soft::kFogColour][1];
@@ -649,7 +761,10 @@ openrac::soft::DrawState draw_state() {
     return out;
 }
 
-// Draws the primitives `indices` make, as `mode` assembles them.
+// Draws the primitives `indices` make, as `mode` assembles them. With no program in use nothing
+// is drawn (GL draws nothing then; a program the software renderer has no implementation of
+// never draws with another's shader).
+
 // The raster time so far, in seconds.
 double& raster_seconds_state() {
     static double seconds = 0.0;
@@ -666,11 +781,32 @@ struct RasterTimer {
     }
 };
 
+int count_of(const std::vector<int>& indices) {
+    return static_cast<int>(indices.size());
+}
+
 void draw_indexed(unsigned mode, const std::vector<int>& indices) {
+    if (std::getenv("OPENRAC_SOFT_GL_DEBUG") != nullptr) {
+        static int calls = 0;
+        if (calls++ < 8) {
+            std::fprintf(stderr, "soft draw call %d: program %d, %d indices, mode %u\n", calls,
+                         static_cast<int>(openrac::soft::active_program_kind()),
+                         count_of(indices), mode);
+        }
+    }
+
     const RasterTimer timer;
     // No program, no draw.
     if (openrac::soft::active_program_kind() == openrac::soft::ProgramKind::None) {
         return;
+    }
+
+    if (std::getenv("OPENRAC_SOFT_GL_DEBUG") != nullptr) {
+        static int counts[8];
+        const int kind = static_cast<int>(openrac::soft::active_program_kind());
+        if (kind >= 0 && kind < 8 && counts[kind]++ < 3) {
+            std::fprintf(stderr, "soft draw: program %d, %d indices\n", kind, count_of(indices));
+        }
     }
 
     VertexArrayObject* const vao = object_at(vertex_arrays(), state().current_vertex_array);
@@ -710,7 +846,7 @@ void draw_indexed(unsigned mode, const std::vector<int>& indices) {
         out.u = v.s;
         out.v = v.t;
         out.q = v.q;
-        out.w = 1;
+        out.w = v.w;
         out.fog = v.fog;
         return out;
     };
@@ -820,19 +956,51 @@ void draw_indexed(unsigned mode, const std::vector<int>& indices) {
 
 // ---- GL entry points ----
 
-// glTexBuffer: a texture from a buffer is not a 2D path texture.
-void glTexBuffer(GLenum, GLenum, GLuint) {}
+// The GL enums the world renderers use that gl.h leaves to gl_world.h.
+constexpr GLenum kUniformBuffer = 0x8A11;
+constexpr GLenum kTextureBuffer = 0x8C2A;
 
-// glGetUniformBlockIndex: no uniform blocks.
-GLuint glGetUniformBlockIndex(GLuint, const GLchar*) {
-    return 0;
+// glTexBuffer: the buffer a texture unit reads texels from (the world's record buffers).
+void glTexBuffer(GLenum target, GLenum, GLuint buffer) {
+    if (target == kTextureBuffer) {
+        if (TextureObject* const texture = bound_texture(static_cast<unsigned>(state().active_unit))) {
+            texture->buffer_texture = buffer;
+        }
+    }
 }
 
-// glUniformBlockBinding: no uniform blocks.
-void glUniformBlockBinding(GLuint, GLuint, GLuint) {}
+// glGetUniformBlockIndex: the block's index in the program, named on first use.
+GLuint glGetUniformBlockIndex(GLuint program, const GLchar* name) {
+    ProgramObject* const object = object_at(program_objects(), program);
+    if (object == nullptr || name == nullptr) {
+        return 0xFFFFFFFFu;  // GL_INVALID_INDEX
+    }
 
-// glBindBufferBase: no buffer objects are read by the software programs.
-void glBindBufferBase(GLenum, GLuint, GLuint) {}
+    for (std::size_t i = 0; i < object->block_names.size(); ++i) {
+        if (object->block_names[i] == name) {
+            return static_cast<GLuint>(i);
+        }
+    }
+
+    object->block_names.emplace_back(name);
+    object->block_bindings.push_back(0);
+    return static_cast<GLuint>(object->block_names.size() - 1);
+}
+
+// glUniformBlockBinding: the binding point a block's data comes from.
+void glUniformBlockBinding(GLuint program, GLuint index, GLuint binding) {
+    ProgramObject* const object = object_at(program_objects(), program);
+    if (object != nullptr && index < object->block_bindings.size()) {
+        object->block_bindings[index] = binding;
+    }
+}
+
+// glBindBufferBase: the buffer bound to a binding point (the world's view and lights blocks).
+void glBindBufferBase(GLenum target, GLuint index, GLuint buffer) {
+    if (target == kUniformBuffer && index < state().uniform_buffer_bindings.size()) {
+        state().uniform_buffer_bindings[index] = buffer;
+    }
+}
 
 // glGetString: what the software context is.
 const GLubyte* glGetString(GLenum name) {
@@ -1664,12 +1832,18 @@ void glLinkProgram(GLuint program) {
         }
     }
 
-    // The direct pair is the only program the replay draws with.
-    object->kind =
-        has(vertex, "pixel_offset") && has(vertex, "v_stq") && has(fragment, "alpha_keep_failing")
-        ? (has(fragment, "#define OPENRAC_SAMPLE_MASK") ? openrac::soft::ProgramKind::DirectMasked
-                                                        : openrac::soft::ProgramKind::Direct)
-        : openrac::soft::ProgramKind::None;
+    // The programs the software renderer draws with, recognised by their source: the direct
+    // pair of the replay, and the scene's sky shells (viewer/shaders/sky.vert + sky.frag).
+    if (has(vertex, "pixel_offset") && has(vertex, "v_stq") && has(fragment, "alpha_keep_failing")) {
+        object->kind = has(fragment, "#define OPENRAC_SAMPLE_MASK")
+                           ? openrac::soft::ProgramKind::DirectMasked
+                           : openrac::soft::ProgramKind::Direct;
+    } else if (has(vertex, "uniform mat4 shell") && has(vertex, "v_uv")
+               && has(fragment, "sky_tint")) {
+        object->kind = openrac::soft::ProgramKind::Sky;
+    } else {
+        object->kind = openrac::soft::ProgramKind::None;
+    }
 }
 
 // glGetProgramiv: a program links; its log length is empty.
@@ -1707,34 +1881,84 @@ void glUseProgram(GLuint program) {
     state().bound_program = object_at(program_objects(), program) != nullptr ? program : 0;
 }
 
-// glGetUniformLocation: the direct shader's uniforms by name; nothing for another program.
+// glGetUniformLocation: the direct shader's uniforms by name, and for the world's programs a
+// named slot (matrices, vectors, arrays) the glUniform* writers fill.
 GLint glGetUniformLocation(GLuint program, const GLchar* name) {
-    const ProgramObject* const object = object_at(program_objects(), program);
+    ProgramObject* const object = object_at(program_objects(), program);
 
-    // Only the direct programs have uniforms here.
     if (object == nullptr || object->kind == openrac::soft::ProgramKind::None || name == nullptr) {
         return -1;
+    }
+
+    if (object->kind != openrac::soft::ProgramKind::Direct
+        && object->kind != openrac::soft::ProgramKind::DirectMasked) {
+        for (std::size_t i = 0; i < object->named_uniforms.size(); ++i) {
+            if (object->named_uniforms[i].name == name) {
+                return openrac::soft::kNamedUniformBase + static_cast<GLint>(i);
+            }
+        }
+
+        object->named_uniforms.push_back({name, {}});
+        return openrac::soft::kNamedUniformBase
+            + static_cast<GLint>(object->named_uniforms.size() - 1);
     }
 
     return openrac::soft::uniform_id_for_name(name);
 }
 
+// The named uniform `location` addresses, or null (a direct program's slot is not one).
+std::vector<float>* named_uniform_slot(GLint location) {
+    ProgramObject* const program = current_program_object();
+    if (program == nullptr || location < openrac::soft::kNamedUniformBase) {
+        return nullptr;
+    }
+
+    const std::size_t index = static_cast<std::size_t>(location - openrac::soft::kNamedUniformBase);
+    if (index >= program->named_uniforms.size()) {
+        return nullptr;
+    }
+
+    return &program->named_uniforms[index].values;
+}
+
+// Writes `count` floats of a named uniform.
+bool write_named_uniform(GLint location, const float* values, std::size_t count) {
+    std::vector<float>* const slot = named_uniform_slot(location);
+    if (slot == nullptr) {
+        return false;
+    }
+
+    slot->assign(values, values + count);
+    return true;
+}
+
 // glUniform1i.
 void glUniform1i(GLint location, GLint v0) {
+    const float value = static_cast<float>(v0);
+    if (write_named_uniform(location, &value, 1)) {
+        return;
+    }
     if (float* const slot = uniform_slot(location, 1)) {
-        slot[0] = static_cast<float>(v0);
+        slot[0] = value;
     }
 }
 
 // glUniform1ui.
 void glUniform1ui(GLint location, GLuint v0) {
+    const float value = static_cast<float>(v0);
+    if (write_named_uniform(location, &value, 1)) {
+        return;
+    }
     if (float* const slot = uniform_slot(location, 1)) {
-        slot[0] = static_cast<float>(v0);
+        slot[0] = value;
     }
 }
 
 // glUniform1f.
 void glUniform1f(GLint location, GLfloat v0) {
+    if (write_named_uniform(location, &v0, 1)) {
+        return;
+    }
     if (float* const slot = uniform_slot(location, 1)) {
         slot[0] = v0;
     }
@@ -1742,6 +1966,10 @@ void glUniform1f(GLint location, GLfloat v0) {
 
 // glUniform2f.
 void glUniform2f(GLint location, GLfloat v0, GLfloat v1) {
+    const float values[2] = {v0, v1};
+    if (write_named_uniform(location, values, 2)) {
+        return;
+    }
     if (float* const slot = uniform_slot(location, 2)) {
         slot[0] = v0;
         slot[1] = v1;
@@ -1750,6 +1978,10 @@ void glUniform2f(GLint location, GLfloat v0, GLfloat v1) {
 
 // glUniform3f.
 void glUniform3f(GLint location, GLfloat v0, GLfloat v1, GLfloat v2) {
+    const float values[3] = {v0, v1, v2};
+    if (write_named_uniform(location, values, 3)) {
+        return;
+    }
     if (float* const slot = uniform_slot(location, 3)) {
         slot[0] = v0;
         slot[1] = v1;
@@ -1759,6 +1991,10 @@ void glUniform3f(GLint location, GLfloat v0, GLfloat v1, GLfloat v2) {
 
 // glUniform4f.
 void glUniform4f(GLint location, GLfloat v0, GLfloat v1, GLfloat v2, GLfloat v3) {
+    const float values[4] = {v0, v1, v2, v3};
+    if (write_named_uniform(location, values, 4)) {
+        return;
+    }
     if (float* const slot = uniform_slot(location, 4)) {
         slot[0] = v0;
         slot[1] = v1;
@@ -1767,15 +2003,33 @@ void glUniform4f(GLint location, GLfloat v0, GLfloat v1, GLfloat v2, GLfloat v3)
     }
 }
 
-// glUniform4fv: the first vector.
-void glUniform4fv(GLint location, GLsizei, const GLfloat* value) {
-    if (value != nullptr) {
-        glUniform4f(location, value[0], value[1], value[2], value[3]);
+// glUniform4fv: an array's vectors for the world's programs, the first vector for the direct one.
+void glUniform4fv(GLint location, GLsizei count, const GLfloat* value) {
+    if (value == nullptr) {
+        return;
     }
+
+    if (write_named_uniform(location, value, static_cast<std::size_t>(std::max(count, 0)) * 4)) {
+        return;
+    }
+
+    glUniform4f(location, value[0], value[1], value[2], value[3]);
 }
 
-// glUniformMatrix4fv: no direct uniform is a matrix.
-void glUniformMatrix4fv(GLint, GLsizei, GLboolean, const GLfloat*) {}
+// glUniformMatrix4fv: the world's matrices, column-major as GL keeps them (the direct shader has
+// no matrix).
+void glUniformMatrix4fv(GLint location, GLsizei count, GLboolean transpose, const GLfloat* value) {
+    if (value == nullptr || transpose != 0) {
+        return;
+    }
+
+    std::array<float, 16> matrix{};
+    for (int i = 0; i < 16; ++i) {
+        matrix[static_cast<std::size_t>(i)] = value[i];
+    }
+    (void)count;
+    (void)write_named_uniform(location, matrix.data(), matrix.size());
+}
 
 // ---- framebuffer objects ----
 
@@ -1897,6 +2151,38 @@ void glRenderbufferStorageMultisample(GLenum target, GLsizei, GLenum format, GLs
 }
 
 // glBlitFramebuffer: the source read framebuffer's rectangle into the destination's, nearest.
+// The window picture the frontend blits into the default framebuffer, written as a PPM when
+// OPENRAC_SOFT_GL_DUMP names a prefix (the M11 harness: compare with the OpenGL frame).
+void dump_window_picture(const ColourView& picture) {
+    static const char* const prefix = std::getenv("OPENRAC_SOFT_GL_DUMP");
+    static int serial = 0;
+    // The first frames are the ones compared; the dump stops to keep the disk bounded.
+    if (prefix == nullptr || !picture.valid() || serial >= 20) {
+        return;
+    }
+
+    char path[512];
+    std::snprintf(path, sizeof(path), "%s-%04d.ppm", prefix, serial++);
+    std::FILE* const file = std::fopen(path, "wb");
+    if (file == nullptr) {
+        return;
+    }
+
+    std::fprintf(file, "P6\n%d %d\n255\n", picture.width, picture.height);
+    for (int y = 0; y < picture.height; ++y) {
+        for (int x = 0; x < picture.width; ++x) {
+            const std::uint32_t pixel =
+                picture.pixels[static_cast<std::ptrdiff_t>(y) * picture.pitch + x];
+            const std::uint8_t rgb[3] = {
+                static_cast<std::uint8_t>((pixel >> 16) & 0xFF),
+                static_cast<std::uint8_t>((pixel >> 8) & 0xFF),
+                static_cast<std::uint8_t>(pixel & 0xFF)};
+            std::fwrite(rgb, 1, sizeof(rgb), file);
+        }
+    }
+    std::fclose(file);
+}
+
 void glBlitFramebuffer(
     GLint sx0,
     GLint sy0,
@@ -1943,6 +2229,10 @@ void glBlitFramebuffer(
                                    + target_column] =
                     source.pixels[static_cast<std::ptrdiff_t>(source_row) * source.pitch + source_x];
             }
+        }
+
+        if (state().draw_framebuffer == 0) {
+            dump_window_picture(destination);
         }
     }
 

@@ -6,6 +6,8 @@
 // the direct pair the replay draws with links, anything else fails to build with a message, so a
 // renderer the replay does not implement is never drawn with the wrong program.
 
+#include <cstdio>
+#include <cstdlib>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -64,10 +66,22 @@ bool Shader::build(
     const bool known = openrac::soft::active_program_kind() != openrac::soft::ProgramKind::None;
     glUseProgram(0);
 
-    // A shader the replay does not implement is a failed build, reported, never drawn.
+    if (std::getenv("OPENRAC_SOFT_GL_DEBUG") != nullptr) {
+        std::fprintf(stderr, "shader build: %.*s -> %s\n", static_cast<int>(name.size()),
+                     name.data(), known ? "known" : "none");
+    }
+
+    // A shader the replay does not implement is a failed build, reported, never drawn. The M11
+    // harness (OPENRAC_SOFT_GL_LAZY) keeps going so the shaders that are implemented still draw;
+    // the program is dropped and its draws do nothing.
     if (!known) {
         error = std::string(name) + ": the software renderer has no program for this shader";
         glDeleteProgram(program);
+        if (std::getenv("OPENRAC_SOFT_GL_LAZY") != nullptr) {
+            std::fprintf(stderr, "shader: %s (skipped)\n", error.c_str());
+            m_program = 0;
+            return true;
+        }
         return false;
     }
 

@@ -1,5 +1,5 @@
---- a/port/assets/bytes.h
-+++ b/port/assets/bytes.h
+--- a/port/assets/bytes.h	2026-12-17 20:25:23.000000000 -0300
++++ b/port/assets/bytes.h	2026-12-16 06:49:50.041866621 -0300
 @@ -24,9 +24,53 @@
  
  namespace openrac::assets {
@@ -97,8 +97,8 @@
      }
  
      // Appends `data`.
---- a/port/assets/disc/level.h
-+++ b/port/assets/disc/level.h
+--- a/port/assets/disc/level.h	2026-12-17 20:25:23.000000000 -0300
++++ b/port/assets/disc/level.h	2026-12-16 19:33:41.307085119 -0300
 @@ -33,6 +33,12 @@
      [[nodiscard]] bool present() const { return offset >= 0 && size > 0; }
  };
@@ -131,8 +131,8 @@
  static_assert(sizeof(LevelDataHeader) == 0x58);
  
  // Reads the header at the start of the data container `data`; throws when it is too short.
---- a/port/assets/disc/sector_map.cpp
-+++ b/port/assets/disc/sector_map.cpp
+--- a/port/assets/disc/sector_map.cpp	2026-12-17 20:25:23.000000000 -0300
++++ b/port/assets/disc/sector_map.cpp	2026-12-16 19:04:58.994338921 -0300
 @@ -12,6 +12,13 @@
  #include <format>
  #include <string>
@@ -201,8 +201,8 @@
      }
  
      std::memset(dst.data() + from_file, 0, dst.size() - from_file);
---- a/port/assets/disc/sector_map.h
-+++ b/port/assets/disc/sector_map.h
+--- a/port/assets/disc/sector_map.h	2026-12-17 20:25:23.000000000 -0300
++++ b/port/assets/disc/sector_map.h	2026-12-16 19:04:58.994683432 -0300
 @@ -80,8 +80,15 @@
  private:
      // A file kept open, by its run: the last few read.
@@ -220,8 +220,8 @@
      };
  
      // Returns the index of the run that holds `sector`, which must be inside the map.
---- a/port/assets/disc/toc.h
-+++ b/port/assets/disc/toc.h
+--- a/port/assets/disc/toc.h	2026-12-17 20:25:23.000000000 -0300
++++ b/port/assets/disc/toc.h	2026-12-16 06:49:26.763520705 -0300
 @@ -45,12 +45,27 @@
      [[nodiscard]] bool empty() const { return offset == 0 && size == 0; }
  };
@@ -296,8 +296,8 @@
  static_assert(sizeof(LevelHeader) == 0x2434);
  
  // RAC1: the bytes of a level header and of the table of contents the game keeps (documented:
---- a/port/assets/geometry/gs_adgif.h
-+++ b/port/assets/geometry/gs_adgif.h
+--- a/port/assets/geometry/gs_adgif.h	2026-12-17 20:25:23.000000000 -0300
++++ b/port/assets/geometry/gs_adgif.h	2026-12-16 06:49:26.721803301 -0300
 @@ -42,6 +42,21 @@
      }
  };
@@ -320,8 +320,8 @@
  static_assert(sizeof(AdGif) == 0x10);
  
  // GS CLAMP_1 wrap mode (WMS / WMT).
---- a/port/assets/geometry/moby_animation.h
-+++ b/port/assets/geometry/moby_animation.h
+--- a/port/assets/geometry/moby_animation.h	2026-12-17 20:25:23.000000000 -0300
++++ b/port/assets/geometry/moby_animation.h	2026-12-16 06:30:06.719919762 -0300
 @@ -73,6 +73,15 @@
  
  static_assert(sizeof(MobySequenceHeader) == 0x1c);
@@ -338,8 +338,8 @@
  // A keyframe's header (16 bytes); its payload of `qwc` quadwords follows.
  struct MobyFrameHeader {
      f32 rate = 0;          // t per tick from this key to the next (8 / delta time)
---- a/port/assets/geometry/moby.h
-+++ b/port/assets/geometry/moby.h
+--- a/port/assets/geometry/moby.h	2026-12-17 20:25:23.000000000 -0300
++++ b/port/assets/geometry/moby.h	2026-12-16 06:49:26.763060290 -0300
 @@ -99,6 +99,19 @@
      u32 multipliers_offset = 0;  // the RGBA multipliers, from this header (ends the epilogue)
  };
@@ -376,8 +376,8 @@
  static_assert(sizeof(MobyMetalVertexTableHeader) == 0x10);
  
  // A pre-loop matrix transfer: VU0[vu0_dest_addr] = palette[joint].
---- a/port/assets/geometry/shrub.h
-+++ b/port/assets/geometry/shrub.h
+--- a/port/assets/geometry/shrub.h	2026-12-17 20:25:23.000000000 -0300
++++ b/port/assets/geometry/shrub.h	2026-12-16 06:49:26.762643619 -0300
 @@ -71,6 +71,32 @@
      std::array<s16, 3> pad_3a{};   // 0x3a: padding
  };
@@ -433,8 +433,8 @@
  static_assert(sizeof(ShrubBillboard) == 0x40);
  
  // One parsed shrub class: the header, its packets, the 24 light normals and the optional far-LOD
---- a/port/assets/geometry/sky.h
-+++ b/port/assets/geometry/sky.h
+--- a/port/assets/geometry/sky.h	2026-12-17 20:25:23.000000000 -0300
++++ b/port/assets/geometry/sky.h	2026-12-16 06:49:26.762220523 -0300
 @@ -48,6 +48,24 @@
      std::array<s32, 8> shells{};   // 0x20: shell header offsets
  };
@@ -460,8 +460,8 @@
  static_assert(sizeof(SkyHeader) == 0x40);
  
  // A texture definition as the disc stores it (0x10 bytes).
---- a/port/assets/geometry/tfrag.h
-+++ b/port/assets/geometry/tfrag.h
+--- a/port/assets/geometry/tfrag.h	2026-12-17 20:25:23.000000000 -0300
++++ b/port/assets/geometry/tfrag.h	2026-12-16 06:47:57.424883137 -0300
 @@ -54,6 +54,14 @@
  
  static_assert(sizeof(TfragBlockHeader) == 0x10);
@@ -536,8 +536,8 @@
  
  // A position relative to Tfrag::origin, raw units (1024 per world unit), Z up.
  struct TfragPosition {
---- a/port/assets/geometry/tie.h
-+++ b/port/assets/geometry/tie.h
+--- a/port/assets/geometry/tie.h	2026-12-17 20:25:23.000000000 -0300
++++ b/port/assets/geometry/tie.h	2026-12-16 06:54:01.274742706 -0300
 @@ -46,6 +46,15 @@
      u32 pad = 0;                 // fills the record to 0x10 bytes
  };
@@ -586,8 +586,8 @@
  static_assert(sizeof(TieClassHeader) == 0x80);
  
  // A packet header (0x10 bytes); offsets and sizes are quadwords relative to
---- a/port/assets/sound/level_sounds_rac1.h
-+++ b/port/assets/sound/level_sounds_rac1.h
+--- a/port/assets/sound/level_sounds_rac1.h	2026-12-17 20:25:23.000000000 -0300
++++ b/port/assets/sound/level_sounds_rac1.h	2026-12-16 06:49:26.760319591 -0300
 @@ -43,6 +43,19 @@
      u32 bank_handle = 0;  // 0x1c: written by the loader (0 on the disc)
  };
@@ -608,8 +608,8 @@
  static_assert(sizeof(SoundDef) == 0x20);
  
  // One moby class's sounds.
---- a/port/assets/sound/sound_bank.cpp
-+++ b/port/assets/sound/sound_bank.cpp
+--- a/port/assets/sound/sound_bank.cpp	2026-12-17 20:25:23.000000000 -0300
++++ b/port/assets/sound/sound_bank.cpp	2026-12-16 19:48:42.036075966 -0300
 @@ -124,7 +124,8 @@
      T value;
  
@@ -620,31 +620,63 @@
  }
  
  // Reads the header of the SBlk block `block`. Throws when its version is not 1 to 3.
---- a/port/cmake/Games.cmake
-+++ b/port/cmake/Games.cmake
-@@ -563,6 +563,11 @@
+--- a/port/cmake/Games.cmake	2026-12-17 23:14:12.101735030 -0300
++++ b/port/cmake/Games.cmake	2026-12-17 21:28:10.909178231 -0300
+@@ -563,6 +563,18 @@
        endif()
      endif()
      target_link_libraries(${target} PRIVATE openrac_${target_id}_game openrac_runtime openrac_mods)
 +    # The 360 replay draws the game's 2D path over the software GL (docs/10-arquitetura/RENDERER-360.md).
 +    if(TARGET openrac_renderer_360)
 +      target_link_libraries(${target} PRIVATE openrac_renderer_360)
-+      target_compile_definitions(${target} PRIVATE OPENRAC_SOFT_REPLAY=1)
++      # The replay's DMA drawing is only for the replay; a window frontend over the software GL
++      # (OPENRAC_SOFT_GL) draws through the frontend instead.
++      if(OPENRAC_SOFT_REPLAY)
++        target_compile_definitions(${target} PRIVATE OPENRAC_SOFT_REPLAY=1)
++      endif()
++      if(OPENRAC_SOFT_GL)
++        target_compile_definitions(${target} PRIVATE OPENRAC_SOFT_GL=1)
++      endif()
 +    endif()
      target_sources(${target} PRIVATE "${OPENRAC_GAME_DIR}/common/fixes.cpp" "${fixes_cpp}"
                                       ${program_sources} "${OPENRAC_GAME_DIR}/common/lib/kernel.c")
      target_include_directories(${target} PRIVATE "${OPENRAC_GAME_DIR}/common")
---- a/port/CMakeLists.txt
-+++ b/port/CMakeLists.txt
-@@ -84,6 +84,7 @@
+--- a/port/cmake/Window.cmake	2026-12-17 20:25:23.000000000 -0300
++++ b/port/cmake/Window.cmake	2026-12-17 21:27:55.907778699 -0300
+@@ -252,7 +252,7 @@
+ endif()
+ 
+ # ---- renderer ----
+-add_library(openrac_renderer STATIC
++set(openrac_renderer_sources
+   renderer/debug/debug_lines.cpp
+   renderer/debug/debug_geometry.cpp
+   renderer/direct/direct.cpp
+@@ -298,6 +298,12 @@
+   renderer/textures/texture_pool.cpp
+   renderer/textures/interface_run.cpp
+ )
++# The software GL of the 360 replay replaces the real GL entry points and the Shader class when
++# the window frontend is drawn through it (OPENRAC_SOFT_GL, tools/port-build/src/gl360).
++if(OPENRAC_SOFT_GL)
++  list(REMOVE_ITEM openrac_renderer_sources renderer/gl/gl.cpp renderer/gl/shader.cpp)
++endif()
++add_library(openrac_renderer STATIC ${openrac_renderer_sources})
+ 
+ # A texture pack's KTX2 and SVG pictures (renderer/textures/pack_pictures.h): their own library, so
+ # that the renderer links neither decoder and the test needs no window.
+--- a/port/CMakeLists.txt	2026-12-17 23:14:12.104321649 -0300
++++ b/port/CMakeLists.txt	2026-12-17 22:48:56.634711616 -0300
+@@ -84,6 +84,8 @@
  endif()
  
  option(OPENRAC_PORT_WINDOW "Build the programs that open a window (needs SDL3)" ON)
 +option(OPENRAC_SOFT_REPLAY "Build the software replay of the 360 renderer (headless; the PC harness draws frames to PPM files)" OFF)
++option(OPENRAC_SOFT_GL "Draw the window frontend through the software GL of the 360 replay (the PC harness for the world renderer, M11)" OFF)
  option(OPENRAC_GPU_MARKERS "Compile opt-in Vulkan GPU profiler labels" OFF)
  option(OPENRAC_PORT_GAMES "Build the games from their decompilations (needs Clang and Python 3)" ON)
  option(OPENRAC_PORT_GAMES_IN_ALL "Build the games' programs with the default target, not only when named" ON)
-@@ -739,6 +740,70 @@
+@@ -739,6 +741,90 @@
  add_test(NAME gpu_test_config
           COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/tools/test_gpu_tests.py")
  
@@ -652,9 +684,12 @@
 +# The direct renderer and the texture pool over the software GL (tools/port-build/src/gl360), with
 +# no SDL, imgui or GPU. Its shader text is the port's direct pair, embedded as the renderer reads it
 +# (renderer_shaders.h).
-+if(XSDK OR OPENRAC_SOFT_REPLAY)
++if(XSDK OR OPENRAC_SOFT_REPLAY OR OPENRAC_SOFT_GL)
 +  set(openrac_gl360_dir "${CMAKE_CURRENT_SOURCE_DIR}/../tools/port-build/src/gl360")
 +  set(openrac_360_generated "${CMAKE_CURRENT_BINARY_DIR}/generated")
++  # The window build already embeds the renderer's shaders (Window.cmake), direct pair included;
++  # the replay-only builds generate the direct text alone.
++  if(NOT OPENRAC_SOFT_GL)
 +  file(READ "${CMAKE_CURRENT_SOURCE_DIR}/renderer/shaders/direct.vert" openrac_direct_vert)
 +  file(READ "${CMAKE_CURRENT_SOURCE_DIR}/renderer/shaders/direct.frag" openrac_direct_frag)
 +  file(CONFIGURE OUTPUT "${openrac_360_generated}/renderer_shaders.h" CONTENT
@@ -677,8 +712,11 @@
 +" @ONLY)
 +  add_library(openrac_renderer_360_shader_text STATIC "${openrac_360_generated}/renderer_shaders.cpp")
 +  target_include_directories(openrac_renderer_360_shader_text PUBLIC "${openrac_360_generated}")
++  endif()
 +
-+  add_library(openrac_renderer_360 STATIC
++  # With the window frontend over the software GL, openrac_renderer already compiles the shared
++  # renderer sources; only the software backend is added here.
++  set(openrac_360_shared_sources
 +    renderer/direct/direct.cpp
 +    renderer/gl/framebuffer.cpp
 +    renderer/frame/colour_graph.cpp
@@ -692,11 +730,23 @@
 +    renderer/textures/texture.cpp
 +    renderer/textures/texture_pack.cpp
 +    renderer/textures/texture_pool.cpp
++  )
++  if(OPENRAC_SOFT_GL)
++    set(openrac_360_shared_sources "")
++  endif()
++  # soft_support.cpp stands in for renderer pieces the replay build does not compile; the window
++  # frontend over the software GL has the real ones.
++  set(openrac_360_support_sources "${openrac_gl360_dir}/soft_support.cpp")
++  if(OPENRAC_SOFT_GL)
++    set(openrac_360_support_sources "")
++  endif()
++  add_library(openrac_renderer_360 STATIC
++    ${openrac_360_shared_sources}
++    ${openrac_360_support_sources}
 +    "${openrac_gl360_dir}/soft_gl.cpp"
 +    "${openrac_gl360_dir}/soft_present.cpp"
 +    "${openrac_gl360_dir}/soft_raster.cpp"
 +    "${openrac_gl360_dir}/soft_shader.cpp"
-+    "${openrac_gl360_dir}/soft_support.cpp"
 +    "${openrac_gl360_dir}/soft_vif.cpp"
 +  )
 +  target_include_directories(openrac_renderer_360 PUBLIC
@@ -707,16 +757,18 @@
 +  target_include_directories(openrac_renderer_360 PRIVATE
 +    "${CMAKE_CURRENT_SOURCE_DIR}/../tools/port-build/shim")
 +  target_link_libraries(openrac_renderer_360 PUBLIC
-+    openrac_common openrac_runtime openrac_sharp_cells openrac_renderer_graph
-+    PRIVATE openrac_renderer_360_shader_text)
++    openrac_common openrac_runtime openrac_sharp_cells openrac_renderer_graph)
++  if(NOT OPENRAC_SOFT_GL)
++    target_link_libraries(openrac_renderer_360 PRIVATE openrac_renderer_360_shader_text)
++  endif()
 +  openrac_warnings(openrac_renderer_360)
 +endif()
 +
  # ---- the games, from their decompilations (port/game/*/hostgen.json) ----
  if(OPENRAC_PORT_GAMES)
    include(Games)
---- a/port/common/crash.cpp
-+++ b/port/common/crash.cpp
+--- a/port/common/crash.cpp	2026-12-17 20:25:23.000000000 -0300
++++ b/port/common/crash.cpp	2026-12-15 22:51:31.804845569 -0300
 @@ -1033,7 +1033,7 @@
  }
  
@@ -726,8 +778,8 @@
      thread_local bool done = false;
  
      // One alternate stack per thread; a second call keeps the first.
---- a/port/common/process.cpp
-+++ b/port/common/process.cpp
+--- a/port/common/process.cpp	2026-12-17 20:25:23.000000000 -0300
++++ b/port/common/process.cpp	2026-12-15 21:33:05.999291761 -0300
 @@ -62,13 +62,16 @@
          m.resident = resident * static_cast<std::uint64_t>(sysconf(_SC_PAGESIZE));
      }
@@ -745,8 +797,8 @@
  
      return m;
  }
---- a/port/common/slow_cpu.cpp
-+++ b/port/common/slow_cpu.cpp
+--- a/port/common/slow_cpu.cpp	2026-12-17 20:25:23.000000000 -0300
++++ b/port/common/slow_cpu.cpp	2026-12-15 21:33:10.004240164 -0300
 @@ -11,7 +11,7 @@
  #include <chrono>
  #include <utility>
@@ -766,8 +818,8 @@
      return -1.0;
  #else
      timespec now{};
---- a/port/common/system_info.cpp
-+++ b/port/common/system_info.cpp
+--- a/port/common/system_info.cpp	2026-12-17 20:25:23.000000000 -0300
++++ b/port/common/system_info.cpp	2026-12-15 21:34:41.157107842 -0300
 @@ -21,9 +21,11 @@
  #include <sys/sysctl.h>
  #include <sys/utsname.h>
@@ -825,8 +877,8 @@
  
      // No system call answered.
      return 0;
---- a/port/game/common/debug_menu.cpp
-+++ b/port/game/common/debug_menu.cpp
+--- a/port/game/common/debug_menu.cpp	2026-12-17 20:25:23.000000000 -0300
++++ b/port/game/common/debug_menu.cpp	2026-12-16 05:09:45.633186284 -0300
 @@ -125,11 +125,11 @@
  // Writes a 12-byte list item at `at`: label at +0, action at +2, arg at +4, sublabel and timer at
  // +8 and +10, cleared (documented: the layout above).
@@ -925,8 +977,8 @@
      }
  }
  
---- a/port/game/common/exit_menu.cpp
-+++ b/port/game/common/exit_menu.cpp
+--- a/port/game/common/exit_menu.cpp	2026-12-17 20:25:23.000000000 -0300
++++ b/port/game/common/exit_menu.cpp	2026-12-16 05:09:45.685735852 -0300
 @@ -89,7 +89,7 @@
  
  // Returns the 32-bit word of game memory at `at`.
@@ -1029,8 +1081,8 @@
      }
  }
  
---- a/port/game/common/include/openrac/frame.h
-+++ b/port/game/common/include/openrac/frame.h
+--- a/port/game/common/include/openrac/frame.h	2026-12-17 20:25:23.000000000 -0300
++++ b/port/game/common/include/openrac/frame.h	2026-12-16 17:23:35.828667019 -0300
 @@ -136,7 +136,7 @@
  
      gaddr at;
@@ -1040,8 +1092,8 @@
      openrac_frame_anchor(openrac_frame_ram_cursor(at));
  }
  
---- a/port/game/common/lib/graph.c
-+++ b/port/game/common/lib/graph.c
+--- a/port/game/common/lib/graph.c	2026-12-17 20:25:23.000000000 -0300
++++ b/port/game/common/lib/graph.c	2026-12-16 17:23:35.816725174 -0300
 @@ -37,7 +37,7 @@
          for (int i = 0; i < 4; i++) {
              /* A null pointer means the caller does not want that offset. */
@@ -1095,8 +1147,8 @@
 +    openrac_st_u32(G(channel), chcr);
      openrac_game_run_dmac_handlers(channel_id);
  }
---- a/port/game/common/lib/hud_edges.h
-+++ b/port/game/common/lib/hud_edges.h
+--- a/port/game/common/lib/hud_edges.h	2026-12-17 20:25:23.000000000 -0300
++++ b/port/game/common/lib/hud_edges.h	2026-12-16 05:09:45.676970563 -0300
 @@ -40,7 +40,7 @@
      /* Each element moves out before the game draws, by its anchor's side. */
      for (int i = 0; i < SLOTS; i++) {
@@ -1122,8 +1174,8 @@
 +        ({ gaddr pa_ = (gaddr)(slots + (gaddr)i * SLOT_BYTES + SLOT_X); int32_t v_ = openrac_ld_s32((const void*)G(pa_)); v_ -= ( moved[i]); openrac_st_s32((void*)G(pa_), v_); v_; });
      }
  }
---- a/port/game/common/lib/kernel.c
-+++ b/port/game/common/lib/kernel.c
+--- a/port/game/common/lib/kernel.c	2026-12-17 20:25:23.000000000 -0300
++++ b/port/game/common/lib/kernel.c	2026-12-16 15:29:42.346944109 -0300
 @@ -256,7 +256,7 @@
          /* A slot no CreateSema holds is free. */
          if (!sema_used[i]) {
@@ -1258,8 +1310,8 @@
  
          /* A null string writes nothing. */
          if (text != 0) {
---- a/port/game/common/lib/mc.c
-+++ b/port/game/common/lib/mc.c
+--- a/port/game/common/lib/mc.c	2026-12-17 20:25:23.000000000 -0300
++++ b/port/game/common/lib/mc.c	2026-12-17 02:43:01.089877005 -0300
 @@ -47,6 +47,18 @@
  #define make_dir(p) mkdir((p), 0755)
  #endif
@@ -1404,8 +1456,8 @@
      }
  
      return 1;
---- a/port/game/common/lib/moby_snapshot.cpp
-+++ b/port/game/common/lib/moby_snapshot.cpp
+--- a/port/game/common/lib/moby_snapshot.cpp	2026-12-17 20:25:23.000000000 -0300
++++ b/port/game/common/lib/moby_snapshot.cpp	2026-12-16 17:23:50.317373749 -0300
 @@ -23,10 +23,18 @@
  // Returns the `T` at game address `address`, read byte by byte so any alignment works.
  template <typename T>
@@ -1427,8 +1479,8 @@
  }
  
  // Returns the keyframe at game address `address`, or nothing when it is out of RAM or does not
---- a/port/game/common/lib/pad.c
-+++ b/port/game/common/lib/pad.c
+--- a/port/game/common/lib/pad.c	2026-12-17 20:25:23.000000000 -0300
++++ b/port/game/common/lib/pad.c	2026-12-16 17:23:35.828153207 -0300
 @@ -35,7 +35,7 @@
   * sockets up gave the second setup socket 1, the empty second port, and every button stopped. */
  int openrac_lib_scePad2CreateSocket(gaddr params, gaddr work) { /* scePad2CreateSocket */
@@ -1447,8 +1499,8 @@
      return 4;
  }
  
---- a/port/game/common/lib/sound_engine.cpp
-+++ b/port/game/common/lib/sound_engine.cpp
+--- a/port/game/common/lib/sound_engine.cpp	2026-12-17 20:25:23.000000000 -0300
++++ b/port/game/common/lib/sound_engine.cpp	2026-12-16 19:41:03.470069249 -0300
 @@ -5,6 +5,7 @@
  // behind a lock, since the audio output renders on its own thread.
  
@@ -1495,8 +1547,8 @@
          end = std::max<std::size_t>(end, std::size_t{offset} + size);
      }
  
---- a/port/game/common/lib/ui_quad.h
-+++ b/port/game/common/lib/ui_quad.h
+--- a/port/game/common/lib/ui_quad.h	2026-12-17 20:25:23.000000000 -0300
++++ b/port/game/common/lib/ui_quad.h	2026-12-16 05:09:45.683449699 -0300
 @@ -19,14 +19,14 @@
   * one A+D register, and the A+D write of `value` to the GS NOP register (0x7F), which draws nothing.
   * Returns the write pointer after it. */
@@ -1533,8 +1585,8 @@
  
      return 1;
  }
---- a/port/game/common/lib/vu0.c
-+++ b/port/game/common/lib/vu0.c
+--- a/port/game/common/lib/vu0.c	2026-12-17 20:25:23.000000000 -0300
++++ b/port/game/common/lib/vu0.c	2026-12-16 17:23:35.827777908 -0300
 @@ -27,7 +27,7 @@
      r[b][a] = -s;
      r[b][b] = c;
@@ -1553,8 +1605,8 @@
  }
  
  void openrac_lib_sceVu0RotMatrixZ(gaddr m0, gaddr m1, float rz) {
---- a/port/game/common/lib/wide_view_lists.h
-+++ b/port/game/common/lib/wide_view_lists.h
+--- a/port/game/common/lib/wide_view_lists.h	2026-12-17 20:25:23.000000000 -0300
++++ b/port/game/common/lib/wide_view_lists.h	2026-12-16 17:23:35.828434545 -0300
 @@ -39,10 +39,7 @@
  
  /* Reads the float at `at` in game memory. */
@@ -1599,8 +1651,8 @@
              return 0;
          }
      }
---- a/port/game/common/main.cpp
-+++ b/port/game/common/main.cpp
+--- a/port/game/common/main.cpp	2026-12-17 20:25:23.000000000 -0300
++++ b/port/game/common/main.cpp	2026-12-16 18:45:51.764583529 -0300
 @@ -58,6 +58,10 @@
  #include "common/stats.h"
  #include "common/system_info.h"
@@ -1637,8 +1689,8 @@
  #if defined(OPENRAC_IOS)
      auto ios_arguments = openrac::platform::ios_arguments();
      std::vector<char*> ios_argv;
---- a/port/game/common/mod_library.cpp
-+++ b/port/game/common/mod_library.cpp
+--- a/port/game/common/mod_library.cpp	2026-12-17 20:25:23.000000000 -0300
++++ b/port/game/common/mod_library.cpp	2026-12-15 21:42:20.520622083 -0300
 @@ -20,7 +20,7 @@
  #if defined(__APPLE__)
  #include <sys/mount.h>
@@ -1666,8 +1718,8 @@
      // A library another user could swap is refused before it runs.
      if (const std::string why = writable_by_others(path); !why.empty()) {
          error = why;
---- a/port/game/common/mod_menu.cpp
-+++ b/port/game/common/mod_menu.cpp
+--- a/port/game/common/mod_menu.cpp	2026-12-17 20:25:23.000000000 -0300
++++ b/port/game/common/mod_menu.cpp	2026-12-16 05:09:45.695577990 -0300
 @@ -116,11 +116,11 @@
  // Writes an Options list item at `at`: the label's text id, the action and its word, then a
  // sublabel and a timer of 0 (debug_menu.cpp's layout of a 12-byte item).
@@ -1763,8 +1815,8 @@
  
      // Only pages this module copied are a mod's; any other page is the game'g_state.
      for (int i = 0; i < g_state.made; ++i) {
---- a/port/game/common/mod_scripts.cpp
-+++ b/port/game/common/mod_scripts.cpp
+--- a/port/game/common/mod_scripts.cpp	2026-12-17 20:25:23.000000000 -0300
++++ b/port/game/common/mod_scripts.cpp	2026-12-16 17:38:38.349414593 -0300
 @@ -325,7 +325,7 @@
  // Pushes the value of `kind` at game address `address`, raising an error past game RAM.
  void push_memory(lua_State* lua, std::uint8_t kind, std::uint32_t address) {
@@ -1794,8 +1846,8 @@
              auto* p = static_cast<Pvars*>(lua_newuserdata(lua, sizeof(Pvars)));
  
              *p = {&m->classes[i], base};
---- a/port/game/common/mod_ui.cpp
-+++ b/port/game/common/mod_ui.cpp
+--- a/port/game/common/mod_ui.cpp	2026-12-17 20:25:23.000000000 -0300
++++ b/port/game/common/mod_ui.cpp	2026-12-16 05:59:49.746364048 -0300
 @@ -338,12 +338,12 @@
  
  // Returns the 32-bit word at `at` in game memory.
@@ -2217,8 +2269,8 @@
      const int game = settled ? game_page_of(word(fe->page_menu + kCurrent)) : -1;
  
      // A new game page, or a new mod page on it, changes the page shown.
---- a/port/game/common/options_menu.cpp
-+++ b/port/game/common/options_menu.cpp
+--- a/port/game/common/options_menu.cpp	2026-12-17 20:25:23.000000000 -0300
++++ b/port/game/common/options_menu.cpp	2026-12-16 06:01:10.555714638 -0300
 @@ -190,7 +190,7 @@
      }
  
@@ -2626,8 +2678,8 @@
      );
  }
  
---- a/port/game/common/program/game_host.cpp
-+++ b/port/game/common/program/game_host.cpp
+--- a/port/game/common/program/game_host.cpp	2026-12-17 20:25:23.000000000 -0300
++++ b/port/game/common/program/game_host.cpp	2026-12-17 19:45:57.156818445 -0300
 @@ -57,6 +57,12 @@
  #include "scene/moby_pose.h"
  #include "settings.h"
@@ -2759,8 +2811,8 @@
      });
  }
  
---- a/port/game/common/program/options.cpp
-+++ b/port/game/common/program/options.cpp
+--- a/port/game/common/program/options.cpp	2026-12-17 20:25:23.000000000 -0300
++++ b/port/game/common/program/options.cpp	2026-12-16 01:10:54.551100923 -0300
 @@ -408,6 +408,15 @@
          return;
      }
@@ -2777,8 +2829,8 @@
      // The variable is set, so its folder is the data folder.
      if (const std::optional<std::string_view> data = env::value(env::Var::Data)) {
          o.data = *data;
---- a/port/game/common/program/tools.cpp
-+++ b/port/game/common/program/tools.cpp
+--- a/port/game/common/program/tools.cpp	2026-12-17 20:25:23.000000000 -0300
++++ b/port/game/common/program/tools.cpp	2026-12-15 22:51:31.776846037 -0300
 @@ -221,12 +221,15 @@
  // Starts the watch over the blanks, once, from the game's thread. A pause (F5) holds the game
  // inside a blank, which looks the same: the switch is for scripted runs.
@@ -2796,8 +2848,8 @@
      sigemptyset(&action.sa_mask);
      sigaction(SIGUSR2, &action, nullptr);
      // The watcher thread checks the blanks twice a second and ends after it signals the game once.
---- a/port/game/common/program/vsync.cpp
-+++ b/port/game/common/program/vsync.cpp
+--- a/port/game/common/program/vsync.cpp	2026-12-17 20:25:23.000000000 -0300
++++ b/port/game/common/program/vsync.cpp	2026-12-17 22:39:41.025245441 -0300
 @@ -17,6 +17,7 @@
  #include <cstdlib>
  #include <cstring>
@@ -2806,12 +2858,15 @@
  #include <optional>
  #include <span>
  #include <string>
-@@ -34,6 +35,12 @@
+@@ -34,6 +35,15 @@
  #include "openrac/guest.h"
  #include "openrac/memory.h"
  #include "openrac/sound_engine.h"
 +#if defined(__XSDK__)
 +#include "rac/platform/video.h"
++#endif
++#if defined(OPENRAC_SOFT_GL)
++#include "soft_gl.h"
 +#endif
 +#if defined(OPENRAC_SOFT_REPLAY)
 +#include "soft_present.h"
@@ -2819,7 +2874,7 @@
  #include "program/control.h"
  #include "program/moby_states.h"
  #include "program/program.h"
-@@ -117,7 +124,7 @@
+@@ -117,7 +127,7 @@
      // Each kind fails in its own way; an unknown kind does nothing.
      if (k == "segv") {
          // 0x0F000000 is past the game's memory, so the access is not mapped (assumed).
@@ -2828,7 +2883,7 @@
      } else if (k == "host") {
          // Address 16 of the host is never mapped.
          // NOLINTNEXTLINE(performance-no-int-to-ptr): the test needs a host address that is never mapped
-@@ -234,7 +241,7 @@
+@@ -234,7 +244,7 @@
              && now < static_cast<std::int64_t>(frame + length)) {
              const std::uint32_t word = static_cast<std::uint32_t>(value);
  
@@ -2837,7 +2892,7 @@
          }
  
          // The next entry follows a comma; with none, the script is done.
-@@ -243,6 +250,41 @@
+@@ -243,6 +253,41 @@
      }
  }
  
@@ -2879,7 +2934,7 @@
  // When the game's work for the next tick began: the end of the wait before it (the clock's epoch
  // before the first).
  // NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables): kept between calls of end_game_tick, a free function of program.h, as g_next_frame is
-@@ -345,8 +387,9 @@
+@@ -345,8 +390,9 @@
      const openrac_front_end* fe = openrac_game_front_end;
  
      // Only a game with the choice has it set back, and only when it reads 50 Hz.
@@ -2891,7 +2946,7 @@
      }
  }
  
-@@ -605,7 +648,7 @@
+@@ -605,7 +651,7 @@
  // The start value and the multiplier are FNV-1a's 64-bit ones (documented).
  std::uint64_t hash_words(unsigned long address, unsigned long count) {
      std::uint64_t hash = 0xcbf29ce484222325ull;
@@ -2900,7 +2955,7 @@
      unsigned long n = count;
  
      // Two words, 8 bytes, a lane; the shift by 29 mixes the high bits down.
-@@ -664,7 +707,7 @@
+@@ -664,7 +710,7 @@
          const gaddr at_word = static_cast<gaddr>(address + 4 * i);
          const gaddr from = watched_address(kind, at_word);
  
@@ -2909,7 +2964,28 @@
          float f = 0.0f;
  
          std::memcpy(&f, &w, 4);
-@@ -888,6 +931,17 @@
+@@ -876,6 +922,20 @@
+ }  // namespace
+ 
+ int end_game_tick() {
++#if defined(OPENRAC_SOFT_GL)
++    // The M11 harness: the software GL's default framebuffer is the frontend's window picture
++    // (the blit at present lands here), at the largest output the display supports. Its dump
++    // writes it to a PPM (OPENRAC_SOFT_GL_DUMP, soft_gl.cpp).
++    static bool soft_screen_set = false;
++    if (!soft_screen_set) {
++        soft_screen_set = true;
++        static std::vector<std::uint32_t> soft_pixels(1920 * 1080);
++        static std::vector<float> soft_depth(1920 * 1080);
++        openrac::soft::set_screen(
++            {soft_pixels.data(), soft_depth.data(), 1920, 1080, 1920}
++        );
++    }
++#endif
+ #ifdef OPENRAC_FRONTEND
+     // The game's work for this tick, for OPENRAC_MOTION_LOG: from the end of the last wait to here.
+     const double tick_work =
+@@ -888,6 +948,17 @@
  #endif
  
      yield_tick();
@@ -2927,8 +3003,8 @@
      const TickPicture picture = take_picture();
      const Resume resume{};
  
---- a/port/game/rac1/host/boot.c
-+++ b/port/game/rac1/host/boot.c
+--- a/port/game/rac1/host/boot.c	2026-12-17 20:25:23.000000000 -0300
++++ b/port/game/rac1/host/boot.c	2026-12-16 05:09:45.600066319 -0300
 @@ -49,7 +49,7 @@
      const int gadgets = strcmp(what, "gadgets") == 0 || strcmp(what, "all") == 0;
  
@@ -3082,8 +3158,8 @@
      }
  }
  
---- a/port/game/rac1/host/boot_picture.c
-+++ b/port/game/rac1/host/boot_picture.c
+--- a/port/game/rac1/host/boot_picture.c	2026-12-17 20:25:23.000000000 -0300
++++ b/port/game/rac1/host/boot_picture.c	2026-12-16 05:09:45.536649608 -0300
 @@ -44,7 +44,7 @@
   * loads, 448 lines on PAL (416 otherwise), then a TEXFLUSH. */
  void func_00201AF0(unsigned int image) {
@@ -3101,8 +3177,8 @@
 +    draw_picture((gaddr)image, openrac_ld_s32((const void*)G(OPENRAC_DATA(SCREEN_LINES))));
  }
  #endif
---- a/port/game/rac1/host/callback_lists.c
-+++ b/port/game/rac1/host/callback_lists.c
+--- a/port/game/rac1/host/callback_lists.c	2026-12-17 20:25:23.000000000 -0300
++++ b/port/game/rac1/host/callback_lists.c	2026-12-16 05:09:45.601744557 -0300
 @@ -15,13 +15,13 @@
  
  /* Adds (`fn`, `arg`) to the list whose count is at `count_at` and pairs at `fns` and `args`. */
@@ -3121,8 +3197,8 @@
      }
  }
  
---- a/port/game/rac1/host/camera.c
-+++ b/port/game/rac1/host/camera.c
+--- a/port/game/rac1/host/camera.c	2026-12-17 20:25:23.000000000 -0300
++++ b/port/game/rac1/host/camera.c	2026-12-16 05:18:49.412526255 -0300
 @@ -15,18 +15,18 @@
   * return-0 place of the stub, so the moby was never made. */
  void func_001EC210(gaddr cam) {
@@ -3149,8 +3225,8 @@
      }
  }
  #endif
---- a/port/game/rac1/host/camera_latch.c
-+++ b/port/game/rac1/host/camera_latch.c
+--- a/port/game/rac1/host/camera_latch.c	2026-12-17 20:25:23.000000000 -0300
++++ b/port/game/rac1/host/camera_latch.c	2026-12-16 05:09:45.534326856 -0300
 @@ -42,14 +42,14 @@
  /* FollowCamera_ReadStickInput: the game's read, then the camera it read for noted. */
  void func_L00_002E9E60(gaddr camera, gaddr yaw, gaddr pitch) {
@@ -3212,8 +3288,8 @@
      float turned = 0.0f;
  
      /* A tick at a time; the last tick counts only its part. */
---- a/port/game/rac1/host/camera_override.c
-+++ b/port/game/rac1/host/camera_override.c
+--- a/port/game/rac1/host/camera_override.c	2026-12-17 20:25:23.000000000 -0300
++++ b/port/game/rac1/host/camera_override.c	2026-12-16 05:09:45.535165856 -0300
 @@ -113,14 +113,14 @@
      }
      /* scale_ticks (func_001F9850): n * frame_scale + 0.5, truncated, as the game's own calls get
@@ -3251,8 +3327,8 @@
              float* p = (float*)G(OPENRAC_DATA(CAMERA_POS));
              float* w = (float*)G(OPENRAC_DATA(CAMERA_ROWS));
  
---- a/port/game/rac1/host/camera_script.c
-+++ b/port/game/rac1/host/camera_script.c
+--- a/port/game/rac1/host/camera_script.c	2026-12-17 20:25:23.000000000 -0300
++++ b/port/game/rac1/host/camera_script.c	2026-12-16 05:09:45.576321887 -0300
 @@ -93,30 +93,30 @@
  
  /* Writes `v` at `at` as the game's four-float vector, the fourth 0. */
@@ -3330,8 +3406,8 @@
  
      /* No camera up gives no view to start from, so the show is refused. */
      if (camera == 0) {
---- a/port/game/rac1/host/collision.c
-+++ b/port/game/rac1/host/collision.c
+--- a/port/game/rac1/host/collision.c	2026-12-17 20:25:23.000000000 -0300
++++ b/port/game/rac1/host/collision.c	2026-12-16 17:04:51.633573656 -0300
 @@ -87,11 +87,11 @@
  
  #define U8(a) GREF(uint8_t, (a))
@@ -4371,8 +4447,8 @@
          moby_triangles(x, &s);
      }
  
---- a/port/game/rac1/host/collision_check.c
-+++ b/port/game/rac1/host/collision_check.c
+--- a/port/game/rac1/host/collision_check.c	2026-12-17 20:25:23.000000000 -0300
++++ b/port/game/rac1/host/collision_check.c	2026-12-16 05:18:49.412984852 -0300
 @@ -119,15 +119,15 @@
  /* Finishes a transfer the translation started on DMA channel `ch`: to the scratchpad with
   * `to_spr`, else from it. */
@@ -4475,8 +4551,8 @@
      g_count = 0;
      g_logging = 1;
      const int want = run_shadow(kind, a);
---- a/port/game/rac1/host/crash_state.c
-+++ b/port/game/rac1/host/crash_state.c
+--- a/port/game/rac1/host/crash_state.c	2026-12-17 20:25:23.000000000 -0300
++++ b/port/game/rac1/host/crash_state.c	2026-12-16 05:09:45.582733673 -0300
 @@ -62,7 +62,7 @@
  
      gaddr m = func_0020E6B8();
@@ -4544,8 +4620,8 @@
      }
  
      return 1;
---- a/port/game/rac1/host/destinations.c
-+++ b/port/game/rac1/host/destinations.c
+--- a/port/game/rac1/host/destinations.c	2026-12-17 20:25:23.000000000 -0300
++++ b/port/game/rac1/host/destinations.c	2026-12-16 05:09:45.548719795 -0300
 @@ -55,7 +55,7 @@
  
      /* The game's own planets first, in gGalaxyList's order. */
@@ -4735,8 +4811,8 @@
          }
      }
  
---- a/port/game/rac1/host/effect_quad.c
-+++ b/port/game/rac1/host/effect_quad.c
+--- a/port/game/rac1/host/effect_quad.c	2026-12-17 20:25:23.000000000 -0300
++++ b/port/game/rac1/host/effect_quad.c	2026-12-16 17:40:13.300274229 -0300
 @@ -29,7 +29,7 @@
  static uint32_t effect_texture_source(uint64_t tex0, uint32_t* pixels, uint32_t* clut) {
      return openrac_effect_texture(
@@ -4755,8 +4831,8 @@
  
          /* Each corner through the matrix. */
          for (int k = 0; k < 4; ++k) {
---- a/port/game/rac1/host/figure_items.c
-+++ b/port/game/rac1/host/figure_items.c
+--- a/port/game/rac1/host/figure_items.c	2026-12-17 20:25:23.000000000 -0300
++++ b/port/game/rac1/host/figure_items.c	2026-12-16 05:09:45.595015103 -0300
 @@ -160,7 +160,7 @@
   * same). */
  static int alive(gaddr moby, int32_t oclass) {
@@ -5151,8 +5227,8 @@
  
      return length > 0 ? GREF(uint8_t, chain + 4u + length - 1u) : -1;
  }
---- a/port/game/rac1/host/figure_shots.c
-+++ b/port/game/rac1/host/figure_shots.c
+--- a/port/game/rac1/host/figure_shots.c	2026-12-17 20:25:23.000000000 -0300
++++ b/port/game/rac1/host/figure_shots.c	2026-12-16 05:09:45.546634702 -0300
 @@ -195,21 +195,21 @@
  
  /* The moby in the hero's hand. */
@@ -5453,8 +5529,8 @@
  
      /* The Visibomb's missile and the drones are a player's shots with no owner field. */
      if (oclass == CLASS_VISIBOMB_MISSILE || oclass == CLASS_DRONE) {
---- a/port/game/rac1/host/flight_pictures.c
-+++ b/port/game/rac1/host/flight_pictures.c
+--- a/port/game/rac1/host/flight_pictures.c	2026-12-17 20:25:23.000000000 -0300
++++ b/port/game/rac1/host/flight_pictures.c	2026-12-16 05:09:45.528200184 -0300
 @@ -41,8 +41,8 @@
  
  /* Returns whether the texture at `at` is an 8-bit texture of `width` by `height` with one level. */
@@ -5727,8 +5803,8 @@
          ship_picture(screen, d);
      }
  
---- a/port/game/rac1/host/foreign_class.c
-+++ b/port/game/rac1/host/foreign_class.c
+--- a/port/game/rac1/host/foreign_class.c	2026-12-17 20:25:23.000000000 -0300
++++ b/port/game/rac1/host/foreign_class.c	2026-12-16 05:09:45.603718547 -0300
 @@ -128,7 +128,7 @@
  static int world_of(int oclass, gaddr moby) {
      int best = -1;
@@ -5835,8 +5911,8 @@
                  b->moby = m;
                  break;
              }
---- a/port/game/rac1/host/frame_list_owner.h
-+++ b/port/game/rac1/host/frame_list_owner.h
+--- a/port/game/rac1/host/frame_list_owner.h	2026-12-17 20:25:23.000000000 -0300
++++ b/port/game/rac1/host/frame_list_owner.h	2026-12-16 17:40:13.300069283 -0300
 @@ -17,7 +17,7 @@
      rebuild();
      gaddr root;
@@ -5846,8 +5922,8 @@
      openrac_frame_list_begin(root);
  }
  
---- a/port/game/rac1/host/front_end.c
-+++ b/port/game/rac1/host/front_end.c
+--- a/port/game/rac1/host/front_end.c	2026-12-17 20:25:23.000000000 -0300
++++ b/port/game/rac1/host/front_end.c	2026-12-16 05:09:45.600616275 -0300
 @@ -65,7 +65,7 @@
          return;
      }
@@ -5874,8 +5950,8 @@
  }
  
  /* HeroAttachState is resident and uses the same slot layout in PAL and NTSC
---- a/port/game/rac1/host/hand.c
-+++ b/port/game/rac1/host/hand.c
+--- a/port/game/rac1/host/hand.c	2026-12-17 20:25:23.000000000 -0300
++++ b/port/game/rac1/host/hand.c	2026-12-16 17:04:51.634072534 -0300
 @@ -179,9 +179,9 @@
  void func_00235118(void) {
      uint32_t fences;
@@ -5960,8 +6036,8 @@
      }
  
      func_0023B5D0(moby);
---- a/port/game/rac1/host/hero_anim_guard.c
-+++ b/port/game/rac1/host/hero_anim_guard.c
+--- a/port/game/rac1/host/hero_anim_guard.c	2026-12-17 20:25:23.000000000 -0300
++++ b/port/game/rac1/host/hero_anim_guard.c	2026-12-16 05:09:45.608044203 -0300
 @@ -22,13 +22,13 @@
  /* Returns nonzero when class `pclass` has sequence `seq` in its table. */
  static int has_sequence(gaddr pclass, int seq) {
@@ -5979,8 +6055,8 @@
  
      /* A class that lacks the sequence: swimming, or nothing. */
      if (pclass != 0 && !has_sequence(pclass, seq)) {
---- a/port/game/rac1/host/hero_attachments.c
-+++ b/port/game/rac1/host/hero_attachments.c
+--- a/port/game/rac1/host/hero_attachments.c	2026-12-17 20:25:23.000000000 -0300
++++ b/port/game/rac1/host/hero_attachments.c	2026-12-17 00:31:39.871440777 -0300
 @@ -7,14 +7,34 @@
  
  #include <string.h>
@@ -6035,8 +6111,8 @@
              continue;
          }
  
---- a/port/game/rac1/host/hero_down.c
-+++ b/port/game/rac1/host/hero_down.c
+--- a/port/game/rac1/host/hero_down.c	2026-12-17 20:25:23.000000000 -0300
++++ b/port/game/rac1/host/hero_down.c	2026-12-16 05:09:45.601359072 -0300
 @@ -75,7 +75,7 @@
      /* A mod holds, and the hero is not on a ride: a death on his feet stays down. */
      if (down.hold && GREF(uint8_t, HERO_VEHICLE) == 0) {
@@ -6091,8 +6167,8 @@
          return;
      }
  
---- a/port/game/rac1/host/hero_grab.c
-+++ b/port/game/rac1/host/hero_grab.c
+--- a/port/game/rac1/host/hero_grab.c	2026-12-17 20:25:23.000000000 -0300
++++ b/port/game/rac1/host/hero_grab.c	2026-12-16 15:44:06.982474752 -0300
 @@ -130,10 +130,10 @@
  void rac1_hero_guard_begin(void) {
      guard.on = 1;
@@ -6268,8 +6344,8 @@
              reset_in_state(STATE_STANDING);
          }
  
---- a/port/game/rac1/host/hero_place.c
-+++ b/port/game/rac1/host/hero_place.c
+--- a/port/game/rac1/host/hero_place.c	2026-12-17 20:25:23.000000000 -0300
++++ b/port/game/rac1/host/hero_place.c	2026-12-16 05:09:45.596088006 -0300
 @@ -99,10 +99,10 @@
  
  /* Writes (`x`, `y`, `z`) at `at` as the game's four-float vector, the fourth 0. */
@@ -6353,8 +6429,8 @@
 +        ({ int32_t v_ = ( PLACED_TICKS); openrac_st_s32((void*)G(HERO_INVULNERABLE), v_); v_; });
      }
  }
---- a/port/game/rac1/host/hud.c
-+++ b/port/game/rac1/host/hud.c
+--- a/port/game/rac1/host/hud.c	2026-12-17 20:25:23.000000000 -0300
++++ b/port/game/rac1/host/hud.c	2026-12-16 05:35:58.557681098 -0300
 @@ -44,8 +44,12 @@
  };
  
@@ -6482,8 +6558,8 @@
  
      return 1;
  }
---- a/port/game/rac1/host/hud_panels.c
-+++ b/port/game/rac1/host/hud_panels.c
+--- a/port/game/rac1/host/hud_panels.c	2026-12-17 20:25:23.000000000 -0300
++++ b/port/game/rac1/host/hud_panels.c	2026-12-16 05:09:45.560776672 -0300
 @@ -53,15 +53,15 @@
      const int vehicle = GREF(uint8_t, HERO + 0x20A4);
  
@@ -6533,8 +6609,8 @@
  
      return result;
  }
---- a/port/game/rac1/host/item_pose.c
-+++ b/port/game/rac1/host/item_pose.c
+--- a/port/game/rac1/host/item_pose.c	2026-12-17 20:25:23.000000000 -0300
++++ b/port/game/rac1/host/item_pose.c	2026-12-16 05:09:45.563980808 -0300
 @@ -43,7 +43,7 @@
          return fallback;
      }
@@ -6705,8 +6781,8 @@
 +    ({ int32_t v_ = ( 0); openrac_st_s32((void*)G(moby + 0x54), v_); v_; });
 +    ({ int32_t v_ = ( 0); openrac_st_s32((void*)G(moby + 0x50), v_); v_; });
  }
---- a/port/game/rac1/host/letterbox.c
-+++ b/port/game/rac1/host/letterbox.c
+--- a/port/game/rac1/host/letterbox.c	2026-12-17 20:25:23.000000000 -0300
++++ b/port/game/rac1/host/letterbox.c	2026-12-16 05:09:45.533477119 -0300
 @@ -79,8 +79,8 @@
      /* Back from the cursor a quadword at a time, at most 64 KiB, for the last ref tag. */
      for (gaddr a = before; a >= 16u && before - a < 0x10000u; a -= 16u) {
@@ -6777,8 +6853,8 @@
      }
  }
  #endif
---- a/port/game/rac1/host/metal_detect.c
-+++ b/port/game/rac1/host/metal_detect.c
+--- a/port/game/rac1/host/metal_detect.c	2026-12-17 20:25:23.000000000 -0300
++++ b/port/game/rac1/host/metal_detect.c	2026-12-16 05:09:45.564524666 -0300
 @@ -36,24 +36,24 @@
  void rac1_metal_detect(gaddr moby) {
      /* No mod to ask, or a moby other than the detector: nothing to do. */
@@ -6811,8 +6887,8 @@
 +        ({ float v_ = ( 1.0f); openrac_st_f32((void*)G(HERO_DETECTOR_DISTANCE), v_); v_; });
      }
  }
---- a/port/game/rac1/host/moby_class.c
-+++ b/port/game/rac1/host/moby_class.c
+--- a/port/game/rac1/host/moby_class.c	2026-12-17 20:25:23.000000000 -0300
++++ b/port/game/rac1/host/moby_class.c	2026-12-16 05:09:45.596726993 -0300
 @@ -33,7 +33,7 @@
      const gaddr resources = OPENRAC_DATA(RAC1_ADDR(0x001B3580u));
      const gaddr updates = OPENRAC_DATA(RAC1_ADDR(0x001B3900u));
@@ -6870,8 +6946,8 @@
 +        ({ uint32_t v_ = ( callbacks); openrac_st_u32((void*)G(class_resource + 0x2Cu), v_); v_; });
      }
  }
---- a/port/game/rac1/host/moby_grid.c
-+++ b/port/game/rac1/host/moby_grid.c
+--- a/port/game/rac1/host/moby_grid.c	2026-12-17 20:25:23.000000000 -0300
++++ b/port/game/rac1/host/moby_grid.c	2026-12-16 05:27:40.156848306 -0300
 @@ -10,7 +10,7 @@
  #include "rac1.h"
  
@@ -7109,8 +7185,8 @@
 -    return base + GRID_POOL + GREF(uint32_t, cell) * GRID_BLOCK_SIZE;
 +    return base + GRID_POOL + openrac_ld_u32((const void*)G(cell)) * GRID_BLOCK_SIZE;
  }
---- a/port/game/rac1/host/moby_pool.c
-+++ b/port/game/rac1/host/moby_pool.c
+--- a/port/game/rac1/host/moby_pool.c	2026-12-17 20:25:23.000000000 -0300
++++ b/port/game/rac1/host/moby_pool.c	2026-12-16 05:09:45.606545483 -0300
 @@ -74,11 +74,11 @@
  static void map_spawn(gaddr header) {
      /* Only a mounted map's own level moves the hero's start. */
@@ -7398,8 +7474,8 @@
      }
  
      return first;
---- a/port/game/rac1/host/options.c
-+++ b/port/game/rac1/host/options.c
+--- a/port/game/rac1/host/options.c	2026-12-17 20:25:23.000000000 -0300
++++ b/port/game/rac1/host/options.c	2026-12-16 05:09:45.585847176 -0300
 @@ -80,7 +80,7 @@
              /* None remembered (-1), or a volume past the loudest in a hand-edited file: the
               * game's own value stays. */
@@ -7452,8 +7528,8 @@
          }
      }
  }
---- a/port/game/rac1/host/pad_state.c
-+++ b/port/game/rac1/host/pad_state.c
+--- a/port/game/rac1/host/pad_state.c	2026-12-17 20:25:23.000000000 -0300
++++ b/port/game/rac1/host/pad_state.c	2026-12-16 05:43:32.470754516 -0300
 @@ -46,22 +46,22 @@
  
  /* init_pads: the pad record's socket is its port, its profiles still to read. */
@@ -7513,8 +7589,8 @@
          }
      }
  
---- a/port/game/rac1/host/particles.c
-+++ b/port/game/rac1/host/particles.c
+--- a/port/game/rac1/host/particles.c	2026-12-17 20:25:23.000000000 -0300
++++ b/port/game/rac1/host/particles.c	2026-12-16 17:40:13.299814544 -0300
 @@ -63,7 +63,7 @@
  
  /* scale_ticks (func_001F9850): n times the factor at 0x15EE60, plus a half, truncated. */
@@ -7533,8 +7609,8 @@
  
      return at;
  }
---- a/port/game/rac1/host/play.c
-+++ b/port/game/rac1/host/play.c
+--- a/port/game/rac1/host/play.c	2026-12-17 20:25:23.000000000 -0300
++++ b/port/game/rac1/host/play.c	2026-12-16 17:04:51.634380767 -0300
 @@ -169,7 +169,7 @@
  
  /* Returns 1 while a level is loaded and its loop has not been told to end. */
@@ -8052,8 +8128,8 @@
      const uint64_t total =
          (uint64_t)SAVE_HEADER + (uint64_t)parts[0] + SAVE_LEVEL_PARTS * (uint64_t)parts[1];
  
---- a/port/game/rac1/host/render_native.c
-+++ b/port/game/rac1/host/render_native.c
+--- a/port/game/rac1/host/render_native.c	2026-12-17 20:25:23.000000000 -0300
++++ b/port/game/rac1/host/render_native.c	2026-12-16 16:48:22.684212568 -0300
 @@ -34,18 +34,18 @@
      (void)a1;
      (void)a3;
@@ -8172,8 +8248,8 @@
          openrac_game_sky_sprite(r, tex0);
      }
  }
---- a/port/game/rac1/host/render_panel.c
-+++ b/port/game/rac1/host/render_panel.c
+--- a/port/game/rac1/host/render_panel.c	2026-12-17 20:25:23.000000000 -0300
++++ b/port/game/rac1/host/render_panel.c	2026-12-16 05:09:45.607574048 -0300
 @@ -83,37 +83,37 @@
      if (openrac_frame_native() && !panel_skipped() && a > 0 && a <= 10 && b > 0 && b <= 10) {
          openrac_frame_anchor_at(OPENRAC_DATA(LIST_CURSOR));
@@ -8273,8 +8349,8 @@
              openrac_frame_anchor_at(OPENRAC_DATA(LIST_CURSOR));
              openrac_frame_target_end();
          }
---- a/port/game/rac1/host/save_marks.c
-+++ b/port/game/rac1/host/save_marks.c
+--- a/port/game/rac1/host/save_marks.c	2026-12-17 20:25:23.000000000 -0300
++++ b/port/game/rac1/host/save_marks.c	2026-12-16 05:09:45.581984273 -0300
 @@ -199,8 +199,8 @@
          return drawn;
      }
@@ -8286,8 +8362,8 @@
      const int x = width - BADGE_RIGHT - badge_width();
  
      /* A panel too narrow for the badge gets none. */
---- a/port/game/rac1/host/scene_actors.c
-+++ b/port/game/rac1/host/scene_actors.c
+--- a/port/game/rac1/host/scene_actors.c	2026-12-17 20:25:23.000000000 -0300
++++ b/port/game/rac1/host/scene_actors.c	2026-12-16 05:09:45.551657042 -0300
 @@ -114,7 +114,7 @@
  /* Moves the slots that hold a moby to the front and lowers the part count, keeping the old list. */
  static void pack(void) {
@@ -8479,8 +8555,8 @@
          }
      }
  
---- a/port/game/rac1/host/scenes.c
-+++ b/port/game/rac1/host/scenes.c
+--- a/port/game/rac1/host/scenes.c	2026-12-17 20:25:23.000000000 -0300
++++ b/port/game/rac1/host/scenes.c	2026-12-16 05:09:45.580099127 -0300
 @@ -77,12 +77,12 @@
  
  /* Returns whether a level is running with the game in scene mode. */
@@ -8882,8 +8958,8 @@
          }
  
          func_L01_00309078__game(pickup.prop);
---- a/port/game/rac1/host/screen_copy.c
-+++ b/port/game/rac1/host/screen_copy.c
+--- a/port/game/rac1/host/screen_copy.c	2026-12-17 20:25:23.000000000 -0300
++++ b/port/game/rac1/host/screen_copy.c	2026-12-16 05:09:45.562197318 -0300
 @@ -81,8 +81,8 @@
              fprintf(
                  stderr,
@@ -8895,8 +8971,8 @@
              );
          }
      }
---- a/port/game/rac1/host/screen_fade.c
-+++ b/port/game/rac1/host/screen_fade.c
+--- a/port/game/rac1/host/screen_fade.c	2026-12-17 20:25:23.000000000 -0300
++++ b/port/game/rac1/host/screen_fade.c	2026-12-16 05:09:45.531200144 -0300
 @@ -52,11 +52,11 @@
   * back. */
  void func_001F55C0(int r, int g, int b, int a) {
@@ -9040,8 +9116,8 @@
      func_002348E8();
      func_001FB498();
      func_001FB530();
---- a/port/game/rac1/host/strips.c
-+++ b/port/game/rac1/host/strips.c
+--- a/port/game/rac1/host/strips.c	2026-12-17 20:25:23.000000000 -0300
++++ b/port/game/rac1/host/strips.c	2026-12-16 16:48:22.702477944 -0300
 @@ -39,7 +39,7 @@
  /* The effect texture n of the table (16 bytes each: the pixels' and the palette's offsets in units
   * of 16 at +8 and +0xA, the log2 sides as halfwords at +0xC and +0xE; always 8 bits, swizzled). */
@@ -9118,8 +9194,8 @@
          pass_material(&d.material, 0x80);
          d.image = first;
          (void)openrac_frame_strip(&d);
---- a/port/game/rac1/host/texts.c
-+++ b/port/game/rac1/host/texts.c
+--- a/port/game/rac1/host/texts.c	2026-12-17 20:25:23.000000000 -0300
++++ b/port/game/rac1/host/texts.c	2026-12-16 05:09:45.575175087 -0300
 @@ -47,9 +47,9 @@
  
  /* Points the help entry shown at the mods' text of its id, where a mod has one. */
@@ -9196,8 +9272,8 @@
 -    GREF(uint32_t, SEQUENCE + SEQUENCE_SUBS) = subs;
 +    ({ uint32_t v_ = ( subs); openrac_st_u32((void*)G(SEQUENCE + SEQUENCE_SUBS), v_); v_; });
  }
---- a/port/game/rac1/host/touch.c
-+++ b/port/game/rac1/host/touch.c
+--- a/port/game/rac1/host/touch.c	2026-12-17 20:25:23.000000000 -0300
++++ b/port/game/rac1/host/touch.c	2026-12-16 05:09:45.597603953 -0300
 @@ -74,7 +74,7 @@
  /* Returns what the hero is doing in play, for the touch pad's layout. */
  static const char* play_context(int level) {
@@ -9274,8 +9350,8 @@
                  hints[0] = "infobot";
                  return 1;
              }
---- a/port/game/rac1/host/ui2d.c
-+++ b/port/game/rac1/host/ui2d.c
+--- a/port/game/rac1/host/ui2d.c	2026-12-17 20:25:23.000000000 -0300
++++ b/port/game/rac1/host/ui2d.c	2026-12-16 05:09:45.581336762 -0300
 @@ -23,8 +23,8 @@
  
  /* The screen offset the game adds to every 2D position (D_0013E600 +0x10/+0x14), and the HUD
@@ -9318,8 +9394,8 @@
  static openrac_rac1_prompt_spot g_spots[OPENRAC_RAC1_PROMPT_SPOTS_MAX];
  static int g_spot_count = 0;
  static openrac_rac1_prompt_spot g_pending[OPENRAC_RAC1_PROMPT_SPOTS_MAX];
---- a/port/game/rac1/host/variants.c
-+++ b/port/game/rac1/host/variants.c
+--- a/port/game/rac1/host/variants.c	2026-12-17 20:25:23.000000000 -0300
++++ b/port/game/rac1/host/variants.c	2026-12-16 05:09:45.570846189 -0300
 @@ -18,8 +18,8 @@
  /* func_L00_00211F68's other: clears the hero's +0x227C and +0x2278 (not the target speed and
   * speed). Ratchet's animation advance (func_L00_00232EF0) starts with it. */
@@ -9675,8 +9751,8 @@
 -    return GREF(float, RAC1_ADDR(0x0015EE70u)) * x; /* gp-0x7E90 */
 +    return openrac_ld_f32((const void*)G(RAC1_ADDR(0x0015EE70u))) * x; /* gp-0x7E90 */
  }
---- a/port/game/rac1/host/vector.c
-+++ b/port/game/rac1/host/vector.c
+--- a/port/game/rac1/host/vector.c	2026-12-17 20:25:23.000000000 -0300
++++ b/port/game/rac1/host/vector.c	2026-12-16 16:48:22.702011484 -0300
 @@ -18,12 +18,12 @@
  void func_001252C0(gaddr out, gaddr v) {
      float in[3];
@@ -9732,8 +9808,8 @@
 +    openrac_st_floats(out, r, 4);
  }
  #endif
---- a/port/game/rac1/host/water_bomb.h
-+++ b/port/game/rac1/host/water_bomb.h
+--- a/port/game/rac1/host/water_bomb.h	2026-12-17 20:25:23.000000000 -0300
++++ b/port/game/rac1/host/water_bomb.h	2026-12-16 05:09:45.598567109 -0300
 @@ -16,7 +16,7 @@
   * may delete the moby immediately, while a normal one enters state 2.
   * Values remain in the deleted slot until its reuse cooldown expires. */
@@ -9752,8 +9828,8 @@
      }
  
      openrac_game_water_explosion(point, 3.f, 1.6f);
---- a/port/game/rac1/host/water.c
-+++ b/port/game/rac1/host/water.c
+--- a/port/game/rac1/host/water.c	2026-12-17 20:25:23.000000000 -0300
++++ b/port/game/rac1/host/water.c	2026-12-16 05:09:45.537241937 -0300
 @@ -40,7 +40,7 @@
  
          /* x, y and z of the place. */
@@ -9763,8 +9839,8 @@
          }
  
          const float radius = fminf(4.f, fmaxf(.5f, a > 0 ? a : fabsf(scale) * 1.5f));
---- a/port/game/rac1/host/water_surfaces.c
-+++ b/port/game/rac1/host/water_surfaces.c
+--- a/port/game/rac1/host/water_surfaces.c	2026-12-17 20:25:23.000000000 -0300
++++ b/port/game/rac1/host/water_surfaces.c	2026-12-16 05:09:45.536255597 -0300
 @@ -62,17 +62,17 @@
  /* A harmless GS NOP that names the water surface the following packets draw (0 ends it). It
   * travels with the level's chain, including the one-tick display delay. */
@@ -9826,8 +9902,8 @@
  
      /* The ocean's quads come back after this callback. */
      if (enhanced == 2) {
---- a/port/game/rac1/host/wide_view.c
-+++ b/port/game/rac1/host/wide_view.c
+--- a/port/game/rac1/host/wide_view.c	2026-12-17 20:25:23.000000000 -0300
++++ b/port/game/rac1/host/wide_view.c	2026-12-16 05:09:45.565293703 -0300
 @@ -137,9 +137,9 @@
      const gaddr args = OPENRAC_DATA(k_lists[g_list][2]);
  
@@ -9841,8 +9917,8 @@
  
          rac1_effect_quad_id = arg != 0 && (arg & 0xFF) == 0 ? arg + 1 : 0;
  
---- a/port/game/rac1/host/world.c
-+++ b/port/game/rac1/host/world.c
+--- a/port/game/rac1/host/world.c	2026-12-17 20:25:23.000000000 -0300
++++ b/port/game/rac1/host/world.c	2026-12-16 16:39:20.381214895 -0300
 @@ -158,13 +158,13 @@
  
  /* Whether the level's mobys are the game's current ones (not the pause menu's). */
@@ -10323,8 +10399,8 @@
  
          sum += d * d;
      }
---- a/port/renderer/direct/direct.cpp
-+++ b/port/renderer/direct/direct.cpp
+--- a/port/renderer/direct/direct.cpp	2026-12-17 20:25:23.000000000 -0300
++++ b/port/renderer/direct/direct.cpp	2026-12-17 20:12:43.840543079 -0300
 @@ -88,10 +88,15 @@
      return psm == 0x00 || psm == 0x01 || psm == 0x02 || psm == 0x0A;
  }
@@ -10372,8 +10448,8 @@
      m_background = background;
      m_world_depth = true;
      const auto& vertices = m_interpreter->vertices();
---- a/port/renderer/direct/direct.h
-+++ b/port/renderer/direct/direct.h
+--- a/port/renderer/direct/direct.h	2026-12-17 20:25:23.000000000 -0300
++++ b/port/renderer/direct/direct.h	2026-12-17 20:13:11.629655568 -0300
 @@ -221,7 +221,11 @@
  // as the frame gives a chip row, so a vendor or pause panel is as sharp as the HUD beside it.
  inline constexpr int kOffscreenPixels = 512;
@@ -10387,8 +10463,8 @@
  
  // The off-screen targets the 2D path has drawn (DirectRenderer), by GS block, with the GL texture
  // each is drawn in: a world quad that samples one (the cockpit screen's picture, Going Commando's
---- a/port/runtime/crash.cpp
-+++ b/port/runtime/crash.cpp
+--- a/port/runtime/crash.cpp	2026-12-17 20:25:23.000000000 -0300
++++ b/port/runtime/crash.cpp	2026-12-16 14:26:24.664631160 -0300
 @@ -37,8 +37,13 @@
  #include <dlfcn.h>
  #include <execinfo.h>
@@ -10584,8 +10660,8 @@
  }
  
  }  // namespace openrac::runtime
---- a/port/runtime/guest.cpp
-+++ b/port/runtime/guest.cpp
+--- a/port/runtime/guest.cpp	2026-12-17 20:25:23.000000000 -0300
++++ b/port/runtime/guest.cpp	2026-12-16 15:40:03.892994847 -0300
 @@ -1035,7 +1035,7 @@
      if (at >= g_foreign_code.low && at + 4 <= g_foreign_code.high) {
          std::memcpy(&w, g_foreign_code.image + (at - g_foreign_code.low), 4);
@@ -10657,8 +10733,8 @@
      // A carried word: what it was carried in as becomes this, so leave carries none of it back.
      const std::vector<ForeignBlock>& blocks = p.blocks[f.loaded];
      const std::vector<std::size_t>& first = p.first_words[f.loaded];
---- a/port/runtime/host_env.cpp
-+++ b/port/runtime/host_env.cpp
+--- a/port/runtime/host_env.cpp	2026-12-17 20:25:23.000000000 -0300
++++ b/port/runtime/host_env.cpp	2026-12-15 22:52:19.586045963 -0300
 @@ -13,6 +13,10 @@
  #include <string>
  #include <string_view>
@@ -10691,8 +10767,8 @@
 +           + static_cast<clock_t>(now.tv_nsec) / (1000000000 / CLOCKS_PER_SEC);
 +}
 +#endif
---- a/port/runtime/include/openrac/guest.h
-+++ b/port/runtime/include/openrac/guest.h
+--- a/port/runtime/include/openrac/guest.h	2026-12-17 20:25:23.000000000 -0300
++++ b/port/runtime/include/openrac/guest.h	2026-12-16 15:43:08.131922801 -0300
 @@ -32,8 +32,54 @@
  typedef uint32_t gaddr;
  
@@ -10901,8 +10977,8 @@
  /* ---- Locals whose address is taken ----
   *
   * On the console such a local lives on the stack in game memory, and the
---- a/port/runtime/memory.cpp
-+++ b/port/runtime/memory.cpp
+--- a/port/runtime/memory.cpp	2026-12-17 20:25:23.000000000 -0300
++++ b/port/runtime/memory.cpp	2026-12-16 01:38:33.178624894 -0300
 @@ -86,6 +86,8 @@
  
      GetSystemInfo(&info);
@@ -11169,8 +11245,8 @@
  }
  
  }  // namespace openrac::runtime
---- a/port/tests/ee_ops_test.cpp
-+++ b/port/tests/ee_ops_test.cpp
+--- a/port/tests/ee_ops_test.cpp	2026-12-17 20:25:23.000000000 -0300
++++ b/port/tests/ee_ops_test.cpp	2026-12-16 02:38:41.358646549 -0300
 @@ -613,7 +613,7 @@
  
  // Returns the bytes at game address `address`, as G gives them.
@@ -11180,8 +11256,8 @@
  }
  
  // Fills the `count` bytes at game address `address` with `first`, `first + 1`, and so on.
---- a/port/tests/expanded_memory_test.cpp
-+++ b/port/tests/expanded_memory_test.cpp
+--- a/port/tests/expanded_memory_test.cpp	2026-12-17 20:25:23.000000000 -0300
++++ b/port/tests/expanded_memory_test.cpp	2026-12-16 02:38:07.270582230 -0300
 @@ -12,7 +12,7 @@
  
  // Returns the guest word at `address`, as GREF reads and writes it.
@@ -11191,8 +11267,8 @@
  }
  
  }  // namespace
---- a/port/tests/guest_split_test.cpp
-+++ b/port/tests/guest_split_test.cpp
+--- a/port/tests/guest_split_test.cpp	2026-12-17 20:25:23.000000000 -0300
++++ b/port/tests/guest_split_test.cpp	2026-12-16 02:38:07.270839839 -0300
 @@ -50,7 +50,7 @@
  
  // Returns the host pointer for the game address `address`: guest.h's G, without its C casts.
@@ -11202,8 +11278,8 @@
  }
  
  // Returns the game memory at `address` as a `T`: guest.h's GREF, without its C casts.
---- a/port/tests/memory_elf_test.cpp
-+++ b/port/tests/memory_elf_test.cpp
+--- a/port/tests/memory_elf_test.cpp	2026-12-17 20:25:23.000000000 -0300
++++ b/port/tests/memory_elf_test.cpp	2026-12-16 02:38:07.271844421 -0300
 @@ -42,13 +42,13 @@
  std::uint32_t word(gaddr address) {
      std::uint32_t value = 0;
@@ -11238,8 +11314,8 @@
      CHECK(all_bytes(block, 24, 0x5A));
      CHECK(all_bytes(now.static_sites_begin, saved.static_sites_begin - now.static_sites_begin, 0));
      CHECK(allocation_state().strings_end == now.strings_end);
---- a/port/tests/runtime_test.cpp
-+++ b/port/tests/runtime_test.cpp
+--- a/port/tests/runtime_test.cpp	2026-12-17 20:25:23.000000000 -0300
++++ b/port/tests/runtime_test.cpp	2026-12-16 02:38:07.272769494 -0300
 @@ -59,7 +59,7 @@
      CHECK(m.mapped(0x12000000, 0x100));  // GS privileged registers
  
@@ -11249,8 +11325,8 @@
  
      // Uncached aliases exist only where the platform could map them.
      if (m.has_aliases()) {
---- a/port/tools/hostgen/lower.py
-+++ b/port/tools/hostgen/lower.py
+--- a/port/tools/hostgen/lower.py	2026-12-17 20:25:23.000000000 -0300
++++ b/port/tools/hostgen/lower.py	2026-12-16 15:01:42.474489090 -0300
 @@ -467,6 +467,13 @@
          return self.type_renames.get(name, name)
  
@@ -11529,8 +11605,8 @@
      def _cast_to(self, v: str, p: ctype.Type) -> str:
          canon = self.canon(p)
          if canon is None:
---- a/port/tools/hostgen/prep.py
-+++ b/port/tools/hostgen/prep.py
+--- a/port/tools/hostgen/prep.py	2026-12-17 20:25:23.000000000 -0300
++++ b/port/tools/hostgen/prep.py	2026-12-15 22:57:53.553385406 -0300
 @@ -529,6 +529,35 @@
      return "".join(out)
  
@@ -11576,8 +11652,8 @@
      return vu0_register_clobbers(text)
  
  
---- a/port/tools/hostgen/program.py
-+++ b/port/tools/hostgen/program.py
+--- a/port/tools/hostgen/program.py	2026-12-17 20:25:23.000000000 -0300
++++ b/port/tools/hostgen/program.py	2026-12-15 23:17:37.394887727 -0300
 @@ -1660,6 +1660,12 @@
          return "va_list"
      if name.startswith("enum "):
@@ -11591,3 +11667,26 @@
      if name in ctype.INT_NAMES or name in ctype.FLOAT_NAMES or name in ("void", "double", "long double"):
          return name
      if typedefs and name in typedefs and depth < 16:
+Os arquivos binários a/port/tools/hostgen/__pycache__/abicheck.cpython-312.pyc e b/port/tools/hostgen/__pycache__/abicheck.cpython-312.pyc são diferentes
+Os arquivos binários a/port/tools/hostgen/__pycache__/asmc.cpython-312.pyc e b/port/tools/hostgen/__pycache__/asmc.cpython-312.pyc são diferentes
+Os arquivos binários a/port/tools/hostgen/__pycache__/asm.cpython-312.pyc e b/port/tools/hostgen/__pycache__/asm.cpython-312.pyc são diferentes
+Os arquivos binários a/port/tools/hostgen/__pycache__/asmext.cpython-312.pyc e b/port/tools/hostgen/__pycache__/asmext.cpython-312.pyc são diferentes
+Os arquivos binários a/port/tools/hostgen/__pycache__/clangast.cpython-312.pyc e b/port/tools/hostgen/__pycache__/clangast.cpython-312.pyc são diferentes
+Os arquivos binários a/port/tools/hostgen/__pycache__/copycalls.cpython-312.pyc e b/port/tools/hostgen/__pycache__/copycalls.cpython-312.pyc são diferentes
+Os arquivos binários a/port/tools/hostgen/__pycache__/ctype.cpython-312.pyc e b/port/tools/hostgen/__pycache__/ctype.cpython-312.pyc são diferentes
+Os arquivos binários a/port/tools/hostgen/__pycache__/data_refs.cpython-312.pyc e b/port/tools/hostgen/__pycache__/data_refs.cpython-312.pyc são diferentes
+Os arquivos binários a/port/tools/hostgen/__pycache__/derived.cpython-312.pyc e b/port/tools/hostgen/__pycache__/derived.cpython-312.pyc são diferentes
+Os arquivos binários a/port/tools/hostgen/__pycache__/hostgen.cpython-312.pyc e b/port/tools/hostgen/__pycache__/hostgen.cpython-312.pyc são diferentes
+Os arquivos binários a/port/tools/hostgen/__pycache__/lower.cpython-312.pyc e b/port/tools/hostgen/__pycache__/lower.cpython-312.pyc são diferentes
+Os arquivos binários a/port/tools/hostgen/__pycache__/no_c.cpython-312.pyc e b/port/tools/hostgen/__pycache__/no_c.cpython-312.pyc são diferentes
+Os arquivos binários a/port/tools/hostgen/__pycache__/prep.cpython-312.pyc e b/port/tools/hostgen/__pycache__/prep.cpython-312.pyc são diferentes
+Os arquivos binários a/port/tools/hostgen/__pycache__/program.cpython-312.pyc e b/port/tools/hostgen/__pycache__/program.cpython-312.pyc são diferentes
+Os arquivos binários a/port/tools/hostgen/__pycache__/release.cpython-312.pyc e b/port/tools/hostgen/__pycache__/release.cpython-312.pyc são diferentes
+Os arquivos binários a/port/tools/hostgen/__pycache__/release_host.cpython-312.pyc e b/port/tools/hostgen/__pycache__/release_host.cpython-312.pyc são diferentes
+Os arquivos binários a/port/tools/hostgen/__pycache__/retail.cpython-312.pyc e b/port/tools/hostgen/__pycache__/retail.cpython-312.pyc são diferentes
+Os arquivos binários a/port/tools/hostgen/__pycache__/test_hostgen.cpython-312.pyc e b/port/tools/hostgen/__pycache__/test_hostgen.cpython-312.pyc são diferentes
+Os arquivos binários a/port/tools/hostgen/__pycache__/test_vu0asm.cpython-312.pyc e b/port/tools/hostgen/__pycache__/test_vu0asm.cpython-312.pyc são diferentes
+Os arquivos binários a/port/tools/hostgen/__pycache__/variant_check.cpython-312.pyc e b/port/tools/hostgen/__pycache__/variant_check.cpython-312.pyc são diferentes
+Os arquivos binários a/port/tools/hostgen/__pycache__/vu0asm.cpython-312.pyc e b/port/tools/hostgen/__pycache__/vu0asm.cpython-312.pyc são diferentes
+Os arquivos binários a/port/tools/hostgen/tests/__pycache__/assembler.cpython-312.pyc e b/port/tools/hostgen/tests/__pycache__/assembler.cpython-312.pyc são diferentes
+Os arquivos binários a/port/tools/versionmap/__pycache__/data_moves.cpython-312.pyc e b/port/tools/versionmap/__pycache__/data_moves.cpython-312.pyc são diferentes

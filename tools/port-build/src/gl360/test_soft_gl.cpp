@@ -51,6 +51,31 @@ void main() {
     out_colour = vec4(v_stq, 1.0);
 })";
 
+// The sky's shader shape (viewer/shaders/sky.vert/.frag), as the shader layer recognises it.
+constexpr const char* kSkyVertex = R"(#version 410 core
+layout(location = 0) in vec3 position;
+layout(location = 2) in vec2 uv;
+layout(location = 3) in vec4 colour;
+uniform mat4 view_projection;
+uniform mat4 shell;
+out vec2 v_uv;
+out vec4 v_colour;
+void main() {
+    gl_Position = view_projection * shell * vec4(position, 1.0);
+    v_uv = uv;
+    v_colour = colour;
+})";
+
+constexpr const char* kSkyFragment = R"(#version 410 core
+in vec2 v_uv;
+in vec4 v_colour;
+uniform sampler2D tex_T0;
+uniform vec3 sky_tint;
+void main() {
+    vec4 texel = texture(tex_T0, v_uv);
+    out_colour = vec4(vec3(texel.rgb * v_colour.rgb) * sky_tint, texel.a * v_colour.a);
+})";
+
 // A 2 x 2 texture in GL's RGBA byte order: red, green / blue, white.
 constexpr std::uint32_t kTexture[4] = {0xFF0000FFu, 0xFF00FF00u, 0xFFFF0000u, 0xFFFFFFFFu};
 
@@ -260,6 +285,75 @@ int main() {
     glBindTexture(GL_TEXTURE_2D, copy);
     glDrawArrays(GL_TRIANGLES, 0, 3);
     check(pixels[8 * kWidth + 8] == 0xFF0000FFu, "the copied target samples back as the blue texel");
+
+    // The sky program: a shell drawn with the identity matrices, tinted, its texel times the
+    // vertex colour. The whole frame samples the texture's first texel (blue, alpha 255).
+    {
+        const GLuint sky_vertex = glCreateShader(GL_VERTEX_SHADER);
+        const GLuint sky_fragment = glCreateShader(GL_FRAGMENT_SHADER);
+        glShaderSource(sky_vertex, 1, &kSkyVertex, nullptr);
+        glShaderSource(sky_fragment, 1, &kSkyFragment, nullptr);
+        glCompileShader(sky_vertex);
+        glCompileShader(sky_fragment);
+        const GLuint sky = glCreateProgram();
+        glAttachShader(sky, sky_vertex);
+        glAttachShader(sky, sky_fragment);
+        glLinkProgram(sky);
+        glUseProgram(sky);
+
+        const float identity[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
+        const GLint view_projection = glGetUniformLocation(sky, "view_projection");
+        const GLint shell = glGetUniformLocation(sky, "shell");
+        const GLint tint = glGetUniformLocation(sky, "sky_tint");
+        check(view_projection >= 0 && shell >= 0 && tint >= 0, "the sky's uniforms are found");
+        glUniformMatrix4fv(view_projection, 1, GL_FALSE, identity);
+        glUniformMatrix4fv(shell, 1, GL_FALSE, identity);
+        glUniform3f(tint, 1.0f, 1.0f, 1.0f);
+
+        struct SkyVertex {
+            float x, y, z;
+            float u, v;
+            std::uint8_t rgba[4];
+        };
+        // A triangle over the frame, every corner on the same texel, colour half grey.
+        const SkyVertex sky_vertices[3] = {
+            {-1.0f, -1.0f, 0.0f, 0.25f, 0.25f, {128, 128, 128, 255}},
+            {3.0f, -1.0f, 0.0f, 0.25f, 0.25f, {128, 128, 128, 255}},
+            {-1.0f, 3.0f, 0.0f, 0.25f, 0.25f, {128, 128, 128, 255}},
+        };
+
+        GLuint sky_vao = 0;
+        GLuint sky_vbo = 0;
+        glGenVertexArrays(1, &sky_vao);
+        glGenBuffers(1, &sky_vbo);
+        glBindVertexArray(sky_vao);
+        glBindBuffer(GL_ARRAY_BUFFER, sky_vbo);
+        glBufferData(GL_ARRAY_BUFFER, sizeof(sky_vertices), sky_vertices, GL_STREAM_DRAW);
+        constexpr auto sky_stride = static_cast<GLsizei>(sizeof(SkyVertex));
+        glEnableVertexAttribArray(0);
+        glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, sky_stride, reinterpret_cast<const void*>(0));
+        glEnableVertexAttribArray(2);
+        glVertexAttribPointer(2, 2, GL_FLOAT, GL_FALSE, sky_stride, reinterpret_cast<const void*>(12));
+        glEnableVertexAttribArray(3);
+        glVertexAttribPointer(
+            3, 4, GL_UNSIGNED_BYTE, GL_TRUE, sky_stride, reinterpret_cast<const void*>(20)
+        );
+
+        glBindTexture(GL_TEXTURE_2D, texture);
+        glActiveTexture(GL_TEXTURE0);
+        glDisable(GL_BLEND);
+        glDisable(GL_DEPTH_TEST);
+        glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+        glClear(GL_COLOR_BUFFER_BIT);
+        glDrawArrays(GL_TRIANGLES, 0, 3);
+
+        // The texel is blue (0, 0, 255), the vertex colour 0.5: blue 128, alpha 255.
+        const std::uint32_t sky_pixel = pixels[16 * kWidth + 16];
+        check(((sky_pixel >> 16) & 0xFFu) == 128u,
+              "the sky's red is the texel times the colour");
+        check((sky_pixel & 0xFFu) == 0u, "the sky's blue is the texel's (zero)");
+        check((sky_pixel >> 24) == 0xFFu, "the sky's alpha is the texel's times the colour's");
+    }
 
     std::printf("%s: %d failure(s)\n", failures == 0 ? "PASS" : "FAIL", failures);
     return failures == 0 ? 0 : 1;

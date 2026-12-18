@@ -1446,3 +1446,64 @@ escala de resolução interna.
 ### Resultado
 - Menu do card: ~27 ms -> ~10 ms por frame no PC (2,7x), com a mesma aparência.
 - Testes: `test_soft_raster`, `test_soft_gl`, `test_soft_vif` - PASS.
+
+## 2026-12-17 · Sessão 76 — M11: caminho do mundo, dados de nível e VMX
+
+### O que foi feito
+- **MCPs**: o servidor de filesystem negava `/tmp/opencode/refs` (e o symlink
+  `games/rac1/decomp`) porque o OpenCode expõe só a pasta do workspace como root e o servidor
+  substitui por ela os diretórios da linha de comando. Um proxy
+  (`.opencode/mcp-filesystem-roots.mjs`) responde `roots/list` com as pastas configuradas; os
+  três MCPs (memory, filesystem, sequential-thinking) respondem.
+- **Log do último XEX** (`default.log` de 2026-12-17 20:25, commit ff3d784): sem fault. A boot
+  picture 512x448 32 bits é decodificada e desenhada. Medições do log: frame 241 com 39.552
+  fragmentos em 86,5 ms de desenho (+55 ms de escala), frame 481 com 520 fragmentos em 4,9 ms,
+  frame 601 com 0 em 2,0 ms; ~55 ms por frame só na escala. O menu do card (esperado ~137 mil
+  fragmentos) não foi alcançado nessa corrida, então o número novo não foi confirmado no
+  console.
+- **M11 - diagnóstico**: todas as fontes do frontend e do mundo compilam no XSDK com
+  `-fsyntax-only -DOPENRAC_FRONTEND=1` (frame.cpp, world.cpp, scene_frame.cpp,
+  renderer/world/*, renderer/effects/*; os erros restantes são só headers de shader gerados).
+  O caminho do mundo pede 43 símbolos de `openrac::gl`: 37 implementados no soft GL, 5 stubs
+  (`glBindBufferBase`, `glGetUniformBlockIndex`, `glUniformBlockBinding`, `glTexBuffer`,
+  `glFinish`) e nenhum faltando - o que falta são os programas de shader da cena.
+- **Arquitetura (ADR-012)**: o jogo desenha o mundo pela trilha da cena (`LevelScene`,
+  `port/scene`), não pelos world renderers soltos (`openrac_renderer_world`): o único cliente
+  destes é o teste `gl_smoke`. O replay 2D não pode desenhar o 3D (a geometria sai da VU1 pelo
+  XGKICK; o stream VIF só tem UNPACK/MPG/MSCAL).
+- **Dados de nível**: o pacote não tinha `port/pal/level_NN`; o export foi gerado com o
+  extrator do OpenRAC a partir da ISO do usuário - 21 níveis, 807 MB, validados com
+  `--check-levels` ("all 21 levels can be drawn").
+- **Referência OpenGL**: o build de janela roda sob Xvfb + llvmpipe e desenha o título (nível 99,
+  104 modelos): planetas, estrelas, logotipo, construções e o Ratchet. É o frame de referência
+  do M11; o replay no mesmo ponto fica preto.
+- **VMX**: `soft_vmx.h` é a mesma fonte compilada como Altivec no 360 (`-mcpu=cell`) e como
+  emulação elemento a elemento no host. `g_use_vmx` escolhe em runtime (360 ligado, host
+  desligado; `OPENRAC_VMX=0/1` força) e o replay grava o checksum do frame.
+  - alvo 1: fill de cor constante (4 pixels por vetor, bordas incrementais, depth vetorial,
+    blend em bytes com `vmladduhm`);
+  - alvo 2: texturizado nearest+clamp (interpolação, modulação, clamp, fog e blend vetorizados;
+    gather dos texels escalar).
+  - `test_soft_raster` compara os dois caminhos bit a bit (pixels e profundidade) em blend,
+    máscara de cor, fog e funções de profundidade - PASS. No harness, `OPENRAC_VMX=0` e `=1`
+    deram os mesmos checksums em toda a corrida de 1.100 ticks.
+- **Soft GL**: uniformes nomeados (matrizes/arrays), `glTexBuffer`/`glBindBufferBase`/
+  `glGetUniformBlockIndex`/`glUniformBlockBinding` implementados, e o primeiro programa do
+  mundo: o céu (`sky.vert`/`sky.frag`), com teste no `test_soft_gl` - PASS.
+- **Harness do M11 (`OPENRAC_SOFT_GL`)**: o frontend real (janela SDL sob Xvfb) desenha pelo soft
+  GL. O nível 99 carrega ("drawing level 99 natively, 104 models"), as 6 camadas do mundo são
+  desenhadas a cada frame, o céu entra em lote (5 draws) e o 2D do frontend aparece no dump
+  (`OPENRAC_SOFT_GL_DUMP` grava o quadro da janela em PPM). Dos 25 shaders da cena, só o céu tem
+  implementação; os outros são pulados com aviso (`OPENRAC_SOFT_GL_LAZY=1`) e o fundo 3D ainda
+  não compõe - é a lista do P26.
+
+### Resultado
+- `test_soft_raster`, `test_soft_gl`, `test_soft_vif`: PASS no PC; o build 360 compila o
+  caminho Altivec do rasterizador.
+- O replay 2D segue com os mesmos checksums de antes.
+- O gap do M11 está documentado: falta implementar os shaders da cena no soft GL.
+
+### Pendência
+- Implementar os shaders da cena no soft GL (P26), um a um, comparando o PPM do harness
+  `OPENRAC_SOFT_GL` com o frame do build OpenGL.
+- Medir o ganho do VMX no console (o host emulado não mede Altivec).
