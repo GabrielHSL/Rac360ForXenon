@@ -8,10 +8,15 @@
 #include "soft_raster.h"
 
 #include "soft_gl.h"
+#include "soft_vmx.h"
 
 #include <algorithm>
 #include <array>
 #include <cmath>
+
+// The vector kernels compute the same float expressions as the scalar ones, in the same order:
+// no fused multiply-add may round them differently.
+#pragma GCC optimize("-ffp-contract=off")
 
 namespace openrac::soft {
 namespace {
@@ -262,7 +267,9 @@ void triangle(Target target, DepthBuffer depth, const Vertex (&v)[3], const Draw
 
     // The common full-screen fade or fill: no texture, the same colour at every corner, no fog,
     // no perspective, GL's usual alpha blend or none. Its fragment is one colour, worked out once,
-    // and each pixel is a depth test and a byte blend.
+    // and each pixel is a depth test and a byte blend. The scalar and the vector kernels walk the
+    // pixels in groups of four with the same lane values (base + i*step, the base stepped by
+    // 4*step), so their outputs compare bit for bit (soft_vmx.h).
     const bool constant =
         v[0].r == v[1].r && v[0].r == v[2].r && v[0].g == v[1].g && v[0].g == v[2].g
         && v[0].b == v[1].b && v[0].b == v[2].b && v[0].a == v[1].a && v[0].a == v[2].a;
@@ -283,7 +290,7 @@ void triangle(Target target, DepthBuffer depth, const Vertex (&v)[3], const Draw
         const std::uint32_t weight =
             std::min<std::uint32_t>(static_cast<std::uint32_t>(fragment_a * 255u / 128u), 255u);
         const std::uint32_t inverse = 255u - weight;
-        const bool blended = state.blend;
+        const bool blended = state.blend && weight != 255u;
         const bool depth_tested = state.depth_test;
         const bool depth_written = state.depth_mask;
         const unsigned depth_func = state.depth_func;
@@ -307,11 +314,72 @@ void triangle(Target target, DepthBuffer depth, const Vertex (&v)[3], const Draw
         float row1 = edge(v[2], v[0], px, py) * sign_fast;
         float row2 = edge(v[0], v[1], px, py) * sign_fast;
 
-        // One channel of the blend, a byte at a time: (source * weight + target * inverse) / 255,
-        // with the division by 255 as the multiply and shift GL's rounding gives.
-        const auto mix = [weight, inverse](std::uint32_t source, std::uint32_t target) {
-            const std::uint32_t sum = source * weight + target * inverse + 128u;
-            return (sum + (sum >> 8)) >> 8;
+        // The four lanes of a group: base + i*step, with i*step as the scalar chain builds it.
+        const float offs0[4] = {0.0f, step0_x, step0_x + step0_x, (step0_x + step0_x) + step0_x};
+        const float offs1[4] = {0.0f, step1_x, step1_x + step1_x, (step1_x + step1_x) + step1_x};
+        const float offs2[4] = {0.0f, step2_x, step2_x + step2_x, (step2_x + step2_x) + step2_x};
+        const float inc0 = step0_x + step0_x + (step0_x + step0_x);
+        const float inc1 = step1_x + step1_x + (step1_x + step1_x);
+        const float inc2 = step2_x + step2_x + (step2_x + step2_x);
+
+        // One pixel, as the first pass drew it (the scalar tail and the mixed groups).
+        const auto shade = [&](std::uint32_t* pixel_row, float* depth_row, int x, float z) {
+            if (depth_tested && !depth_passes(depth_func, z, depth_row[x])) {
+                return;
+            }
+            std::uint32_t& pixel = pixel_row[x];
+            std::uint32_t drawn = opaque_word;
+            if (blended) {
+                const auto mix = [this_weight = weight, this_inverse = inverse](
+                                     std::uint32_t source, std::uint32_t target) {
+                    const std::uint32_t sum = source * this_weight + target * this_inverse + 128u;
+                    return (sum + (sum >> 8)) >> 8;
+                };
+                drawn = mix(fragment_a, pixel >> 24) << 24
+                    | mix(fragment_r, (pixel >> 16) & 0xFFu) << 16
+                    | mix(fragment_g, (pixel >> 8) & 0xFFu) << 8
+                    | mix(fragment_b, pixel & 0xFFu);
+            }
+            pixel = (pixel & ~mask_word) | (drawn & mask_word);
+            if (depth_written) {
+                depth_row[x] = z;
+            }
+        };
+
+        // The vector kernel's constants.
+        using namespace vmx;
+        const V4f scale_v = splat4f(scale_fast);
+        const V4f z0_v = splat4f(v[0].z);
+        const V4f z1_v = splat4f(v[1].z);
+        const V4f z2_v = splat4f(v[2].z);
+        const V4f zero_f = splat4f(0.0f);
+        const V4f offsets0_v = {offs0[0], offs0[1], offs0[2], offs0[3]};
+        const V4f offsets1_v = {offs1[0], offs1[1], offs1[2], offs1[3]};
+        const V4f offsets2_v = {offs2[0], offs2[1], offs2[2], offs2[3]};
+        const V4i all_v = splat4i(-1);
+        const V4i one_v = splat4i(1);
+        const V4u mask_v = splat4u(mask_word);
+        const V4u source_v = {opaque_word, opaque_word, opaque_word, opaque_word};
+        const V8u16 weight_v = splat8u16(static_cast<unsigned short>(weight));
+        const V8u16 inverse_v = splat8u16(static_cast<unsigned short>(inverse));
+        const V8u16 round_v = splat8u16(128);
+        const V16u8 zero_bytes = reinterpret_cast<V16u8>(splat4u(0));
+        const V8u16 source_lo = mergeh(zero_bytes, reinterpret_cast<V16u8>(source_v));
+        const V8u16 source_hi = mergel(zero_bytes, reinterpret_cast<V16u8>(source_v));
+        V4i fragments_v = splat4i(0);
+
+        // The blend of four pixels, a byte at a time: (source*weight + target*inverse + 128),
+        // then (sum + sum>>8) >> 8. The sum's 17th bit can overflow a 16-bit lane and is dropped;
+        // the byte read is bits 8..15, which the overflow never touches (sum < 2^17).
+        const auto blend4 = [&](V4u target) {
+            const V16u8 dst = reinterpret_cast<V16u8>(target);
+            const auto half = [&](V8u16 d, V8u16 s) {
+                const V8u16 sum = mladd16(s, weight_v, mladd16(d, inverse_v, round_v));
+                return sr16(add16(sum, sr16(sum, 8)), 8);
+            };
+            return reinterpret_cast<V4u>(pack(
+                half(mergeh(zero_bytes, dst), source_lo), half(mergel(zero_bytes, dst), source_hi)
+            ));
         };
 
         for (int y = y0; y <= y1; ++y) {
@@ -322,30 +390,116 @@ void triangle(Target target, DepthBuffer depth, const Vertex (&v)[3], const Draw
                 target.pixels + static_cast<std::ptrdiff_t>(y) * target.pitch_pixels;
             float* const depth_row = depth.depth + static_cast<std::ptrdiff_t>(y) * depth.width;
 
-            for (int x = x0; x <= x1; ++x) {
-                if (e0 >= 0.0f && e1 >= 0.0f && e2 >= 0.0f) {
-                    g_raster_fragments += 1.0;
-                    const float z = (e0 * scale_fast) * v[0].z + (e1 * scale_fast) * v[1].z
-                        + (e2 * scale_fast) * v[2].z;
-                    if (!depth_tested || depth_passes(depth_func, z, depth_row[x])) {
-                        std::uint32_t& pixel = pixel_row[x];
-                        std::uint32_t drawn = opaque_word;
-                        if (blended) {
-                            drawn = mix(fragment_a, pixel >> 24) << 24
-                                | mix(fragment_r, (pixel >> 16) & 0xFFu) << 16
-                                | mix(fragment_g, (pixel >> 8) & 0xFFu) << 8
-                                | mix(fragment_b, pixel & 0xFFu);
-                        }
+            int x = x0;
+            if (use_vmx()) {
+                const int limit = std::min(x1, std::min(target.width, depth.width) - 4);
+                for (; x + 3 <= limit; x += 4) {
+                    const V4f l0 = add(splat4f(e0), offsets0_v);
+                    const V4f l1 = add(splat4f(e1), offsets1_v);
+                    const V4f l2 = add(splat4f(e2), offsets2_v);
+                    const V4i inside = and4(
+                        and4(not4(cmpgt(zero_f, l0)), not4(cmpgt(zero_f, l1))),
+                        not4(cmpgt(zero_f, l2))
+                    );
+                    fragments_v = add4i(fragments_v, and4(inside, one_v));
 
-                        pixel = (pixel & ~mask_word) | (drawn & mask_word);
-                        if (depth_written) {
-                            depth_row[x] = z;
+                    // The depth, as the scalar expression computes it, in the same order.
+                    const V4f z = add(
+                        add(
+                            mul(mul(l0, scale_v), z0_v), mul(mul(l1, scale_v), z1_v)
+                        ),
+                        mul(mul(l2, scale_v), z2_v)
+                    );
+
+                    V4i pass = all_v;
+                    if (depth_tested) {
+                        const V4f stored = load4f(depth_row + x);
+                        switch (depth_func) {
+                            case 0x0200:  // GL_NEVER
+                                pass = not4(all_v);
+                                break;
+                            case 0x0201:  // GL_LESS
+                                pass = cmpgt(stored, z);
+                                break;
+                            case 0x0202:  // GL_EQUAL
+                                pass = cmpeq(z, stored);
+                                break;
+                            case 0x0203:  // GL_LEQUAL
+                                pass = not4(cmpgt(z, stored));
+                                break;
+                            case 0x0204:  // GL_GREATER
+                                pass = cmpgt(z, stored);
+                                break;
+                            case 0x0205:  // GL_NOTEQUAL
+                                pass = not4(cmpeq(z, stored));
+                                break;
+                            case 0x0206:  // GL_GEQUAL
+                                pass = not4(cmpgt(stored, z));
+                                break;
+                            default:  // GL_ALWAYS
+                                break;
                         }
                     }
+
+                    const V4i keep = and4(inside, pass);
+                    if (!any4(keep)) {
+                        e0 += inc0;
+                        e1 += inc1;
+                        e2 += inc2;
+                        continue;
+                    }
+
+                    if (!all4(keep)) {
+                        // A group on an edge: the kept lanes, one at a time.
+                        for (int lane = 0; lane < 4; ++lane) {
+                            if (extract_i(keep, lane) != 0) {
+                                shade(pixel_row, depth_row, x + lane, extract_f(z, lane));
+                            }
+                        }
+                        e0 += inc0;
+                        e1 += inc1;
+                        e2 += inc2;
+                        continue;
+                    }
+
+                    const V4u target_pixels = load4u(pixel_row + x);
+                    const V4u drawn = blended ? blend4(target_pixels) : source_v;
+                    store4u(pixel_row + x, select4u(reinterpret_cast<V4i>(mask_v), drawn, target_pixels));
+                    if (depth_written) {
+                        store4f(depth_row + x, z);
+                    }
+
+                    e0 += inc0;
+                    e1 += inc1;
+                    e2 += inc2;
                 }
-                e0 += step0_x;
-                e1 += step1_x;
-                e2 += step2_x;
+
+                {
+                    alignas(16) int lanes[4];
+                    store4u(reinterpret_cast<std::uint32_t*>(lanes), reinterpret_cast<V4u>(fragments_v));
+                    g_raster_fragments += lanes[0] + lanes[1] + lanes[2] + lanes[3];
+                    fragments_v = splat4i(0);
+                }
+            }
+
+            const int base_x = x;
+            for (; x <= x1; ++x) {
+                // The lane of the group, as the vector kernel numbers it.
+                const int i = (x - base_x) & 3;
+                if (i == 0 && x != base_x) {
+                    e0 += inc0;
+                    e1 += inc1;
+                    e2 += inc2;
+                }
+                const float l0 = e0 + offs0[i];
+                const float l1 = e1 + offs1[i];
+                const float l2 = e2 + offs2[i];
+                if (l0 >= 0.0f && l1 >= 0.0f && l2 >= 0.0f) {
+                    g_raster_fragments += 1.0;
+                    const float z = (l0 * scale_fast) * v[0].z + (l1 * scale_fast) * v[1].z
+                        + (l2 * scale_fast) * v[2].z;
+                    shade(pixel_row, depth_row, x, z);
+                }
             }
 
             row0 += step0_y;
@@ -394,6 +548,158 @@ void triangle(Target target, DepthBuffer depth, const Vertex (&v)[3], const Draw
     const float z1 = v[1].z;
     const float z2 = v[2].z;
 
+    // The textured replay draw four pixels at a time (soft_vmx.h): nearest sampling with clamped
+    // coordinates, modulate, the usual alpha blend, no perspective, no q divisor, no alpha test,
+    // no source scale, no distance field. Everything else keeps the scalar path below.
+    const bool vmx_textured =
+        vmx::use_vmx() && gl && textured && !state.texture.linear && state.texture.clamp_s
+        && state.texture.clamp_t && state.combine == TextureFunction::Modulate
+        && state.distance_field == 0 && state.sharpen_alpha == 0
+        && state.alpha_test_compare == 0 && state.source_scale == 0
+        && (!state.blend || standard_blend)
+        && v[0].w == 1.0f && v[1].w == 1.0f && v[2].w == 1.0f
+        && v[0].q == 1.0f && v[1].q == 1.0f && v[2].q == 1.0f;
+
+    // The vector kernel's constants, set up once for the triangle.
+    using namespace vmx;
+    const V4f scale_v = splat4f(scale);
+    const V4f z0_v = splat4f(z0);
+    const V4f z1_v = splat4f(z1);
+    const V4f z2_v = splat4f(z2);
+    const V4f zero_f = splat4f(0.0f);
+    const V4f c255_f = splat4f(255.0f);
+    const V4f half_f = splat4f(0.5f);
+    const V4f inv128_f = splat4f(1.0f / 128.0f);
+    const V4f c001_f = splat4f(0.01f);
+    const V4f c005_f = splat4f(0.05f);
+    const V4f a255_f = splat4f(255.0f / 128.0f);
+    const V4u c255_u = splat4u(255);
+    const V4i all_v = splat4i(-1);
+    const V4u mask_v = splat4u(
+        (state.colour_mask[3] ? 0xFF000000u : 0u) | (state.colour_mask[0] ? 0x00FF0000u : 0u)
+        | (state.colour_mask[1] ? 0x0000FF00u : 0u) | (state.colour_mask[2] ? 0x000000FFu : 0u)
+    );
+    const V4u red_mask = splat4u(0x00FF0000u);
+    const V4u green_mask = splat4u(0x0000FF00u);
+    const V4u blue_mask = splat4u(0x000000FFu);
+    const V4u alpha_mask = splat4u(0xFF000000u);
+    const V16u8 zero_bytes = reinterpret_cast<V16u8>(splat4u(0));
+    const V8u16 c255_16 = splat8u16(255);
+    const V8u16 c128_16 = splat8u16(128);
+    const V16u8 weight_lo_index = {0, 1, 0, 1, 0, 1, 0, 1, 2, 3, 2, 3, 2, 3, 2, 3};
+    const V16u8 weight_hi_index = {4, 5, 4, 5, 4, 5, 4, 5, 6, 7, 6, 7, 6, 7, 6, 7};
+
+    // The attributes, interpolated as the scalar path interpolates them.
+    const V4f r0_v = splat4f(v[0].r), r1_v = splat4f(v[1].r), r2_v = splat4f(v[2].r);
+    const V4f g0_v = splat4f(v[0].g), g1_v = splat4f(v[1].g), g2_v = splat4f(v[2].g);
+    const V4f b0_v = splat4f(v[0].b), b1_v = splat4f(v[1].b), b2_v = splat4f(v[2].b);
+    const V4f a0_v = splat4f(v[0].a), a1_v = splat4f(v[1].a), a2_v = splat4f(v[2].a);
+    const V4f s0_v = splat4f(v[0].u), s1_v = splat4f(v[1].u), s2_v = splat4f(v[2].u);
+    const V4f t0_v = splat4f(v[0].v), t1_v = splat4f(v[1].v), t2_v = splat4f(v[2].v);
+
+    // One group of four pixels: the attributes, the texel of each, modulate, clamp, fog, the
+    // bytes and the blend. Lanes `keep` does not hold are written back unchanged.
+    const auto textured_quad = [&](int x, V4f l0, V4f l1, V4f l2, V4i keep, V4f z,
+                                   std::uint32_t* pixel_row, float* depth_row) {
+        const V4f k0 = mul(l0, scale_v);
+        const V4f k1 = mul(l1, scale_v);
+        const V4f k2 = mul(l2, scale_v);
+        const auto lerp = [&](V4f c0, V4f c1, V4f c2) {
+            return add(add(mul(k0, c0), mul(k1, c1)), mul(k2, c2));
+        };
+
+        V4f r = same_rgba ? r0_v : lerp(r0_v, r1_v, r2_v);
+        V4f g = same_rgba ? g0_v : lerp(g0_v, g1_v, g2_v);
+        V4f b = same_rgba ? b0_v : lerp(b0_v, b1_v, b2_v);
+        V4f a = same_rgba ? a0_v : lerp(a0_v, a1_v, a2_v);
+        const V4f s = same_st ? s0_v : lerp(s0_v, s1_v, s2_v);
+        const V4f t = same_st ? t0_v : lerp(t0_v, t1_v, t2_v);
+
+        // The texels: the gather stays one load a pixel.
+        alignas(16) float us[4];
+        alignas(16) float vts[4];
+        store4f(us, s);
+        store4f(vts, t);
+        const V4u texels = {
+            sample(state.texture, us[0], vts[0]), sample(state.texture, us[1], vts[1]),
+            sample(state.texture, us[2], vts[2]), sample(state.texture, us[3], vts[3])
+        };
+
+
+        // The texel's channels as floats, then modulate: (colour * texel) / 128.
+        const auto channel = [&](V4u mask, unsigned shift) {
+            const V4i masked = and4(reinterpret_cast<V4i>(texels), reinterpret_cast<V4i>(mask));
+            return itof(reinterpret_cast<V4i>(sr32(reinterpret_cast<V4u>(masked), shift)));
+        };
+        const V4f tr = channel(red_mask, 16);
+        const V4f tg = channel(green_mask, 8);
+        const V4f tb = channel(blue_mask, 0);
+        const V4f ta = channel(alpha_mask, 24);
+        r = mul(mul(r, tr), inv128_f);
+        g = mul(mul(g, tg), inv128_f);
+        b = mul(mul(b, tb), inv128_f);
+        if (state.tcc) {
+            a = mul(mul(itof(ftoi(add(a, c001_f))), itof(ftoi(add(ta, c005_f)))), inv128_f);
+        }
+
+
+        // COLCLAMP.
+        r = min4(max4(r, zero_f), c255_f);
+        g = min4(max4(g, zero_f), c255_f);
+        b = min4(max4(b, zero_f), c255_f);
+        a = min4(max4(a, zero_f), c255_f);
+
+        // Fog, when on: mix toward the colour with the interpolated term.
+        if (fogged) {
+            const V4f fog = same_fog ? splat4f(v[0].fog) : lerp(splat4f(v[0].fog), splat4f(v[1].fog), splat4f(v[2].fog));
+            const V4f fr = splat4f(state.fog_colour[0]);
+            const V4f fg = splat4f(state.fog_colour[1]);
+            const V4f fb = splat4f(state.fog_colour[2]);
+            r = add(fr, mul(sub(r, fr), fog));
+            g = add(fg, mul(sub(g, fg), fog));
+            b = add(fb, mul(sub(b, fb), fog));
+        }
+
+        // The bytes out: the shader's alpha is 0..1 of 0x80, the colours 0..255.
+        const V4u fa = min4u(reinterpret_cast<V4u>(ftoi(add(mul(a, a255_f), half_f))), c255_u);
+        const V4u rb = min4u(reinterpret_cast<V4u>(ftoi(add(r, half_f))), c255_u);
+        const V4u gb = min4u(reinterpret_cast<V4u>(ftoi(add(g, half_f))), c255_u);
+        const V4u bb = min4u(reinterpret_cast<V4u>(ftoi(add(b, half_f))), c255_u);
+        const V4u source_word = reinterpret_cast<V4u>(or4(
+            or4(reinterpret_cast<V4i>(sl32(fa, 24)), reinterpret_cast<V4i>(sl32(rb, 16))),
+            or4(reinterpret_cast<V4i>(sl32(gb, 8)), reinterpret_cast<V4i>(bb))
+        ));
+
+        const V4u target_pixels = load4u(pixel_row + x);
+        V4u drawn = source_word;
+        if (state.blend) {
+            // The blend's weight of each lane is the fragment's alpha byte, and its complement.
+            const V8u16 weights = pack32(fa, fa);
+            const V8u16 inverses = sub16(c255_16, weights);
+            const V8u16 weight_lo = perm16(weights, weights, weight_lo_index);
+            const V8u16 weight_hi = perm16(weights, weights, weight_hi_index);
+            const V8u16 inverse_lo = perm16(inverses, inverses, weight_lo_index);
+            const V8u16 inverse_hi = perm16(inverses, inverses, weight_hi_index);
+            const V16u8 dst = reinterpret_cast<V16u8>(target_pixels);
+            const V16u8 src = reinterpret_cast<V16u8>(source_word);
+            const auto half_blend = [&](V8u16 d, V8u16 s, V8u16 w, V8u16 inv) {
+                const V8u16 sum = mladd16(s, w, mladd16(d, inv, c128_16));
+                return sr16(add16(sum, sr16(sum, 8)), 8);
+            };
+            drawn = reinterpret_cast<V4u>(pack(
+                half_blend(mergeh(zero_bytes, dst), mergeh(zero_bytes, src), weight_lo, inverse_lo),
+                half_blend(mergel(zero_bytes, dst), mergel(zero_bytes, src), weight_hi, inverse_hi)
+            ));
+        }
+
+        const V4u masked = select4u(reinterpret_cast<V4i>(mask_v), drawn, target_pixels);
+        store4u(pixel_row + x, select4u(keep, masked, target_pixels));
+
+        if (state.depth_mask) {
+            store4f(depth_row + x, select4(keep, z, load4f(depth_row + x)));
+        }
+    };
+
     // Each row of the target, then each pixel's centre.
     for (int y = y0; y <= y1; ++y) {
         float e0 = row0;
@@ -402,7 +708,75 @@ void triangle(Target target, DepthBuffer depth, const Vertex (&v)[3], const Draw
         std::uint32_t* const pixel_row = target.pixels + static_cast<std::ptrdiff_t>(y) * target.pitch_pixels;
         float* const depth_row = depth.depth + static_cast<std::ptrdiff_t>(y) * depth.width;
 
-        for (int x = x0; x <= x1; ++x) {
+        int x = x0;
+        if (vmx_textured) {
+            const int limit = std::min(x1, std::min(target.width, depth.width) - 4);
+            const V4f offs0_v = {0.0f, step0_x, step0_x + step0_x, (step0_x + step0_x) + step0_x};
+            const V4f offs1_v = {0.0f, step1_x, step1_x + step1_x, (step1_x + step1_x) + step1_x};
+            const V4f offs2_v = {0.0f, step2_x, step2_x + step2_x, (step2_x + step2_x) + step2_x};
+            const float inc0 = step0_x + step0_x + (step0_x + step0_x);
+            const float inc1 = step1_x + step1_x + (step1_x + step1_x);
+            const float inc2 = step2_x + step2_x + (step2_x + step2_x);
+            V4i fragments_v = splat4i(0);
+            for (; x + 3 <= limit; x += 4) {
+                const V4f l0 = add(splat4f(e0), offs0_v);
+                const V4f l1 = add(splat4f(e1), offs1_v);
+                const V4f l2 = add(splat4f(e2), offs2_v);
+                const V4i inside = and4(
+                    and4(not4(cmpgt(zero_f, l0)), not4(cmpgt(zero_f, l1))),
+                    not4(cmpgt(zero_f, l2))
+                );
+                fragments_v = add4i(fragments_v, and4(inside, splat4i(1)));
+                const V4f z = add(
+                    add(mul(mul(l0, scale_v), z0_v), mul(mul(l1, scale_v), z1_v)),
+                    mul(mul(l2, scale_v), z2_v)
+                );
+
+                V4i pass = all_v;
+                if (state.depth_test) {
+                    const V4f stored = load4f(depth_row + x);
+                    switch (state.depth_func) {
+                        case 0x0200:  // GL_NEVER
+                            pass = not4(all_v);
+                            break;
+                        case 0x0201:  // GL_LESS
+                            pass = cmpgt(stored, z);
+                            break;
+                        case 0x0202:  // GL_EQUAL
+                            pass = cmpeq(z, stored);
+                            break;
+                        case 0x0203:  // GL_LEQUAL
+                            pass = not4(cmpgt(z, stored));
+                            break;
+                        case 0x0204:  // GL_GREATER
+                            pass = cmpgt(z, stored);
+                            break;
+                        case 0x0205:  // GL_NOTEQUAL
+                            pass = not4(cmpeq(z, stored));
+                            break;
+                        case 0x0206:  // GL_GEQUAL
+                            pass = not4(cmpgt(stored, z));
+                            break;
+                        default:  // GL_ALWAYS
+                            break;
+                    }
+                }
+
+                const V4i keep = and4(inside, pass);
+                if (any4(keep)) {
+                    textured_quad(x, l0, l1, l2, keep, z, pixel_row, depth_row);
+                }
+                e0 += inc0;
+                e1 += inc1;
+                e2 += inc2;
+            }
+
+            alignas(16) int lanes[4];
+            store4u(reinterpret_cast<std::uint32_t*>(lanes), reinterpret_cast<V4u>(fragments_v));
+            g_raster_fragments += lanes[0] + lanes[1] + lanes[2] + lanes[3];
+        }
+
+        for (; x <= x1; ++x) {
             // A pixel with no weight negative is inside.
             if (e0 >= 0.0f && e1 >= 0.0f && e2 >= 0.0f) {
                 g_raster_fragments += 1.0;
@@ -467,6 +841,7 @@ void triangle(Target target, DepthBuffer depth, const Vertex (&v)[3], const Draw
                             const float u = s / divisor;
                             const float vv = t / divisor;
                             const std::uint32_t texel_word = sample(state.texture, u, vv);
+
                             float tr = pixel_channel(texel_word, 16);
                             float tg = pixel_channel(texel_word, 8);
                             float tb = pixel_channel(texel_word, 0);
@@ -491,12 +866,23 @@ void triangle(Target target, DepthBuffer depth, const Vertex (&v)[3], const Draw
                                 ta = smoothstep(edge - w, edge + w, an) * 128.0f;
                             }
 
-                            switch (state.combine) {
+                            if (state.program == 1) {
+                                // The sky's fragment (viewer/shaders/sky.frag): the texel times
+                                // the vertex colour times the tint, alpha texel * colour. The
+                                // colours stay in bytes and the alpha in the chip's units
+                                // (128 = 1), so the output conversion below writes the shader's
+                                // value: tr*vc*tint and ta*vc.a*255.
+                                r = tr * (r / 255.0f) * state.sky_tint[0];
+                                g = tg * (g / 255.0f) * state.sky_tint[1];
+                                b = tb * (b / 255.0f) * state.sky_tint[2];
+                                a = 128.0f * (ta / 255.0f) * (a / 255.0f);
+                            } else switch (state.combine) {
                                 case TextureFunction::Modulate:
                                     r = r * tr / 128.0f;
                                     g = g * tg / 128.0f;
                                     b = b * tb / 128.0f;
                                     a = state.tcc ? static_cast<float>(static_cast<int>(a + 0.01f)) * static_cast<float>(static_cast<int>(ta + 0.05f)) / 128.0f : a;
+
                                     break;
                                 case TextureFunction::Decal:
                                     r = tr;

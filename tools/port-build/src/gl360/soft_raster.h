@@ -70,6 +70,11 @@ struct DrawState {
     float alpha_test = 0.0f;  // 0: off; else the reference, the chip's units
     bool blend = false;       // source alpha over the target
 
+    // The fragment program the draw runs: 0 is the replay's direct shader, 1 the scene's sky
+    // (viewer/shaders/sky.frag: the texel times the vertex colour times the tint).
+    int program = 0;
+    float sky_tint[3] = {1, 1, 1};
+
     // The 360 replay's GL state. When `gl_state` is set the fields below are read, as the GL
     // fixed function and the direct shader read them; the three above keep their first meaning
     // otherwise (the tests of the first pass).

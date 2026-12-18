@@ -198,6 +198,80 @@ de shader com as equivalências em C++ para os shaders que o jogo usa; (3) o
 - O frame é medido no log (desenho × escala, mapa de cor do frame, draws com cor e caixa). O
   frame ainda está lento no PPE; é o próximo trabalho.
 
+## VMX no rasterizador (2026-12-17)
+
+O caminho vetorial do rasterizador em software (`soft_vmx.h`, `soft_raster.cpp`)
+é a mesma fonte compilada de duas formas: Altivec de verdade no 360
+(`__ALTIVEC__`, com `-mcpu=cell`) e uma emulação elemento a elemento sobre os
+tipos vetoriais do GCC no host. `g_use_vmx` escolhe em runtime - ligado no 360,
+desligado no host, e `OPENRAC_VMX=0/1` força um dos dois no replay, que também
+grava o checksum do frame no log (`replay: frame N checksum ... (vmx X)`) para
+comparar as duas saídas.
+
+Dois alvos quentes, ambos com a mesma saída do caminho escalar verificada por
+`test_soft_raster` (pixels e profundidade, bit a bit, em várias combinações de
+blend, máscara de cor, fog e funções de profundidade):
+
+1. **Fill de cor constante** (o caminho rápido do replay): 4 pixels por vetor,
+   bordas incrementais, teste de profundidade com comparação vetorial e blend
+   padrão em bytes inteiros de 16 bits (`vmladduhm`; a soma de 17 bits estoura
+   o lane, mas o byte lido são os bits 8..15, que o estouro não toca).
+2. **Texturizado nearest+clamp**: interpolação dos atributos, modulação, clamp
+   e blend vetorizados; o gather dos texels continua escalar (4 cargas), e
+   perspectiva/divisão por Q ficam fora do kernel (caem no escalar).
+
+O harness no PC confirmou checksums idênticos com `OPENRAC_VMX=0` e `=1` em
+toda a corrida (1.100 ticks, até o título). O ganho é do console: a emulação do
+host troca instruções por laços escalares e não mede o Altivec - fica para a
+validação do usuário no 360, comparando os tempos do log com o mesmo checksum.
+
+## M11 · O mundo no harness do PC (2026-12-17)
+
+O M11 desenha o mundo que o jogo produz. A investigação desta sessão fixou o
+caminho (ADR-012):
+
+- **O replay 2D não pode desenhar o 3D**: a geometria do mundo sai da VU1 pelo
+  XGKICK; o stream VIF1 capturado só carrega `UNPACK`/`MPG`/`MSCAL` para ela.
+  Depois do "Yes" do memory card a tela fica preta porque o título é 3D.
+- **O caminho do jogo é a cena (`port/scene`, Trilha B), não os world
+  renderers soltos (`port/renderer/world`, Trilha A)**: `use_level`
+  (`frontend/world.cpp`) monta `LayerRenderer` por camada sobre o `LevelScene`;
+  a Trilha A só tem o teste `gl_smoke` como cliente.
+- **Inventário do `openrac::gl` no caminho do mundo**: 43 símbolos pedidos,
+  37 já implementados no soft GL, 5 stubs (`glBindBufferBase`,
+  `glGetUniformBlockIndex`, `glUniformBlockBinding`, `glTexBuffer`,
+  `glFinish`) e nenhum faltando. O que falta são os **programas de shader** da
+  cena, não as entry points.
+- **Todas as fontes do frontend e do mundo compilam no XSDK** com
+  `-fsyntax-only` e `-DOPENRAC_FRONTEND=1` (frame.cpp, world.cpp,
+  scene_frame.cpp, renderer/world/*, renderer/effects/*, com os headers
+  gerados de shader).
+
+### Dados de nível
+
+O pacote do console não tinha `port/pal/level_NN`. O export foi gerado com o
+extrator do próprio OpenRAC a partir da ISO do usuário
+(`extract.py port ... --anywhere`, clone em `/tmp/opencode/refs/OpenRAC`):
+21 níveis (00..18, 98 de voo, 99 de título), **807 MB** em
+`out/work/game-packages/OpenRAC - Ratchet & Clank (PAL)/port/pal`, com
+`manifest.json`, `placements.json`, glTF, texturas, PVS e `levels-4.json`.
+
+### Referência OpenGL
+
+O build de janela do port foi rodado sob Xvfb com llvmpipe
+(`--window --data <pacote>`, `SDL_AUDIODRIVER=dummy`, `OPENRAC_SOFTWARE_GL=1`)
+e desenha o nível 99 (título) nativamente - 104 modelos, a cena com planetas,
+estrelas, logotipo, construções e o Ratchet. É o frame de referência do M11;
+o replay em software, no mesmo ponto, fica preto.
+
+### Harness do M11 (`OPENRAC_SOFT_GL`)
+
+O frontend real passa a poder ser desenhado pelo soft GL: a opção
+`OPENRAC_SOFT_GL` do CMake do port tira `renderer/gl/gl.cpp` e `shader.cpp` do
+`openrac_renderer` e deixa o `openrac_renderer_360` com os `soft_*`. É o loop
+de desenvolvimento do M11: cada shader da cena implementado no
+`soft_shader.cpp` muda o frame do harness, comparável com o do OpenGL.
+
 ## Critério de saída
 
 O mesmo do ADR-007: um nível do R&C1 desenhado corretamente, ≥ 30 fps estáveis.

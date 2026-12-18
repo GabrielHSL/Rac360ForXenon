@@ -25,6 +25,7 @@
 #include "renderer/direct/direct.h"
 #include "renderer/renderer.h"
 #include "soft_gl.h"
+#include "soft_vmx.h"
 #include "soft_vif.h"
 
 namespace openrac::replay {
@@ -233,6 +234,11 @@ bool start() {
     r.started = true;
     // The off-screen panels at the chip's resolution, not the GPU's sharper double.
     renderer::g_offscreen_least_scale = 1;
+    // The vector kernels' switch (soft_vmx.h): OPENRAC_VMX=0 draws the scalar path too, so the
+    // two frames can be compared by the checksum the report logs.
+    if (const char* const vmx_env = std::getenv("OPENRAC_VMX")) {
+        soft::vmx::set_use_vmx(std::atoi(vmx_env) != 0);
+    }
     soft::set_screen(
         {r.frame.data(), r.depth.data(), kWidth, kHeight, kWidth}
     );
@@ -669,6 +675,17 @@ bool draw_into_frame(Replay& r) {
             lit += (pixel & 0x00FFFFFFu) != 0 ? 1u : 0u;
         }
 
+        // The frame's checksum: the same run with OPENRAC_VMX=0 must give the same hash.
+        std::uint64_t frame_hash = 0xCBF29CE484222325ull;
+        for (const std::uint32_t pixel : r.frame) {
+            frame_hash = (frame_hash ^ pixel) * 0x100000001B3ull;
+        }
+        log::info(
+            "replay: frame {} checksum {:016x} (vmx {})",
+            r.frames,
+            frame_hash,
+            soft::vmx::use_vmx() ? 1 : 0
+        );
         log::info(
             "replay: {} us drawing ({} us rasterising {} fragments, {} us the rest)",
             std::chrono::duration_cast<std::chrono::microseconds>(ended - began).count(),
