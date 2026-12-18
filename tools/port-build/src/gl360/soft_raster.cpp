@@ -217,14 +217,18 @@ float blend_channel(
     }
 }
 
-// Why a draw stayed on the general path instead of the textured vector kernel: the first
-// condition that fails (soft_gl.h's kRasterReasonCount). 0: the kernel draws it.
-int kernel_reason(const DrawState& state, const Vertex (&v)[3], bool textured) {
-    if (!state.gl_state || !textured) {
+// Why a draw stayed on the general path instead of a fast one: the first condition that fails
+// (soft_gl.h's kRasterReasonCount). 0: a fast path draws it.
+int kernel_reason(const DrawState& state, const Vertex (&v)[3], bool texture_valid) {
+    if (!state.gl_state) {
         return 8;
     }
+
+    // GL's blend is the standard one or the premultiplied one (source + target x (1 - alpha)).
     if (state.blend && !(state.blend_src == 0x0302 && state.blend_dst == 0x0303
-                         && state.blend_equation == 0x8006)) {
+                         && state.blend_equation == 0x8006)
+        && !(state.blend_src == 0x1 && state.blend_dst == 0x303
+             && state.blend_equation == 0x8006)) {
         if (g_raster_blend_seen[3] == 0) {
             g_raster_blend_seen[0] = state.blend_src;
             g_raster_blend_seen[1] = state.blend_dst;
@@ -232,6 +236,31 @@ int kernel_reason(const DrawState& state, const Vertex (&v)[3], bool textured) {
             g_raster_blend_seen[3] = 1;
         }
         return 1;
+    }
+
+    if (!state.textured) {
+        // The constant fill's conditions, told apart.
+        if (!(v[0].r == v[1].r && v[0].r == v[2].r && v[0].g == v[1].g && v[0].g == v[2].g
+              && v[0].b == v[1].b && v[0].b == v[2].b && v[0].a == v[1].a && v[0].a == v[2].a)) {
+            return 9;
+        }
+        if (state.fog) {
+            return 10;
+        }
+        if (v[0].w != 1.0f || v[1].w != 1.0f || v[2].w != 1.0f) {
+            return 11;
+        }
+        if (state.alpha_test_compare != 0) {
+            return 12;
+        }
+        if (state.source_scale != 0) {
+            return 13;
+        }
+        return 0;
+    }
+
+    if (!texture_valid) {
+        return 8;
     }
     if (state.alpha_test_compare != 0) {
         return 2;
@@ -613,10 +642,13 @@ void triangle(Target target, DepthBuffer depth, const Vertex (&v)[3], const Draw
     // The textured replay draw four pixels at a time (soft_vmx.h): nearest sampling with clamped
     // coordinates, modulate, the usual alpha blend, no perspective, no q divisor, no alpha test,
     // no source scale, no distance field. Everything else keeps the scalar path below.
-    const bool vmx_textured =
-        vmx::use_vmx() && gl && textured && !state.texture.linear && state.texture.clamp_s
-        && state.texture.clamp_t && state.combine == TextureFunction::Modulate
-        && state.distance_field == 0 && state.sharpen_alpha == 0
+    // The vector kernel draws textured nearest+clamp modulate draws and untextured ones, with
+    // no perspective, no q divisor, no alpha test, no source scale and the usual blend.
+    const bool vmx_texture_ok = !textured
+        || (!state.texture.linear && state.texture.clamp_s && state.texture.clamp_t
+            && state.combine == TextureFunction::Modulate && state.distance_field == 0
+            && state.sharpen_alpha == 0);
+    const bool vmx_textured = vmx::use_vmx() && gl && vmx_texture_ok
         && state.alpha_test_compare == 0 && state.source_scale == 0
         && (!state.blend || standard_blend)
         && v[0].w == 1.0f && v[1].w == 1.0f && v[2].w == 1.0f
@@ -677,31 +709,33 @@ void triangle(Target target, DepthBuffer depth, const Vertex (&v)[3], const Draw
         const V4f s = same_st ? s0_v : lerp(s0_v, s1_v, s2_v);
         const V4f t = same_st ? t0_v : lerp(t0_v, t1_v, t2_v);
 
-        // The texels: the gather stays one load a pixel.
-        alignas(16) float us[4];
-        alignas(16) float vts[4];
-        store4f(us, s);
-        store4f(vts, t);
-        const V4u texels = {
-            sample(state.texture, us[0], vts[0]), sample(state.texture, us[1], vts[1]),
-            sample(state.texture, us[2], vts[2]), sample(state.texture, us[3], vts[3])
-        };
+        // The texels, when there is a texture: the gather stays one load a pixel. Without one
+        // the fragment is the interpolated vertex colour, as the scalar path has it.
+        if (textured) {
+            alignas(16) float us[4];
+            alignas(16) float vts[4];
+            store4f(us, s);
+            store4f(vts, t);
+            const V4u texels = {
+                sample(state.texture, us[0], vts[0]), sample(state.texture, us[1], vts[1]),
+                sample(state.texture, us[2], vts[2]), sample(state.texture, us[3], vts[3])
+            };
 
-
-        // The texel's channels as floats, then modulate: (colour * texel) / 128.
-        const auto channel = [&](V4u mask, unsigned shift) {
-            const V4i masked = and4(reinterpret_cast<V4i>(texels), reinterpret_cast<V4i>(mask));
-            return itof(reinterpret_cast<V4i>(sr32(reinterpret_cast<V4u>(masked), shift)));
-        };
-        const V4f tr = channel(red_mask, 16);
-        const V4f tg = channel(green_mask, 8);
-        const V4f tb = channel(blue_mask, 0);
-        const V4f ta = channel(alpha_mask, 24);
-        r = mul(mul(r, tr), inv128_f);
-        g = mul(mul(g, tg), inv128_f);
-        b = mul(mul(b, tb), inv128_f);
-        if (state.tcc) {
-            a = mul(mul(itof(ftoi(add(a, c001_f))), itof(ftoi(add(ta, c005_f)))), inv128_f);
+            // The texel's channels as floats, then modulate: (colour * texel) / 128.
+            const auto channel = [&](V4u mask, unsigned shift) {
+                const V4i masked = and4(reinterpret_cast<V4i>(texels), reinterpret_cast<V4i>(mask));
+                return itof(reinterpret_cast<V4i>(sr32(reinterpret_cast<V4u>(masked), shift)));
+            };
+            const V4f tr = channel(red_mask, 16);
+            const V4f tg = channel(green_mask, 8);
+            const V4f tb = channel(blue_mask, 0);
+            const V4f ta = channel(alpha_mask, 24);
+            r = mul(mul(r, tr), inv128_f);
+            g = mul(mul(g, tg), inv128_f);
+            b = mul(mul(b, tb), inv128_f);
+            if (state.tcc) {
+                a = mul(mul(itof(ftoi(add(a, c001_f))), itof(ftoi(add(ta, c005_f)))), inv128_f);
+            }
         }
 
 

@@ -1580,3 +1580,14 @@ o blend padrão. O fill rápido ganhou o pré-multiplicado (peso 255, alvo por
 1 - alpha, mesma conta inteira nos dois caminhos); o texturizado exige o blend
 em float do shader, que fica para o próximo corte. O blend padrão continua
 bit a bit entre VMX e escalar no `test_soft_raster`.
+
+### Segunda rodada da instrumentação (log de 00:57) e o kernel sem textura
+O log confirmou o blend pré-multiplicado no frame 241 (39.552 fragmentos, todos
+no motivo `blend`) e mostrou que no frame 361 o grosso (211.680 de 212.928) cai
+em `other`: draws **sem textura** no caminho geral. A quebra dos motivos foi
+detalhada (`noconst`, `fog`, `w`, `atest`, `sscale`) para o próximo log dizer
+qual condição os barra, e o kernel vetorial passou a desenhar também draws sem
+textura (fragmento = cor interpolada), com o blend padrão. No PC, depois disso,
+o frame 241 aparece barrado pelo **alpha test** (o texto 2D em duas passagens) -
+o próximo caso a cobrir se o ganho justificar (triângulos finos de glifo
+limitam o ganho do kernel de 4 pixels).

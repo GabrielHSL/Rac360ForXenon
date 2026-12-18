@@ -690,7 +690,7 @@ bool draw_into_frame(Replay& r) {
         );
         log::info(
             "replay: general-path fragments: blend {} alpha {} scale {} filter {} wrap {} tfx {} "
-            "persp {} other {}",
+            "persp {} other {} noconst {} fog {} w {} atest {} sscale {}",
             static_cast<long long>(soft::g_raster_reason_fragments[1]),
             static_cast<long long>(soft::g_raster_reason_fragments[2]),
             static_cast<long long>(soft::g_raster_reason_fragments[3]),
@@ -698,7 +698,12 @@ bool draw_into_frame(Replay& r) {
             static_cast<long long>(soft::g_raster_reason_fragments[5]),
             static_cast<long long>(soft::g_raster_reason_fragments[6]),
             static_cast<long long>(soft::g_raster_reason_fragments[7]),
-            static_cast<long long>(soft::g_raster_reason_fragments[8])
+            static_cast<long long>(soft::g_raster_reason_fragments[8]),
+            static_cast<long long>(soft::g_raster_reason_fragments[9]),
+            static_cast<long long>(soft::g_raster_reason_fragments[10]),
+            static_cast<long long>(soft::g_raster_reason_fragments[11]),
+            static_cast<long long>(soft::g_raster_reason_fragments[12]),
+            static_cast<long long>(soft::g_raster_reason_fragments[13])
         );
         if (soft::g_raster_blend_seen[3] != 0) {
             log::info(

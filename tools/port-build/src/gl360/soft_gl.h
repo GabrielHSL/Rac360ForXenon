@@ -52,7 +52,7 @@ extern double g_raster_fragments_fast;
 // kernel_reason): the blending, alpha test, source scale, filtering, wrapping, texture function
 // and perspective/divisor conditions of the vector kernel, plus one for the draws it does not
 // consider. Logged by the replay, so a console run says which condition keeps it busy.
-inline constexpr int kRasterReasonCount = 9;
+inline constexpr int kRasterReasonCount = 14;
 extern double g_raster_reason_fragments[kRasterReasonCount];
 
 // The first non-standard blend of the frame (src, dst, equation; the last entry set once):

@@ -219,6 +219,16 @@ void check_vmx_textured_matches_scalar() {
         s.blend_equation = 0x8006;
         states.push_back(s);
     }
+    {
+        // Untextured, with the colours interpolated across the triangle.
+        openrac::soft::DrawState s = base;
+        s.textured = false;
+        s.blend = true;
+        s.blend_src = 0x0302;
+        s.blend_dst = 0x0303;
+        s.blend_equation = 0x8006;
+        states.push_back(s);
+    }
 
     for (const openrac::soft::DrawState& state : states) {
         std::vector<std::uint32_t> first_pixels(kWidth * kHeight);
