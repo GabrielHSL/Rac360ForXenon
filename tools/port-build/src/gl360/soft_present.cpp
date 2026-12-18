@@ -786,6 +786,89 @@ void draw_frame() {
     }
 }
 
+namespace {
+
+// Scales a 0xAARRGGBB picture, centred with black sides, into the display's front buffer at its
+// Xenos tiled offsets: the same mapping for the replay's frame and a movie's.
+void scale_into(
+    const std::uint32_t* source,
+    int source_width,
+    int source_height,
+    std::uint32_t* pixels,
+    int width,
+    int height,
+    int pitch
+) {
+    const float scale = std::min(
+        static_cast<float>(width) / static_cast<float>(source_width),
+        static_cast<float>(height) / static_cast<float>(source_height)
+    );
+    const int shown_width =
+        std::min(static_cast<int>(static_cast<float>(source_width) * scale), width);
+    const int shown_height =
+        std::min(static_cast<int>(static_cast<float>(source_height) * scale), height);
+    const int left = (width - shown_width) / 2;
+    const int top = (height - shown_height) / 2;
+    const auto pitch_texels = static_cast<std::uint32_t>(pitch);
+
+    // Each destination column and row's source, worked out once: the scale is the same for all.
+    std::vector<int> columns(static_cast<std::size_t>(width));
+    for (int x = 0; x < width; ++x) {
+        columns[static_cast<std::size_t>(x)] = x >= left && x < left + shown_width
+            ? std::min((x - left) * source_width / shown_width, source_width - 1)
+            : -1;
+    }
+    std::vector<int> rows(static_cast<std::size_t>(height));
+    for (int y = 0; y < height; ++y) {
+        rows[static_cast<std::size_t>(y)] = y >= top && y < top + shown_height
+            ? std::min((y - top) * source_height / shown_height, source_height - 1)
+            : -1;
+    }
+
+    for (int y = 0; y < height; ++y) {
+        const int source_y = rows[static_cast<std::size_t>(y)];
+        const std::uint32_t* const source_row =
+            source_y >= 0 ? source + static_cast<std::ptrdiff_t>(source_y) * source_width : nullptr;
+        for (int x = 0; x < width; ++x) {
+            const int source_x = columns[static_cast<std::size_t>(x)];
+            openrac_st_u32(
+                pixels + tiled_offset(
+                             static_cast<std::uint32_t>(x), static_cast<std::uint32_t>(y), pitch_texels
+                         ),
+                source_row != nullptr && source_x >= 0 ? source_row[source_x] : 0xFF000000u
+            );
+        }
+    }
+}
+
+}  // namespace
+
+void show_movie(
+    const std::uint8_t* rgba,
+    int width,
+    int height,
+    std::uint32_t* pixels,
+    int display_width,
+    int display_height,
+    int pitch
+) {
+    if (rgba == nullptr || width <= 0 || height <= 0 || pixels == nullptr) {
+        return;
+    }
+
+    // The movie's RGBA bytes as the frame's 0xAARRGGBB.
+    static std::vector<std::uint32_t> picture;
+    picture.resize(static_cast<std::size_t>(width) * height);
+    for (std::size_t i = 0; i < picture.size(); ++i) {
+        picture[i] = static_cast<std::uint32_t>(rgba[i * 4 + 3]) << 24
+            | static_cast<std::uint32_t>(rgba[i * 4 + 0]) << 16
+            | static_cast<std::uint32_t>(rgba[i * 4 + 1]) << 8
+            | static_cast<std::uint32_t>(rgba[i * 4 + 2]);
+    }
+
+    scale_into(picture.data(), width, height, pixels, display_width, display_height, pitch);
+}
+
 bool write_frame(const char* path) {
     if (path == nullptr) {
         return false;
@@ -825,47 +908,15 @@ void present(std::uint32_t* pixels, int width, int height, int pitch) {
         return;
     }
 
-    // The picture keeps its shape in the display's middle, the sides black. The front buffer is
-    // Xenos tiled, so each pixel goes at its tiled offset.
+    // The picture keeps its shape in the display's middle, the sides black.
     const auto began = std::chrono::steady_clock::now();
+    scale_into(r.frame.data(), kWidth, kHeight, pixels, width, height, pitch);
     const float scale = std::min(
         static_cast<float>(width) / static_cast<float>(kWidth),
         static_cast<float>(height) / static_cast<float>(kHeight)
     );
     const int shown_width = std::min(static_cast<int>(static_cast<float>(kWidth) * scale), width);
     const int shown_height = std::min(static_cast<int>(static_cast<float>(kHeight) * scale), height);
-    const int left = (width - shown_width) / 2;
-    const int top = (height - shown_height) / 2;
-    const auto pitch_texels = static_cast<std::uint32_t>(pitch);
-
-    // Each destination column and row's source, worked out once: the scale is the same for all.
-    std::vector<int> columns(static_cast<std::size_t>(width));
-    for (int x = 0; x < width; ++x) {
-        columns[static_cast<std::size_t>(x)] = x >= left && x < left + shown_width
-            ? std::min((x - left) * kWidth / shown_width, kWidth - 1)
-            : -1;
-    }
-    std::vector<int> rows(static_cast<std::size_t>(height));
-    for (int y = 0; y < height; ++y) {
-        rows[static_cast<std::size_t>(y)] = y >= top && y < top + shown_height
-            ? std::min((y - top) * kHeight / shown_height, kHeight - 1)
-            : -1;
-    }
-
-    for (int y = 0; y < height; ++y) {
-        const int source_y = rows[static_cast<std::size_t>(y)];
-        const std::uint32_t* const source_row =
-            source_y >= 0 ? r.frame.data() + source_y * kWidth : nullptr;
-        for (int x = 0; x < width; ++x) {
-            const int source_x = columns[static_cast<std::size_t>(x)];
-            openrac_st_u32(
-                pixels + tiled_offset(
-                             static_cast<std::uint32_t>(x), static_cast<std::uint32_t>(y), pitch_texels
-                         ),
-                source_row != nullptr && source_x >= 0 ? source_row[source_x] : 0xFF000000u
-            );
-        }
-    }
 
     // The picture kept for the next frame that shows the same.
     const auto pitch_words = static_cast<std::size_t>(pitch) * static_cast<std::size_t>(height);

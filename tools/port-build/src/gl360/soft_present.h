@@ -15,6 +15,18 @@
 
 namespace openrac::replay {
 
+// Draws a movie's RGBA picture into the display's front buffer (Xenos tiled), scaled as the
+// replay scales its own frame; used by the console movie player (program/vsync.cpp).
+void show_movie(
+    const std::uint8_t* rgba,
+    int width,
+    int height,
+    std::uint32_t* pixels,
+    int display_width,
+    int display_height,
+    int pitch
+);
+
 // The game's display changed: where its draw buffer starts (a GS block) and how many lines it
 // has, as the frontend tells the renderer (program/game_host.cpp).
 void set_draw_buffer(std::uint32_t block, int lines);

@@ -1653,3 +1653,13 @@ controle real ainda anda pelo fluxo do jogo). Com o roteiro do console
 (start, cross, cross) o harness chega ao menu do memory card sobre a cena 3D
 desenhada em software; os painéis do menu ainda saem listrados (textura do
 menu, a investigar).
+
+### Filmes no console (2026-12-18)
+O player de PSS do port agora roda também no build do 360 (`OPENRAC_MOVIES` ligado
+para o alvo xsdk, `openrac_media` linkado): o filme é decodificado do disco, cada
+blank é desenhado no display do console pela mesma escala/tiling do replay
+(`openrac::replay::show_movie`) e o ritmo é o do jogo. O som do filme fica
+silencioso por enquanto (não há `AudioOutput` do port no 360; o relógio usa os
+blanks). Qualquer falha (sem disco, filme vazio) retorna como se tivesse sido
+pulado, como antes. O `--skip-movies` continua sendo só uma opção de execução -
+o XEX não a embute.
