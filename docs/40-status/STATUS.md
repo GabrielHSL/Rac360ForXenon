@@ -32,6 +32,10 @@ Atualizado em: **2026-12-19**
   2. **P32 - desempenho do replay**: alvo 16 ms (60 fps), piso 33 ms (30 fps). A escala caiu de
      ~124 ms para ~26 ms (4,7x medido no PC); falta o desenho (36-241 ms), que só fecha com
      resolução interna menor ou o caminho na Xenos.
+  3. **P33/ADR-013 - desenho do 360 na GPU**: validar a pilha Vulkan no console com o título de
+     teste da vulkan4xenon (`out/work/game-packages/Vulkan4xenon Test/default.xex`, 523
+     checagens) e depois implementar o backend Vulkan de `openrac::gl` no build do 360, com o
+     GLSL montado em runtime compilado pelo glslang-xenon e cache de shaders no console.
   2. Console, o que o XEX de 9bda93f mostrou (log em `out/work/console-logs/default.log`):
      filmes de abertura OK (4:3), telas de UI só com texto sobre fundo preto (o replay funde
      display e draw buffer: a picture aparece num frame só), leves distorções de alinhamento

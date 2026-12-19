@@ -2356,3 +2356,27 @@ tiled; o cache da imagem ainda lia o display de volta.
 - O log separa agora o tempo da escala e o da cópia para o display (`... scaling to WxH (N us
   into the display)` e `... showing the kept picture`).
 - XEX reempacotado (26.972.160 bytes, 15:44).
+
+### O caminho da GPU: vulkan4xenon validada no build (sessão 91, ADR-013)
+
+O mantenedor apontou o desperdício de rodar só na CPU com a GPU do console ociosa, e pediu
+pesquisa nas soluções que a comunidade já tomou. O que a pesquisa achou:
+- **vulkan4xenon** (MIT, xenosworks): subconjunto de Vulkan 1.0 sobre a camada GPU do xsdk, com
+  40 das 47 linhas de paridade com o D3D9 do console. Shaders SPIR-V viram containers Xenos
+  offline ou no console pelo `xost`, com cache.
+- **glslang-xenon**: o glslang (GLSL → SPIR-V) rodando no 360.
+- **Aurora** (encounter) é a camada GameCube/Wii, não o dashboard nem uma camada de DX9; a
+  **aurora-xenon** tem backend vulkan4xenon. O **Dusklight-xenon** roda no console por ela a
+  1280x720 com 4x MSAA a 27-30 fps.
+- O D3D9 do 360 só existe pelo XDK da Microsoft, fora do projeto.
+
+O que foi feito nesta sessão:
+- Clones em `/tmp/opencode/refs`: `vulkan4xenon` e `glslang-xenon` (registrados em
+  `SOURCES.md` S26/S31).
+- `libvulkan4xenon.a` e o `vulkan4xenon_test.xex` (523 checagens do subconjunto Vulkan)
+  construídos contra o xsdk do projeto (`XSDK=out/work/xsdk`).
+- O título de teste foi para `out/work/game-packages/Vulkan4xenon Test/default.xex` para
+  validar a pilha GPU no console.
+- Decisão registrada no **ADR-013**: o desenho do 360 vai para a GPU pela vulkan4xenon;
+  `openrac::gl` ganha um backend Vulkan no 360 (o `soft_gl` fica como referência no PC); o
+  GLSL montado em tempo de execução é compilado pelo glslang-xenon. P18 fechada, P33 aberta.
