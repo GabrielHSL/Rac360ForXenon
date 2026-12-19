@@ -2380,3 +2380,11 @@ O que foi feito nesta sessão:
 - Decisão registrada no **ADR-013**: o desenho do 360 vai para a GPU pela vulkan4xenon;
   `openrac::gl` ganha um backend Vulkan no 360 (o `soft_gl` fica como referência no PC); o
   GLSL montado em tempo de execução é compilado pelo glslang-xenon. P18 fechada, P33 aberta.
+
+### Console: vulkan4xenon validada no hardware (sessão 91)
+
+O título de teste da vulkan4xenon rodou no console RGH: várias telas de teste (composição,
+gradiente, transição...) e depois voltou sozinho ao dash. O log
+(`out/work/console-logs/vulkanlog/default.log`) fecha com
+`tests: 570 passed, 0 failed` e `exit: status 0`. A pilha Vulkan sobre o xsdk sobre a Xenos
+está validada no hardware; o backend do nosso renderer pode ser construído sobre ela (P33).
