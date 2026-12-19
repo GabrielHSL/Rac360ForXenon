@@ -3879,7 +3879,7 @@
  #ifdef OPENRAC_FRONTEND
      // The game's work for this tick, for OPENRAC_MOTION_LOG: from the end of the last wait to here.
      const double tick_work =
-@@ -888,6 +987,31 @@ int end_game_tick() {
+@@ -888,6 +987,32 @@ int end_game_tick() {
  #endif
  
      yield_tick();
@@ -3894,11 +3894,12 @@
 +        (void)openrac::replay::write_frame(path.c_str());
 +
 +        // The display the console shows: the picture scaled to 720p, written untiled, so the
-+        // aspect and the filter are checked on the PC too.
++        // aspect and the filter are checked on the PC too. The buffer is the tiled surface's
++        // size (the height rounded to whole macro tiles), as the console's present buffer is.
 +        constexpr int kShownWidth = 1280;
 +        constexpr int kShownHeight = 720;
 +        static std::vector<std::uint32_t> shown(
-+            static_cast<std::size_t>(kShownWidth) * kShownHeight
++            static_cast<std::size_t>(kShownWidth) * ((kShownHeight + 31) & ~31)
 +        );
 +        openrac::replay::present(shown.data(), kShownWidth, kShownHeight, kShownWidth);
 +        const std::string shown_path =

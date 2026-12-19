@@ -2388,3 +2388,15 @@ gradiente, transição...) e depois voltou sozinho ao dash. O log
 (`out/work/console-logs/vulkanlog/default.log`) fecha com
 `tests: 570 passed, 0 failed` e `exit: status 0`. A pilha Vulkan sobre o xsdk sobre a Xenos
 está validada no hardware; o backend do nosso renderer pode ser construído sobre ela (P33).
+
+### Crash no boot: os buffers do display são do tamanho tiled (sessão 91)
+
+O XEX de 16:54 caiu logo no boot, dentro do `scale_into` (`stwbrx` em `pixels + 0x385000`).
+A causa era nossa: o buffer cacheado da imagem e o staging do filme eram dimensionados
+`pitch * height`, mas o layout tiled arredonda a altura para múltiplos de 32
+(`xsdk_gpu_resolve_bytes`). No PC o estouro de ~20 mil palavras era silencioso; no console
+ele caiu numa página não mapeada, e no harness do PC o buffer `shown` do vsync (1280x720)
+corrompia o heap e abortava no `free`.
+- Correção: `tiled_words(pitch, height)` nos buffers do replay e do filme (`soft_present.cpp`)
+  e o `shown` do harness com a mesma conta (`vsync.cpp`).
+- PC: nível 0 por 600 frames sem crash depois da correção; XEX reempacotado (17:10).
