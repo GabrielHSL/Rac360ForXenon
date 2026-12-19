@@ -2064,3 +2064,18 @@ A próxima família do P26: o "mesh" completo (a variante geral das receitas).
 
 ### Pendências
 - P26: efeitos, sombras e variantes de probe (faltam no caminho em software).
+
+## 2026-12-18 · Sessão 89 — P26: os efeitos no soft GL
+
+### O que foi feito
+- `ProgramKind::Effect`: `effect.vert` (posição pelo `view_projection`, `stq`, a cor do chip
+  vezes o w do clip e o par de fog em espaço de tela) com o fragmento direto, a cor dividida
+  por w a cada pixel (o GS sombreia linearmente na tela).
+- `Vertex` ganhou `colour_w`; `DrawState`, o indicador `effect`.
+- A classificação é restrita às variantes simples: sem pair, sem material/posição estendida,
+  sem o fragmento fixo; as demais caem em `None` e continuam puladas.
+- Regressão medida: o frame 300 do título ficou idêntico ao anterior, e o harness linka.
+
+### Pendências
+- A validação visual dos efeitos (partículas) precisa de uma corrida de nível, não do título.
+- P26: sombras (`shadow volumes`, `shadow composite`) e as variantes de probe.
