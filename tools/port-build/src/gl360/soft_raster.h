@@ -133,6 +133,16 @@ struct DrawState {
     bool depth_test = true;
     unsigned depth_func = 0x0201;  // GL_LESS
     bool depth_mask = true;
+    // GL's stencil test and its operations, per face (index 0 front, 1 back): the shadow
+    // volumes count their surfaces here.
+    bool stencil_test = false;
+    unsigned stencil_func = 0x0207;  // GL_ALWAYS
+    int stencil_ref = 0;
+    unsigned stencil_value_mask = 0xFF;
+    unsigned stencil_write_mask = 0xFF;
+    unsigned stencil_sfail[2] = {0x1E00, 0x1E00};   // GL_KEEP
+    unsigned stencil_dpfail[2] = {0x1E00, 0x1E00};  // GL_KEEP
+    unsigned stencil_dppass[2] = {0x1E00, 0x1E00};  // GL_KEEP
 };
 
 // The depth of each pixel, drawn with the colour: 0 is nearest.
@@ -144,6 +154,15 @@ struct DepthBuffer {
     [[nodiscard]] bool valid() const { return depth != nullptr && width > 0 && height > 0; }
 };
 
+// The stencil of each pixel, drawn with the colour and depth (the shadow volumes' count).
+struct StencilBuffer {
+    std::uint8_t* stencil = nullptr;
+    int width = 0;
+    int height = 0;
+
+    [[nodiscard]] bool valid() const { return stencil != nullptr && width > 0 && height > 0; }
+};
+
 // Fills the target with `argb`.
 void clear(Target target, std::uint32_t argb);
 
@@ -152,7 +171,11 @@ void clear_depth(DepthBuffer depth);
 
 // Fills the triangle with each vertex's colour interpolated, a pixel at a time, keeping the
 // nearer one (z smaller). Pixels outside the target are dropped; the state textures, tests alpha
-// and blends as the chip does.
-void triangle(Target target, DepthBuffer depth, const Vertex (&vertices)[3], const DrawState& state = {});
+// and blends as the chip does. With a stencil buffer the stencil test runs first, its operations
+// those of `front_facing`'s face; a fragment the test (or the depth test) rejects is not drawn.
+void triangle(
+    Target target, DepthBuffer depth, const Vertex (&vertices)[3], const DrawState& state = {},
+    StencilBuffer stencil = {}, bool front_facing = true
+);
 
 }  // namespace openrac::soft

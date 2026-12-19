@@ -2079,3 +2079,68 @@ A próxima família do P26: o "mesh" completo (a variante geral das receitas).
 ### Pendências
 - A validação visual dos efeitos (partículas) precisa de uma corrida de nível, não do título.
 - P26: sombras (`shadow volumes`, `shadow composite`) e as variantes de probe.
+
+## 2026-12-19 · Sessão 90 — P26: stencil no soft GL e as sombras
+
+### Objetivo
+Seguir a ordem das sombras do handoff: primeiro o stencil no soft GL (os shadow
+volumes contam no stencil e o alvo só modelava cor e profundidade), depois os
+programas `shadow volumes` e `shadow composite`.
+
+### O que foi feito
+- **Stencil no soft GL** (`soft_gl.cpp`, `soft_raster.{h,cpp}`):
+  - `RenderbufferObject` e `TextureObject` guardam uma imagem de stencil quando o
+    formato carrega bits de stencil (`GL_DEPTH24_STENCIL8`, `GL_DEPTH32F_STENCIL8`,
+    `GL_DEPTH_STENCIL`; o alvo do port usa o primeiro, ou o segundo com o depth
+    preciso); `glRenderbufferStorage` e `glTexImage2D` as alocam;
+  - `StencilView`/`stencil_view()` leem o stencil do attachment de profundidade do
+    FBO (nenhum no framebuffer padrão, como na tela);
+  - estado: `glStencilFunc`, `glStencilOpSeparate` (por face) e `glStencilMask`
+    deixam de ser stubs; `glClear(GL_STENCIL_BUFFER_BIT)` limpa respeitando a
+    máscara de escrita e o scissor (que agora vem de `glEnable(GL_SCISSOR_TEST)`,
+    não de um campo nunca escrito);
+  - rasterizador: o teste de stencil roda antes do de profundidade, com as
+    operações da face do triângulo (frente/trás pela ordem dos vértices), e
+    `GL_KEEP/ZERO/REPLACE/INCR/DECR/INVERT/INCR_WRAP/DECR_WRAP`; a operação de
+    "passou" só é gravada se o fragmento sobrevive (descarte não escreve stencil),
+    como no GL. Os caminhos rápidos (fill constante e kernel vetorial) ficam
+    desligados quando o stencil está ligado.
+- **Programas de sombra** (`soft_program.h`, `soft_gl.cpp`):
+  - `ShadowVolume`: `shadow.vert` (a view-projection e o capo distante mantido no
+    plano distante, `max(z, -w)`) + `shadow.frag` (preto na opacidade do passe);
+  - `ShadowComposite`: `shadow_composite.vert` (triângulo de tela cheia pelo
+    `gl_VertexID`) + o mesmo fragmento;
+  - a opacidade (`uniform float opacity`, 32/128 no passe) vira o alpha do
+    fragmento nas unidades do chip.
+- **Teste** (`test_soft_gl.cpp`): um alvo fora da tela com renderbuffer
+  depth-stencil; o volume atrás da profundidade incrementa a face de trás (e uma
+  face da frente à frente mantém 0); o composite com `GL_NOTEQUAL 0` escurece só
+  a metade contada; um count exato de 2 é conferido com `GL_EQUAL`; a máscara de
+  escrita (`0x0f` com `GL_REPLACE` de 0xa5 guarda 0x05) também.
+
+### Descobertas
+- A classificação por texto precisa ser estrita: a primeira versão
+  (`view_projection` + `max(gl_Position.z` + `opacity`) classificou uma variante
+  do mesh como `shadow volumes` (ela tinha `opacity` no fragmento). O fragmento
+  da sombra é reconhecido agora por não ter nenhum varying (`v_`), e a corrida do
+  nível 2 não mostra mais o falso positivo.
+- O harness de nível a 25% de escala roda a ~2 fps com o mundo inteiro desenhado
+  (antes era 56 fps com quase tudo pulado); com o pad roteirizado a corrida de
+  1200 frames não terminou em 15 min. Chegar ao passe das sombras em jogo pede
+  uma corrida longa (ou o console).
+
+### Validação
+- `test_soft_gl` (agora com o stencil e as sombras), `test_soft_raster` e
+  `test_soft_vif` PASS no PC.
+- Build do harness (`/tmp/opencode/port-build-front-soft`) e o do 360
+  (`/tmp/opencode/port-build-360b`, com o caminho Altivec do rasterizador)
+  linkam.
+- Nível 2 no harness: `shadow volumes -> known` e `shadow composite -> known`,
+  420 frames sem crash.
+
+### Pendências
+- P26: validar o passe das sombras em nível (com o herói em jogo) e as variantes
+  de probe restantes.
+- O `test_direct_soft` recompilado falha em "the sprite drew red inside" também
+  com os binários antigos: falha de ambiente do build de referência (defasado),
+  não do stencil.

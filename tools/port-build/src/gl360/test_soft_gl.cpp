@@ -125,6 +125,46 @@ void main() {
 // A 2 x 2 texture in GL's RGBA byte order: red, green / blue, white.
 constexpr std::uint32_t kTexture[4] = {0xFF0000FFu, 0xFF00FF00u, 0xFFFF0000u, 0xFFFFFFFFu};
 
+// The shadow volume's shader shape (renderer/shaders/shadow.vert), as the shader layer
+// recognises it: the far cap kept at the far plane.
+constexpr const char* kShadowVertex = R"(#version 410 core
+layout(location=0) in vec3 position;
+uniform mat4 view_projection;
+void main() {
+    gl_Position = view_projection * vec4(position,1.0);
+    gl_Position.z = max(gl_Position.z,-gl_Position.w);
+})";
+
+// The shadow composite's shape (shadow_composite.vert): the full-screen triangle from the
+// vertex id alone.
+constexpr const char* kCompositeVertex = R"(#version 410 core
+void main() {
+    vec2 p = vec2((gl_VertexID << 1) & 2,gl_VertexID & 2);
+    gl_Position = vec4(p*2.0-1.0,0.0,1.0);
+})";
+
+// The shadow fragment (shadow.frag), shared by both programs.
+constexpr const char* kShadowFragment = R"(#version 410 core
+uniform float opacity;
+out vec4 frag_colour;
+void main() { frag_colour = vec4(0.0,0.0,0.0,opacity); })";
+
+// A program of a vertex and a fragment source, in use when it returns.
+GLuint make_pair_program(const char* vertex_source, const char* fragment_source) {
+    const GLuint vertex = glCreateShader(GL_VERTEX_SHADER);
+    const GLuint fragment = glCreateShader(GL_FRAGMENT_SHADER);
+    glShaderSource(vertex, 1, &vertex_source, nullptr);
+    glShaderSource(fragment, 1, &fragment_source, nullptr);
+    glCompileShader(vertex);
+    glCompileShader(fragment);
+    const GLuint program = glCreateProgram();
+    glAttachShader(program, vertex);
+    glAttachShader(program, fragment);
+    glLinkProgram(program);
+    glUseProgram(program);
+    return program;
+}
+
 // Makes the direct-shaped program, returns it.
 GLuint make_program() {
     const GLuint vertex = glCreateShader(GL_VERTEX_SHADER);
@@ -499,6 +539,138 @@ int main() {
         check(((mesh_pixel >> 16) & 0xFFu) == 128u,
               "the mesh's red is the texel times the vertex colour");
         check((mesh_pixel >> 24) == 0xFFu, "the mesh's solid program is opaque");
+    }
+
+    // The shadow pass: the volumes counted in the stencil, then one composite over it.
+    {
+        glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
+        glViewport(0, 0, kWidth, kHeight);
+        glDisable(GL_SCISSOR_TEST);
+        glDisable(GL_BLEND);
+        glDisable(GL_CULL_FACE);
+        glEnable(GL_DEPTH_TEST);
+        glDepthFunc(GL_GEQUAL);
+        glDepthMask(GL_TRUE);
+        glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+        glClearColor(0.5f, 0.5f, 0.5f, 1.0f);
+        glClearDepth(0.9);
+        glClearStencil(0);
+        glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
+
+        const GLuint volume = make_pair_program(kShadowVertex, kShadowFragment);
+        const GLuint composite = make_pair_program(kCompositeVertex, kShadowFragment);
+        const float identity[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
+
+        GLuint shadow_vao = 0;
+        GLuint shadow_vbo = 0;
+        glGenVertexArrays(1, &shadow_vao);
+        glGenBuffers(1, &shadow_vbo);
+        glBindVertexArray(shadow_vao);
+        glBindBuffer(GL_ARRAY_BUFFER, shadow_vbo);
+        glEnableVertexAttribArray(0);
+        glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 12, nullptr);
+
+        // One quad of the volume over a half of the frame: the corners in GL's window space,
+        // `reverse` the reversed winding, at depth z.
+        const auto volume_quad = [&](bool left, bool reverse, float z) {
+            const float x0 = left ? -1.0f : 0.0f;
+            const float x1 = left ? 0.0f : 1.0f;
+            float vertices[18] = {
+                x0, -1.0f, z, x1, -1.0f, z, x0, 1.0f, z,
+                x1, -1.0f, z, x1, 1.0f, z,  x0, 1.0f, z,
+            };
+            if (reverse) {
+                for (int i = 0; i < 2; ++i) {
+                    std::swap(vertices[i * 9 + 3], vertices[i * 9 + 6]);
+                    std::swap(vertices[i * 9 + 4], vertices[i * 9 + 7]);
+                    std::swap(vertices[i * 9 + 5], vertices[i * 9 + 8]);
+                }
+            }
+            glBufferData(GL_ARRAY_BUFFER, sizeof(vertices), vertices, GL_STREAM_DRAW);
+            glDrawArrays(GL_TRIANGLES, 0, 6);
+        };
+
+        // The count's state, as the port sets it: the stencil on, no colour or depth written.
+        glUseProgram(volume);
+        glUniformMatrix4fv(glGetUniformLocation(volume, "view_projection"), 1, GL_FALSE, identity);
+        glEnable(GL_STENCIL_TEST);
+        glStencilMask(0xff);
+        glStencilFunc(GL_ALWAYS, 0, 0xff);
+        glStencilOpSeparate(GL_BACK, GL_KEEP, GL_INCR_WRAP, GL_KEEP);
+        glStencilOpSeparate(GL_FRONT, GL_KEEP, GL_DECR_WRAP, GL_KEEP);
+        glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
+        glDepthMask(GL_FALSE);
+
+        // A back face behind the depth (the reversed test fails there): the back's increment
+        // wraps 0 to 1. A front face in front passes: its operation keeps the stencil at 0.
+        volume_quad(true, true, 0.4f);
+        volume_quad(false, false, 0.95f);
+
+        // The composite, as the port draws it: darken where the stencil is nonzero.
+        glUseProgram(composite);
+        glUniform1f(glGetUniformLocation(composite, "opacity"), 0.5f);
+        glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+        glStencilMask(0);
+        glStencilFunc(GL_NOTEQUAL, 0, 0xff);
+        glStencilOpSeparate(GL_FRONT_AND_BACK, GL_KEEP, GL_KEEP, GL_KEEP);
+        glDisable(GL_DEPTH_TEST);
+        glEnable(GL_BLEND);
+        glBlendEquation(GL_FUNC_ADD);
+        glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ZERO, GL_ONE);
+        glDrawArrays(GL_TRIANGLES, 0, 3);
+
+        // Read back (GL's rows from the bottom) and queried in image rows (first on top).
+        std::vector<std::uint8_t> shadow_read(static_cast<std::size_t>(kWidth) * kHeight * 4);
+        const auto read = [&] {
+            glReadPixels(0, 0, kWidth, kHeight, GL_RGBA, GL_UNSIGNED_BYTE, shadow_read.data());
+        };
+        const auto green = [&](int x, int y) {
+            return shadow_read[(static_cast<std::size_t>(kHeight - 1 - y) * kWidth + x) * 4 + 1];
+        };
+        read();
+        check(green(8, 16) < 100, "the composed shadow darkens the counted half");
+        check(green(24, 16) == 128, "the passing half keeps its colour");
+
+        // The exact count: the same volume twice with a pass operation leaves 2, which an EQUAL
+        // composite matches (and nothing else does).
+        glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+        glStencilMask(0xff);
+        glClearStencil(0);
+        glClear(GL_COLOR_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
+        glUseProgram(volume);
+        glDisable(GL_DEPTH_TEST);
+        glStencilFunc(GL_ALWAYS, 0, 0xff);
+        glStencilOpSeparate(GL_FRONT_AND_BACK, GL_KEEP, GL_KEEP, GL_INCR_WRAP);
+        glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
+        volume_quad(true, false, 0.5f);
+        volume_quad(true, false, 0.5f);
+        glUseProgram(composite);
+        glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+        glStencilMask(0);
+        glStencilFunc(GL_EQUAL, 2, 0xff);
+        glDrawArrays(GL_TRIANGLES, 0, 3);
+        read();
+        check(green(8, 16) < 100, "the count of two composites");
+        check(green(24, 16) == 128, "a place without the count does not");
+
+        // The write mask: a replace of 0xa5 with only the low nibble writable stores 0x05.
+        glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+        glStencilMask(0xff);
+        glClear(GL_COLOR_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
+        glUseProgram(volume);
+        glStencilMask(0x0f);
+        glStencilFunc(GL_ALWAYS, 0xa5, 0xff);
+        glStencilOpSeparate(GL_FRONT_AND_BACK, GL_KEEP, GL_KEEP, 0x1E01 /* GL_REPLACE */);
+        glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
+        volume_quad(true, false, 0.5f);
+        glUseProgram(composite);
+        glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+        glStencilMask(0);
+        glStencilFunc(GL_EQUAL, 0x05, 0xff);
+        glDrawArrays(GL_TRIANGLES, 0, 3);
+        read();
+        check(green(8, 16) < 100, "the stencil write mask keeps the high bits");
+        check(green(24, 16) == 128, "the mask's composite stays off elsewhere");
     }
 
     std::printf("%s: %d failure(s)\n", failures == 0 ? "PASS" : "FAIL", failures);

@@ -138,6 +138,52 @@ bool depth_passes(unsigned func, float value, float stored) {
     }
 }
 
+// Whether the stencil test `func` passes, `reference` against `stored` (both already masked).
+bool stencil_passes(unsigned func, unsigned reference, unsigned stored) {
+    // The GL stencil function enums (gl.h).
+    switch (func) {
+        case 0x0200:  // GL_NEVER
+            return false;
+        case 0x0201:  // GL_LESS
+            return reference < stored;
+        case 0x0202:  // GL_EQUAL
+            return reference == stored;
+        case 0x0203:  // GL_LEQUAL
+            return reference <= stored;
+        case 0x0204:  // GL_GREATER
+            return reference > stored;
+        case 0x0205:  // GL_NOTEQUAL
+            return reference != stored;
+        case 0x0206:  // GL_GEQUAL
+            return reference >= stored;
+        default:      // GL_ALWAYS
+            return true;
+    }
+}
+
+// The stencil value GL's operation `op` makes of `value` (the reference for GL_REPLACE).
+unsigned stencil_result(unsigned op, unsigned value, unsigned reference) {
+    // The GL stencil operation enums (gl.h).
+    switch (op) {
+        case 0x0000:  // GL_ZERO
+            return 0;
+        case 0x1E01:  // GL_REPLACE
+            return reference;
+        case 0x1E02:  // GL_INCR
+            return std::min(value + 1, 255u);
+        case 0x1E03:  // GL_DECR
+            return value > 0 ? value - 1 : 0;
+        case 0x150A:  // GL_INVERT
+            return (~value) & 0xFFu;
+        case 0x8507:  // GL_INCR_WRAP
+            return (value + 1) & 0xFFu;
+        case 0x8508:  // GL_DECR_WRAP
+            return (value - 1) & 0xFFu;
+        default:  // GL_KEEP
+            return value;
+    }
+}
+
 // The direct shader's alpha test: whether `value` passes the GL compare `compare`.
 bool alpha_passes(int compare, float value, float reference) {
     switch (compare) {
@@ -238,6 +284,11 @@ int kernel_reason(const DrawState& state, const Vertex (&v)[3], bool texture_val
         return 1;
     }
 
+    // The stencil test and its operations are the general path's alone.
+    if (state.stencil_test) {
+        return 12;
+    }
+
     // The kernel covers the untextured draws (any colour, fog, alpha test, source scale).
     if (!state.textured) {
         if (v[0].w != 1.0f || v[1].w != 1.0f || v[2].w != 1.0f) {
@@ -288,7 +339,10 @@ void clear_depth(DepthBuffer depth) {
     std::fill_n(depth.depth, static_cast<std::size_t>(depth.width) * depth.height, 1.0f);
 }
 
-void triangle(Target target, DepthBuffer depth, const Vertex (&v)[3], const DrawState& state) {
+void triangle(
+    Target target, DepthBuffer depth, const Vertex (&v)[3], const DrawState& state,
+    StencilBuffer stencil, bool front_facing
+) {
     if (!target.valid() || !depth.valid()) {
         return;
     }
@@ -336,7 +390,7 @@ void triangle(Target target, DepthBuffer depth, const Vertex (&v)[3], const Draw
         && state.blend_equation == 0x8006;
     if (state.gl_state && !state.textured && constant && !state.fog && v[0].w == 1.0f
         && v[1].w == 1.0f && v[2].w == 1.0f && state.alpha_test_compare == 0
-        && state.source_scale == 0
+        && state.source_scale == 0 && !state.stencil_test
         && (!state.blend || standard_blend || premultiplied_blend)) {
         // The fragment's colour, as bytes: the chip's units clamped to 0..255.
         const auto byte = [](float value) {
@@ -615,6 +669,17 @@ void triangle(Target target, DepthBuffer depth, const Vertex (&v)[3], const Draw
     const float z1 = v[1].z;
     const float z2 = v[2].z;
 
+    // The stencil test of this triangle: the face's operations, the reference as GL compares
+    // it. Nothing runs without a stencil buffer, as on a framebuffer without one.
+    const bool stencil_active = state.stencil_test && stencil.valid();
+    const int stencil_face = front_facing ? 0 : 1;
+    const unsigned stencil_ref = static_cast<unsigned>(state.stencil_ref) & 0xFFu;
+    const unsigned stencil_mask = state.stencil_value_mask;
+    const unsigned stencil_write = state.stencil_write_mask;
+    const unsigned stencil_sfail = state.stencil_sfail[stencil_face];
+    const unsigned stencil_dpfail = state.stencil_dpfail[stencil_face];
+    const unsigned stencil_dppass = state.stencil_dppass[stencil_face];
+
     // The textured replay draw four pixels at a time (soft_vmx.h): nearest sampling with clamped
     // coordinates, modulate, the usual alpha blend, no perspective, no q divisor, no alpha test,
     // no source scale, no distance field. Everything else keeps the scalar path below.
@@ -625,7 +690,7 @@ void triangle(Target target, DepthBuffer depth, const Vertex (&v)[3], const Draw
         || (state.combine == TextureFunction::Modulate && state.distance_field == 0
             && state.sharpen_alpha == 0);
     const bool vmx_textured = vmx::use_vmx() && gl && vmx_texture_ok
-        && (!state.blend || standard_blend || premultiplied_blend)
+        && (!state.blend || standard_blend || premultiplied_blend) && !state.stencil_test
         && v[0].w == 1.0f && v[1].w == 1.0f && v[2].w == 1.0f
         && v[0].q == 1.0f && v[1].q == 1.0f && v[2].q == 1.0f;
 
@@ -885,6 +950,10 @@ void triangle(Target target, DepthBuffer depth, const Vertex (&v)[3], const Draw
         float e2 = row2;
         std::uint32_t* const pixel_row = target.pixels + static_cast<std::ptrdiff_t>(y) * target.pitch_pixels;
         float* const depth_row = depth.depth + static_cast<std::ptrdiff_t>(y) * depth.width;
+        std::uint8_t* const stencil_row =
+            stencil_active
+            ? stencil.stencil + static_cast<std::ptrdiff_t>(y) * stencil.width
+            : nullptr;
 
         int x = x0;
         if (vmx_textured) {
@@ -966,9 +1035,32 @@ void triangle(Target target, DepthBuffer depth, const Vertex (&v)[3], const Draw
                 const float z = w0 * z0 + w1 * z1 + w2 * z2;
 
                 // The chip's test (first pass: a smaller z is nearer, equal keeps the first) or
-                // GL's.
-                const bool tested = gl ? (!state.depth_test || depth_passes(state.depth_func, z, depth_row[x]))
-                                       : z < depth_row[x];
+                // GL's, after GL's stencil test: a fragment the stencil rejects applies its
+                // face's stencil operation and is not drawn, and one the depth test rejects
+                // applies the depth-fail operation.
+                bool tested = gl ? (!state.depth_test || depth_passes(state.depth_func, z, depth_row[x]))
+                                 : z < depth_row[x];
+                int stencil_op = -1;  // 2: both tests passed, the operation applies after shading
+                if (stencil_active) {
+                    std::uint8_t& stored = stencil_row[x];
+                    const unsigned value = static_cast<unsigned>(stored);
+                    const auto apply = [&](unsigned op) {
+                        stored = static_cast<std::uint8_t>(
+                            (stencil_result(op, value, stencil_ref) & stencil_write)
+                            | (value & ~stencil_write)
+                        );
+                    };
+                    if (!stencil_passes(
+                            state.stencil_func, stencil_ref & stencil_mask, value & stencil_mask
+                        )) {
+                        apply(stencil_sfail);
+                        tested = false;
+                    } else if (!tested) {
+                        apply(stencil_dpfail);
+                    } else {
+                        stencil_op = 2;
+                    }
+                }
                 if (tested) {
                     // Perspective-correct: the weights over 1/w, then divided by their sum.
                     float k0 = w0;
@@ -1343,6 +1435,15 @@ void triangle(Target target, DepthBuffer depth, const Vertex (&v)[3], const Draw
 
                     // A pixel the alpha test failed writes nothing.
                     if (drawn) {
+                        // Both tests passed and the fragment survived: the face's operation.
+                        if (stencil_op == 2) {
+                            std::uint8_t& stored = stencil_row[x];
+                            const unsigned value = static_cast<unsigned>(stored);
+                            stored = static_cast<std::uint8_t>(
+                                (stencil_result(stencil_dppass, value, stencil_ref) & stencil_write)
+                                | (value & ~stencil_write)
+                            );
+                        }
                         std::uint32_t& pixel = pixel_row[x];
 
                         if (!gl) {

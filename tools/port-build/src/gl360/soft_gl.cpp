@@ -49,6 +49,7 @@ struct TextureObject {
     std::vector<std::uint32_t> pixels;
     std::vector<float> floats;  // four a texel, when the image is RGBA32F
     std::vector<float> depths;
+    std::vector<std::uint8_t> stencils;  // when the depth format carries stencil bits
     bool is_depth = false;
     unsigned buffer_texture = 0;  // the buffer glTexBuffer attached, 0 for none
     unsigned min_filter = GL_NEAREST;
@@ -93,7 +94,7 @@ struct VertexArrayObject {
     unsigned element_buffer = 0;
 };
 
-// A renderbuffer: colour or depth storage.
+// A renderbuffer: colour, depth or stencil storage.
 struct RenderbufferObject {
     bool used = false;
     int width = 0;
@@ -101,6 +102,7 @@ struct RenderbufferObject {
     bool is_depth = false;
     std::vector<std::uint32_t> pixels;
     std::vector<float> depths;
+    std::vector<std::uint8_t> stencils;  // when the format carries stencil bits
 };
 
 // A framebuffer: what it draws into.
@@ -217,11 +219,18 @@ struct State {
     std::array<unsigned, 8> bound_samplers{};
     std::array<unsigned, 16> uniform_buffer_bindings{};
     std::array<int, 4> viewport{0, 0, 0, 0};
-    bool scissor = false;
     std::array<int, 4> scissor_box{0, 0, 0, 0};
     bool depth_test = false;
     unsigned depth_func = GL_LESS;
     bool depth_mask = true;
+    unsigned stencil_func = GL_ALWAYS;
+    int stencil_ref = 0;
+    unsigned stencil_value_mask = 0xFF;
+    unsigned stencil_write_mask = 0xFF;
+    // The stencil operations (fail, depth fail, pass), front face first.
+    std::array<std::array<unsigned, 3>, 2> stencil_ops{
+        {{GL_KEEP, GL_KEEP, GL_KEEP}, {GL_KEEP, GL_KEEP, GL_KEEP}}
+    };
     bool blend = false;
     unsigned blend_src = GL_ONE;
     unsigned blend_dst = GL_ZERO;
@@ -269,6 +278,15 @@ struct DepthView {
     int height = 0;
 
     [[nodiscard]] bool valid() const { return depth != nullptr && width > 0 && height > 0; }
+};
+
+// A stencil image.
+struct StencilView {
+    std::uint8_t* stencil = nullptr;
+    int width = 0;
+    int height = 0;
+
+    [[nodiscard]] bool valid() const { return stencil != nullptr && width > 0 && height > 0; }
 };
 
 // The colour `framebuffer` draws into.
@@ -335,6 +353,35 @@ DepthView depth_view(unsigned framebuffer) {
 
         if (texture != nullptr && texture->is_depth) {
             return DepthView{texture->depths.data(), texture->width, texture->height};
+        }
+    }
+
+    return {};
+}
+
+// The stencil `framebuffer` tests and writes; none for the default framebuffer (the screen has
+// no stencil buffer).
+StencilView stencil_view(unsigned framebuffer) {
+    FramebufferObject* const fbo = object_at(framebuffers(), framebuffer);
+
+    // A framebuffer deleted or never made has no stencil.
+    if (fbo == nullptr) {
+        return {};
+    }
+
+    if (fbo->depth_renderbuffer != 0) {
+        RenderbufferObject* const rb = object_at(renderbuffers(), fbo->depth_renderbuffer);
+
+        if (rb != nullptr) {
+            return StencilView{rb->stencils.data(), rb->width, rb->height};
+        }
+    }
+
+    if (fbo->depth_texture != 0) {
+        TextureObject* const texture = object_at(textures(), fbo->depth_texture);
+
+        if (texture != nullptr) {
+            return StencilView{texture->stencils.data(), texture->width, texture->height};
         }
     }
 
@@ -476,6 +523,15 @@ bool depth_format(int internal_format) {
     return internal_format == GL_DEPTH_COMPONENT || internal_format == GL_DEPTH_COMPONENT24
         || internal_format == GL_DEPTH24_STENCIL8 || internal_format == GL_DEPTH_COMPONENT32F
         || internal_format == GL_DEPTH32F_STENCIL8;
+}
+
+// Whether `internal_format` carries stencil bits besides its depth: the combined formats the
+// port's targets use (GL_DEPTH24_STENCIL8, or GL_DEPTH32F_STENCIL8 with the precise depth), a
+// pure stencil image, or the attachment names that stand for one.
+bool stencil_format(int internal_format) {
+    return internal_format == GL_DEPTH24_STENCIL8 || internal_format == GL_DEPTH32F_STENCIL8
+        || internal_format == GL_DEPTH_STENCIL || internal_format == GL_STENCIL_ATTACHMENT
+        || internal_format == 0x8D48;  // GL_STENCIL_INDEX8
 }
 
 // The pixels of a client image as our 0xAARRGGBB, `w` by `h`.
@@ -1208,9 +1264,57 @@ VsOut run_effect_vertex(const VertexArrayObject& vao, int index, int instance) {
     return out;
 }
 
+// The shadow's alpha in the chip's units (128 = 1): the fragment's opacity, 0..1.
+float shadow_opacity() {
+    const std::vector<float>* const value = named_uniform("opacity");
+    const float opacity = value != nullptr && !value->empty() ? (*value)[0] : 1.0f;
+    return std::clamp(opacity, 0.0f, 1.0f) * 128.0f;
+}
+
+// Runs shadow.vert for a shadow volume: the camera's view-projection, the far cap kept at
+// the far plane (the reversed depth's z held at -w).
+VsOut run_shadow_volume_vertex(const VertexArrayObject& vao, int index, int instance) {
+    VsOut out;
+    float position[3] = {0, 0, 0};
+    read_attribute(vao, 0, index, instance, position, 3);
+
+    const std::array<float, 16> view_projection = matrix_uniform("view_projection");
+    const std::array<float, 4> clip = matrix_point(view_projection, position);
+    const float w = clip[3];
+
+    out.x = clip[0];
+    out.y = clip[1];
+    out.z = 2.0f * std::max(clip[2], -w) - w;
+    out.w = w;
+    out.q = 1;
+    // shadow.frag: black, at the pass's opacity.
+    out.a = shadow_opacity();
+    return out;
+}
+
+// Runs shadow_composite.vert: the full-screen triangle from gl_VertexID.
+VsOut run_shadow_composite_vertex(int index) {
+    VsOut out;
+    const float px = static_cast<float>((index << 1) & 2);
+    const float py = static_cast<float>(index & 2);
+    out.x = px * 2.0f - 1.0f;
+    out.y = py * 2.0f - 1.0f;
+    out.z = -1.0f;  // gl_Position.z = 0 under zero-to-one: the window's depth 0
+    out.w = 1.0f;
+    out.q = 1;
+    out.a = shadow_opacity();
+    return out;
+}
+
 // Runs the current program's vertex shader on vertex `index` of the vertex array.
 VsOut run_vertex_shader(const VertexArrayObject& vao, int index, int instance) {
     const openrac::soft::ProgramKind kind = openrac::soft::active_program_kind();
+    if (kind == openrac::soft::ProgramKind::ShadowVolume) {
+        return run_shadow_volume_vertex(vao, index, instance);
+    }
+    if (kind == openrac::soft::ProgramKind::ShadowComposite) {
+        return run_shadow_composite_vertex(index);
+    }
     if (kind == openrac::soft::ProgramKind::Sky) {
         return run_sky_vertex(vao, index, instance);
     }
@@ -1369,6 +1473,16 @@ openrac::soft::DrawState draw_state() {
     out.depth_test = cap(GL_DEPTH_TEST);
     out.depth_func = s.depth_func;
     out.depth_mask = s.depth_mask;
+    out.stencil_test = cap(GL_STENCIL_TEST);
+    out.stencil_func = s.stencil_func;
+    out.stencil_ref = s.stencil_ref;
+    out.stencil_value_mask = s.stencil_value_mask;
+    out.stencil_write_mask = s.stencil_write_mask;
+    for (int face = 0; face < 2; ++face) {
+        out.stencil_sfail[face] = s.stencil_ops[static_cast<std::size_t>(face)][0];
+        out.stencil_dpfail[face] = s.stencil_ops[static_cast<std::size_t>(face)][1];
+        out.stencil_dppass[face] = s.stencil_ops[static_cast<std::size_t>(face)][2];
+    }
 
     // Unit 0's texture, sampled as its sampler (or itself) says.
     if (TextureObject* const texture = bound_texture(0); texture != nullptr) {
@@ -1454,6 +1568,7 @@ void draw_indexed(unsigned mode, const std::vector<int>& indices, int instance) 
 
     const ColourView colour = colour_view(state().draw_framebuffer);
     const DepthView depth = depth_view(state().draw_framebuffer);
+    const StencilView stencil = stencil_view(state().draw_framebuffer);
 
     // Nothing to draw into.
     if (!colour.valid() || !depth.valid()) {
@@ -1530,6 +1645,15 @@ void draw_indexed(unsigned mode, const std::vector<int>& indices, int instance) 
         clip_x1 - clip_x0,
         clip_y1 - clip_y0
     };
+    // The stencil, when the target has one, cut to the same region.
+    const openrac::soft::StencilBuffer stencil_buffer =
+        stencil.valid()
+        ? openrac::soft::StencilBuffer{
+              stencil.stencil + static_cast<std::ptrdiff_t>(clip_y0) * stencil.width + clip_x0,
+              clip_x1 - clip_x0,
+              clip_y1 - clip_y0
+          }
+        : openrac::soft::StencilBuffer{};
     const float offset_x = static_cast<float>(clip_x0);
     const float offset_y = static_cast<float>(clip_y0);
     const openrac::soft::DrawState raster_state = draw_state();
@@ -1569,7 +1693,10 @@ void draw_indexed(unsigned mode, const std::vector<int>& indices, int instance) 
             return;
         }
 
-        openrac::soft::triangle(target, depth_buffer, v, raster_state);
+        // The triangle's face, as GL sees it (our rows go down, GL's up): the stencil
+        // operations are the face's.
+        const bool front = state().front_face == GL_CCW ? area < 0.0f : area > 0.0f;
+        openrac::soft::triangle(target, depth_buffer, v, raster_state, stencil_buffer, front);
     };
 
     // A vertex between two, `t` of the way, every field linear in clip space.
@@ -1809,21 +1936,26 @@ void glDisable(GLenum cap_name) {
     state().caps.erase(cap_name);
 }
 
-// glClear: the colour and depth of what is bound, cut to the scissor and the masks.
+// glClear: the colour, depth and stencil of what is bound, cut to the scissor and the masks.
 void glClear(GLbitfield mask) {
     const ColourView colour = colour_view(state().draw_framebuffer);
     const DepthView depth = depth_view(state().draw_framebuffer);
+    const StencilView stencil = stencil_view(state().draw_framebuffer);
 
-    // The target's size: its colour, or its depth alone (a shadow map).
-    const int area_width = colour.valid() ? colour.width : depth.width;
-    const int area_height = colour.valid() ? colour.height : depth.height;
+    // The target's size: its colour, or its depth (a shadow map) or stencil alone.
+    const int area_width = colour.valid() ? colour.width
+        : depth.valid()                  ? depth.width
+                                         : stencil.width;
+    const int area_height = colour.valid() ? colour.height
+        : depth.valid()                   ? depth.height
+                                          : stencil.height;
 
     // The region cleared: the whole target, or the scissor.
     int x0 = 0;
     int y0 = 0;
     int x1 = area_width;
     int y1 = area_height;
-    if (state().scissor) {
+    if (cap(GL_SCISSOR_TEST)) {
         x0 = std::clamp(state().scissor_box[0], 0, area_width);
         y0 = std::clamp(area_height - (state().scissor_box[1] + state().scissor_box[3]), 0, area_height);
         x1 = std::clamp(state().scissor_box[0] + state().scissor_box[2], 0, area_width);
@@ -1837,6 +1969,22 @@ void glClear(GLbitfield mask) {
             for (int y = y0; y < std::min(y1, depth.height); ++y) {
                 float* row = depth.depth + static_cast<std::ptrdiff_t>(y) * depth.width + x0;
                 std::fill_n(row, wide, static_cast<float>(state().clear_depth));
+            }
+        }
+    }
+
+    // Then the stencil, as the write mask and the scissor allow.
+    if ((mask & GL_STENCIL_BUFFER_BIT) != 0 && stencil.valid()) {
+        const unsigned clear = static_cast<unsigned>(state().clear_stencil) & 0xFFu;
+        const unsigned write = state().stencil_write_mask & 0xFFu;
+        const int wide = std::min(stencil.width, x1) - std::min(stencil.width, x0);
+        if (wide > 0) {
+            for (int y = y0; y < std::min(y1, stencil.height); ++y) {
+                std::uint8_t* const row =
+                    stencil.stencil + static_cast<std::ptrdiff_t>(y) * stencil.width + x0;
+                for (int x = 0; x < wide; ++x) {
+                    row[x] = static_cast<std::uint8_t>((clear & write) | (row[x] & ~write));
+                }
             }
         }
     }
@@ -1896,14 +2044,29 @@ void glDepthMask(GLboolean flag) {
     state().depth_mask = flag != 0;
 }
 
-// glStencilFunc: the software renderer has no stencil.
-void glStencilFunc(GLenum, GLint, GLuint) {}
+// glStencilFunc: the test's function, reference and value mask, both faces.
+void glStencilFunc(GLenum func, GLint reference, GLuint mask) {
+    State& s = state();
+    s.stencil_func = func;
+    s.stencil_ref = std::clamp(reference, 0, 255);
+    s.stencil_value_mask = mask;
+}
 
-// glStencilOpSeparate: no stencil.
-void glStencilOpSeparate(GLenum, GLenum, GLenum, GLenum) {}
+// glStencilOpSeparate: one face's operations on test failure, depth failure and both passing.
+void glStencilOpSeparate(GLenum face, GLenum sfail, GLenum dpfail, GLenum dppass) {
+    std::array<std::array<unsigned, 3>, 2>& ops = state().stencil_ops;
+    if (face == GL_FRONT || face == GL_FRONT_AND_BACK) {
+        ops[0] = {sfail, dpfail, dppass};
+    }
+    if (face == GL_BACK || face == GL_FRONT_AND_BACK) {
+        ops[1] = {sfail, dpfail, dppass};
+    }
+}
 
-// glStencilMask: no stencil.
-void glStencilMask(GLuint) {}
+// glStencilMask: the bits of the stencil a write changes.
+void glStencilMask(GLuint mask) {
+    state().stencil_write_mask = mask;
+}
 
 // glColorMask.
 void glColorMask(GLboolean r, GLboolean g, GLboolean b, GLboolean a) {
@@ -2084,7 +2247,15 @@ void glTexImage2D(
     texture->height = height;
     texture->is_depth = depth_format(internal_format);
     if (texture->is_depth) {
-        texture->depths.assign(static_cast<std::size_t>(std::max(width, 0)) * std::max(height, 0) + 8, 1.0f);
+        const std::size_t size =
+            static_cast<std::size_t>(std::max(width, 0)) * std::max(height, 0) + 8;
+        texture->depths.assign(size, 1.0f);
+        // A combined depth-stencil texture keeps its stencil image too.
+        if (stencil_format(internal_format)) {
+            texture->stencils.assign(size, 0);
+        } else {
+            texture->stencils.clear();
+        }
         texture->pixels.clear();
         // Depth uploads are not read by the 2D path; the storage is what a framebuffer attaches.
         (void)format;
@@ -2636,6 +2807,15 @@ void glLinkProgram(GLuint program) {
                && !has(fragment, "#define OPENRAC_EFFECT_MATERIAL 1")) {
         // The effect renderer's plain draws: effect.vert and the direct fragment.
         object->kind = openrac::soft::ProgramKind::Effect;
+    } else if (has(vertex, "gl_VertexID") && has(fragment, "frag_colour")
+               && !has(fragment, "v_")) {
+        // The shadow composite: a full-screen triangle darkening what the stencil marked (its
+        // fragment is the shadow's alone: no varyings).
+        object->kind = openrac::soft::ProgramKind::ShadowComposite;
+    } else if (has(vertex, "max(gl_Position.z") && has(fragment, "frag_colour")
+               && !has(fragment, "v_")) {
+        // The shadow volumes: the casters' surfaces counted in the stencil.
+        object->kind = openrac::soft::ProgramKind::ShadowVolume;
     } else {
         object->kind = openrac::soft::ProgramKind::None;
     }
@@ -2920,7 +3100,7 @@ void glBindRenderbuffer(GLenum, GLuint renderbuffer) {
     state().bound_renderbuffer = renderbuffer;
 }
 
-// glRenderbufferStorage: colour or depth storage of the bound renderbuffer.
+// glRenderbufferStorage: colour, depth or stencil storage of the bound renderbuffer.
 void glRenderbufferStorage(GLenum, GLenum format, GLsizei width, GLsizei height) {
     RenderbufferObject* const rb = object_at(renderbuffers(), state().bound_renderbuffer);
     if (rb == nullptr) {
@@ -2931,11 +3111,21 @@ void glRenderbufferStorage(GLenum, GLenum format, GLsizei width, GLsizei height)
     rb->height = height;
     rb->is_depth = depth_format(static_cast<int>(format))
         || format == GL_DEPTH_STENCIL || format == GL_STENCIL_ATTACHMENT;
+    const std::size_t size =
+        static_cast<std::size_t>(std::max(width, 0)) * std::max(height, 0) + 8;
+
+    // A combined depth-stencil keeps both images, a stencil one only its own.
+    if (stencil_format(static_cast<int>(format))) {
+        rb->stencils.assign(size, 0);
+    } else {
+        rb->stencils.clear();
+    }
+
     if (rb->is_depth) {
-        rb->depths.assign(static_cast<std::size_t>(std::max(width, 0)) * std::max(height, 0) + 8, 1.0f);
+        rb->depths.assign(size, 1.0f);
         rb->pixels.clear();
     } else {
-        rb->pixels.assign(static_cast<std::size_t>(std::max(width, 0)) * std::max(height, 0) + 8, 0);
+        rb->pixels.assign(size, 0);
         rb->depths.clear();
     }
 }

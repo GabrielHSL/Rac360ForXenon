@@ -29,6 +29,8 @@ enum class ProgramKind {
     MeshDepthSolid,  // mesh_depth.vert + mesh_depth.frag, OPENRAC_DEPTH_SOLID: depth alone
     MeshDepth,     // mesh_depth.vert + mesh_depth.frag, with the texture's alpha discards
     Effect,        // effect.vert + the direct fragment (effects shade as the chip does)
+    ShadowVolume,  // renderer/shaders/shadow.vert + shadow.frag (the stencil count)
+    ShadowComposite,  // shadow_composite.vert + shadow.frag (the darkening)
 };
 
 // Where the named uniforms of a non-direct program start in glGetUniformLocation's numbering

@@ -1,10 +1,10 @@
 # Status do desenvolvimento
 
-Atualizado em: **2026-12-18**
+Atualizado em: **2026-12-19**
 
 ## Handoff (retomar daqui)
 
-- **Última sessão:** 2026-12-18 · Sessão 89 (P26: os efeitos no soft GL).
+- **Última sessão:** 2026-12-19 · Sessão 90 (P26: stencil no soft GL e as sombras).
 - **Estado:** o port **roda no console** (memória de 32 bits, disco, nível, display,
   áudio, input) e o M8.2 (endianness) está no modelo A, com os conversores por
   formato completos na camada de assets (P13 aguarda a validação de um nível no
@@ -14,7 +14,9 @@ Atualizado em: **2026-12-18**
   câmera do mundo abre hor+) com **upscale bilinear**, e `OPENRAC_SOFT_ASPECT=4:3` volta ao
   aspecto antigo. No PC, o harness `OPENRAC_SOFT_GL` desenha a **cena inteira do título em
   software** (terreno, céu, ties, shrubs, atmosfera) graças ao clipping de near plane, ao
-  instancing e ao offset dos índices corrigidos no soft GL. O VMX cobre os dois alvos quentes
+  instancing e ao offset dos índices corrigidos no soft GL. O soft GL agora tem **stencil**
+  (teste, operações por face, máscara de escrita e clear) e os programas das sombras
+  (`shadow volumes`, `shadow composite`); o VMX cobre os dois alvos quentes
   do rasterizador (fill e texturizado, com alpha test, source scale, filtro, wrap e blend
   padrão) com saída bit a bit igual ao escalar no PC e checksums iguais no console nos frames
   comparáveis antes dos filmes.
@@ -24,24 +26,24 @@ Atualizado em: **2026-12-18**
      quadriculado (mas não ganhar detalhe além do 512x448), e o nível deve carregar sem
      corrupção (P13). `OPENRAC_SOFT_ASPECT=4:3` volta ao aspecto antigo se o 16:9 esticado
      desagradar (P30).
-  2. M11 (P26): restam as sombras e as variantes de probe. Harness do PC: `--window`, `--data`
-     na raiz do pacote, `--settings` rápido (`window_size = 640x360`, `render_scale = 25`,
-     `msaa = 1`; ~56 fps) e `OPENRAC_SHOT="300:<prefixo>"` para o PNG;
+  2. M11 (P26): validar o passe das sombras em nível (o stencil e os dois programas estão
+     no soft GL; o harness a 25% roda a ~2 fps com o mundo desenhado, então chegar ao herói
+     em jogo pede uma corrida longa ou o console), depois as variantes de probe. Harness do
+     PC: `--window`, `--data` na raiz do pacote, `--settings` rápido (`window_size =
+     640x360`, `render_scale = 25`, `msaa = 1`) e `OPENRAC_SHOT="300:<prefixo>"` para o PNG;
      `OPENRAC_SOFT_GL_DEBUG=1` lista os programas usados e pulados e `OPENRAC_SOFT_GL_LAZY=1`
-     deixa a corrida seguir. A referência OpenGL é o mesmo comando no build da janela
+     deixa a corrida seguir; o pad roteirizado é `OPENRAC_SOFT_PAD="first-last:botão,..."`
+     e o X do harness precisa de `OPENRAC_SOFTWARE_GL=1` e `SDL_AUDIODRIVER=dummy` (DISPLAY
+     do Xvfb). A referência OpenGL é o mesmo comando no build da janela
      (`/tmp/opencode/port-build`); o frame 300 do título bateu 2,8/255.
-     Ordem das sombras: primeiro o **stencil** no soft GL (os shadow volumes usam o stencil, e o
-     alvo/renderbuffer hoje só modela cor e profundidade), depois `shadow volumes` e
-     `shadow composite` (`port/renderer/effects/shadows.cpp`, shaders `shadow_vert`,
-     `shadow_frag`, `shadow_composite_vert`), validando em nível.
   3. P23: janela xsdk mínima (tamanho do display, swap pelo display, pad) com o frontend
      compilado no build do 360, isolando os usos de `SDL_Window*`.
   4. Se houver fault no console, simbolizar o IAR com
      `~/xsdk-gcc/bin/powerpc-xsdk-elf-addr2line -f -C -e /tmp/opencode/port-build-360b/openrac-rac1-pal 0x....`
 - **Validação feita nesta máquina (sem console):** `test_soft_raster` (VMX x escalar bit a bit,
   incluindo alpha test, source scale, filtro, wrap e blends), `test_soft_gl` (incluindo o
-  programa do céu) e `test_soft_vif` PASS; harness do replay com checksums iguais em
-  `OPENRAC_VMX=0/1`; builds 360, replay, híbrido e PC linkando; `--check-levels` nos 21
+  programa do céu, o stencil e as sombras) e `test_soft_vif` PASS; harness do replay com
+  checksums iguais em `OPENRAC_VMX=0/1`; builds 360, replay, híbrido e PC linkando; `--check-levels` nos 21
   níveis; frame OpenGL do título capturado sob Xvfb; cena do título desenhada pelo harness em
   software. Sessão 79: build PC completo (437 arestas) e 27 testes PASS (`sky_chain` skipa:
   precisa dos dados do jogo); build 360 do jogo linkando com os conversores de endianness
@@ -84,8 +86,9 @@ O port do R&C1 roda no console RGH/JTAG pelo XEX do xsdk: o replay em software
 desenha o 2D, toca os filmes e lê o pad; o runtime de 32 bits, o disco e o áudio
 estão ligados. Os conversores de endianness por formato (M8.2) estão completos;
 falta validar um nível no console. O M11 (mundo) está em andamento: no PC, o
-harness do frontend sobre o soft GL desenha a cena do título; no console, o fundo
-3D dos menus é o que falta. As decisões vão do ADR-001 ao ADR-012.
+harness do frontend sobre o soft GL desenha a cena do título e o soft GL já tem
+o stencil e os programas das sombras; no console, o fundo 3D dos menus é o que
+falta. As decisões vão do ADR-001 ao ADR-012.
 
 ## Marcos
 
