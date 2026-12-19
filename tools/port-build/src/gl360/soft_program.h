@@ -23,6 +23,7 @@ enum class ProgramKind {
     Sky,           // viewer/shaders/sky.vert + sky.frag (the world's sky shells)
     MeshSolid,     // viewer/shaders/mesh.vert + mesh.frag, OPENRAC_SOLID (static solid colour)
     MeshAlpha,     // mesh.vert + mesh.frag, static colour with cutout/alpha (ties, shrubs)
+    MeshMoby,      // mesh.vert + mesh.frag, specialised colour, a live moby (skinned, lit)
 };
 
 // Where the named uniforms of a non-direct program start in glGetUniformLocation's numbering

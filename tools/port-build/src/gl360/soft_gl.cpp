@@ -40,12 +40,14 @@ using namespace openrac::gl;
 
 // ---- objects ----
 
-// A texture: an image in 0xAARRGGBB, or depth when it is a depth texture, and how it is sampled.
+// A texture: an image in 0xAARRGGBB, or depth when it is a depth texture, or four floats a texel
+// when it was uploaded as RGBA32F (the joint palette), and how it is sampled.
 struct TextureObject {
     bool used = false;
     int width = 0;
     int height = 0;
     std::vector<std::uint32_t> pixels;
+    std::vector<float> floats;  // four a texel, when the image is RGBA32F
     std::vector<float> depths;
     bool is_depth = false;
     unsigned buffer_texture = 0;  // the buffer glTexBuffer attached, 0 for none
@@ -713,7 +715,38 @@ std::uint32_t texel_fetch(const char* sampler, int x, int y) {
     if (texture == nullptr || x < 0 || y < 0 || x >= texture->width || y >= texture->height) {
         return 0;
     }
-    return texture->pixels[static_cast<std::size_t>(y) * texture->width + x];
+    const std::size_t at = static_cast<std::size_t>(y) * texture->width + x;
+    return at < texture->pixels.size() ? texture->pixels[at] : 0;
+}
+
+// The four components of a texel of the texture bound to `sampler`'s unit, as texelFetch reads
+// them: a float image (RGBA32F) as it was uploaded; a 0xAARRGGBB one as its channels over 255.
+void texel_fetch4(const char* sampler, int x, int y, float out[4]) {
+    out[0] = 0.0f;
+    out[1] = 0.0f;
+    out[2] = 0.0f;
+    out[3] = 0.0f;
+    const std::vector<float>* const unit = named_uniform(sampler);
+    TextureObject* const texture = bound_texture(
+        unit != nullptr && !unit->empty() ? static_cast<unsigned>((*unit)[0]) : 0u
+    );
+    if (texture == nullptr || x < 0 || y < 0 || x >= texture->width || y >= texture->height) {
+        return;
+    }
+    const std::size_t at = static_cast<std::size_t>(y) * texture->width + x;
+    if (at * 4 + 3 < texture->floats.size()) {
+        for (int i = 0; i < 4; ++i) {
+            out[i] = texture->floats[at * 4 + i];
+        }
+        return;
+    }
+    if (at < texture->pixels.size()) {
+        const std::uint32_t pixel = texture->pixels[at];
+        out[0] = channel_of(pixel, 16) / 255.0f;
+        out[1] = channel_of(pixel, 8) / 255.0f;
+        out[2] = channel_of(pixel, 0) / 255.0f;
+        out[3] = channel_of(pixel, 24) / 255.0f;
+    }
 }
 
 // Runs the scene mesh's vertex shader (viewer/shaders/mesh.vert) for the static colour variants:
@@ -797,6 +830,216 @@ VsOut run_mesh_vertex(const VertexArrayObject& vao, int index, int instance) {
     return out;
 }
 
+// A vec4 of the array uniform `name` at `index` (a light set's colour or direction).
+std::array<float, 4> array_uniform(const char* name, int index) {
+    std::array<float, 4> out{0, 0, 0, 0};
+    if (const std::vector<float>* const values = named_uniform(name); values != nullptr) {
+        const std::size_t at = static_cast<std::size_t>(index) * 4;
+        for (std::size_t i = 0; i < 4 && at + i < values->size(); ++i) {
+            out[i] = (*values)[at + i];
+        }
+    }
+    return out;
+}
+
+// `v` scaled to unit length, a zero staying zero (mesh.vert's vu_unit).
+std::array<float, 3> unit(const std::array<float, 3>& v) {
+    const float d = v[0] * v[0] + v[1] * v[1] + v[2] * v[2];
+    if (d <= 0.0f) {
+        return {0, 0, 0};
+    }
+    const float inverse = 1.0f / std::sqrt(d);
+    return {v[0] * inverse, v[1] * inverse, v[2] * inverse};
+}
+
+// The joint matrix `index` of the palette texture: four columns, each a texel.
+std::array<float, 16> joint_matrix(int index) {
+    constexpr int kPaletteWidth = 1024;
+    std::array<float, 16> out{};
+    for (int column = 0; column < 4; ++column) {
+        const int texel = 4 * index + column;
+        float values[4] = {0, 0, 0, 0};
+        texel_fetch4("palette_texture", texel % kPaletteWidth, texel / kPaletteWidth, values);
+        for (int row = 0; row < 4; ++row) {
+            out[static_cast<std::size_t>(column) * 4 + row] = values[row];
+        }
+    }
+    return out;
+}
+
+// Runs the scene mesh's vertex shader (mesh.vert) for a live moby: skinned by the joint
+// palette, lit by its light sets, fogged in screen space.
+VsOut run_mesh_moby_vertex(const VertexArrayObject& vao, int index, int instance) {
+    VsOut out;
+    float position[3] = {0, 0, 0};
+    float normal[3] = {0, 0, 0};
+    float uv[2] = {0, 0};
+    float colour[4] = {1, 1, 1, 1};
+    float model_values[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
+    float tint[4] = {1, 1, 1, 1};
+    float palette = -1;
+    float joints[4] = {0, 0, 0, 0};
+    float weights[4] = {0, 0, 0, 0};
+    float light_slot = 0;
+    float lights = 0;
+    float moby_light[4] = {0, 0, 0, 0};
+    float moby_ambient[4] = {0, 0, 0, 0};
+    read_attribute(vao, 0, index, instance, position, 3);
+    read_attribute(vao, 1, index, instance, normal, 3);
+    read_attribute(vao, 2, index, instance, uv, 2);
+    read_attribute(vao, 3, index, instance, colour, 4);
+    for (unsigned column = 0; column < 4; ++column) {
+        read_attribute(vao, 4 + column, index, instance, model_values + column * 4, 4);
+    }
+    read_attribute(vao, 8, index, instance, tint, 4);
+    read_attribute(vao, 9, index, instance, &palette, 1);
+    read_attribute(vao, 10, index, instance, joints, 4);
+    read_attribute(vao, 11, index, instance, weights, 4);
+    read_attribute(vao, 12, index, instance, &light_slot, 1);
+    read_attribute(vao, 13, index, instance, &lights, 1);
+    read_attribute(vao, 14, index, instance, moby_light, 4);
+    read_attribute(vao, 15, index, instance, moby_ambient, 4);
+
+    std::array<float, 16> model{};
+    std::copy(model_values, model_values + 16, model.begin());
+    const std::array<float, 16> view_projection = matrix_uniform("view_projection");
+    const std::array<float, 16> view = matrix_uniform("view");
+
+    // The skinned vertex: the weighted sum of its joints' matrices, as the palette holds them.
+    std::array<float, 3> p = {position[0], position[1], position[2]};
+    std::array<float, 3> n = {normal[0], normal[1], normal[2]};
+    const float total = weights[0] + weights[1] + weights[2] + weights[3];
+    if (int_uniform("skinning") != 0 && palette >= 0.0f && total > 0.0f) {
+        const int base = static_cast<int>(palette + 0.5f);
+        std::array<float, 16> skin{};
+        for (int j = 0; j < 4; ++j) {
+            const std::array<float, 16> matrix =
+                joint_matrix(base + static_cast<int>(joints[j] + 0.5f));
+            for (std::size_t i = 0; i < 16; ++i) {
+                skin[i] += weights[j] * matrix[i];
+            }
+        }
+        const std::array<float, 4> skinned = matrix_point(skin, position);
+        p = {skinned[0], skinned[1], skinned[2]};
+        // n = mat3(skin) * n, column-major as the matrix is.
+        std::array<float, 3> rotated = {0, 0, 0};
+        for (std::size_t row = 0; row < 3; ++row) {
+            rotated[row] = skin[row] * n[0] + skin[4 + row] * n[1] + skin[8 + row] * n[2];
+        }
+        n = rotated;
+    }
+
+    const std::array<float, 4> world = matrix_point(model, p.data());
+    const std::array<float, 4> clip = matrix_point(view_projection, world.data());
+    const float w = clip[3];
+
+    out.x = clip[0];
+    out.y = clip[1];
+    out.z = 2.0f * clip[2] - w;
+    out.w = w;
+    out.s = uv[0];
+    out.t = uv[1];
+    out.q = 1;
+
+    // The world normal, for the light sets and the sun.
+    std::array<float, 3> world_normal = {0, 0, 0};
+    for (std::size_t row = 0; row < 3; ++row) {
+        world_normal[row] = model[row] * n[0] + model[4 + row] * n[1] + model[8 + row] * n[2];
+    }
+
+    // The moby's colour, lit as MobyProc and its VU0 pass light it: its set's two directional
+    // lights (or two sets cross-faded) with the leaky back clamp, plus the ambient, times the
+    // vertex's multiplier (all 0x80 = 1.0).
+    float vertex_colour[4] = {colour[0] * tint[0], colour[1] * tint[1], colour[2] * tint[2],
+                              colour[3] * tint[3]};
+    out.lit = 0;
+    out.glow = 0;
+    if (std::abs(moby_light[3]) > 0.5f) {
+        const int s0 = (static_cast<int>(moby_light[0] + 0.5f) & 15) * 4;
+        const int s1 = (static_cast<int>(moby_light[1] + 0.5f) & 15) * 4;
+        const float t = moby_light[2];
+        std::array<float, 4> ca = array_uniform("light_sets", s0);
+        std::array<float, 4> cb = array_uniform("light_sets", s0 + 2);
+        std::array<float, 3> da = {array_uniform("light_sets", s0 + 1)[0],
+                                  array_uniform("light_sets", s0 + 1)[1],
+                                  array_uniform("light_sets", s0 + 1)[2]};
+        std::array<float, 3> db = {array_uniform("light_sets", s0 + 3)[0],
+                                  array_uniform("light_sets", s0 + 3)[1],
+                                  array_uniform("light_sets", s0 + 3)[2]};
+        if (t > 0.0f) {
+            const std::array<float, 4> ca1 = array_uniform("light_sets", s1);
+            const std::array<float, 4> cb1 = array_uniform("light_sets", s1 + 2);
+            const std::array<float, 4> da1 = array_uniform("light_sets", s1 + 1);
+            const std::array<float, 4> db1 = array_uniform("light_sets", s1 + 3);
+            for (int i = 0; i < 4; ++i) {
+                ca[i] = ca[i] * (1.0f - t) + ca1[i] * t;
+                cb[i] = cb[i] * (1.0f - t) + cb1[i] * t;
+            }
+            const std::array<float, 3> da_mixed = {
+                da[0] * (1.0f - t) + da1[0] * t, da[1] * (1.0f - t) + da1[1] * t,
+                da[2] * (1.0f - t) + da1[2] * t};
+            const std::array<float, 3> db_mixed = {
+                db[0] * (1.0f - t) + db1[0] * t, db[1] * (1.0f - t) + db1[1] * t,
+                db[2] * (1.0f - t) + db1[2] * t};
+            da = unit(da_mixed);
+            db = unit(db_mixed);
+        }
+        const std::array<float, 3> nw = unit(world_normal);
+        float fa = -(da[0] * nw[0] + da[1] * nw[1] + da[2] * nw[2]);
+        float fb = -(db[0] * nw[0] + db[1] * nw[1] + db[2] * nw[2]);
+        fa = std::max(fa, -std::abs(ca[3]) * fa);
+        fb = std::max(fb, -std::abs(cb[3]) * fb);
+        std::array<float, 3> lit = {moby_ambient[0] + ca[0] * fa + cb[0] * fb,
+                                   moby_ambient[1] + ca[1] * fa + cb[1] * fb,
+                                   moby_ambient[2] + ca[2] * fa + cb[2] * fb};
+        const int point = (static_cast<int>(moby_light[0] + 0.5f) >> 8) - 1;
+        if (point >= 0 && point < 32) {
+            const std::array<float, 4> colour_at = array_uniform("moby_point_lights", 2 * point);
+            const std::array<float, 4> direction_at =
+                array_uniform("moby_point_lights", 2 * point + 1);
+            const float d = std::max(
+                -(direction_at[0] * nw[0] + direction_at[1] * nw[1] + direction_at[2] * nw[2]),
+                0.0f
+            );
+            for (int i = 0; i < 3; ++i) {
+                lit[static_cast<std::size_t>(i)] += colour_at[static_cast<std::size_t>(i)] * d;
+            }
+        }
+        constexpr float kMax = 255.0f / 128.0f;
+        vertex_colour[0] = std::min(lit[0] * colour[0], kMax) * tint[0];
+        vertex_colour[1] = std::min(lit[1] * colour[1], kMax) * tint[1];
+        vertex_colour[2] = std::min(lit[2] * colour[2], kMax) * tint[2];
+        vertex_colour[3] = colour[3] * tint[3];
+
+        // A glow packet's vertex (slot -2) of a moby whose mode has 0x10: its glow RGB, unlit.
+        if (light_slot < -1.5f && moby_ambient[3] > 0.5f) {
+            const int glow = static_cast<int>(std::round(moby_ambient[3])) - 1;
+            vertex_colour[0] = static_cast<float>(glow & 255) / 128.0f * tint[0];
+            vertex_colour[1] = static_cast<float>((glow >> 8) & 255) / 128.0f * tint[1];
+            vertex_colour[2] = static_cast<float>((glow >> 16) & 255) / 128.0f * tint[2];
+            vertex_colour[3] = 1.0f * tint[3];
+            out.glow = 1;
+        }
+        out.lit = 1;
+    }
+    out.r = vertex_colour[0];
+    out.g = vertex_colour[1];
+    out.b = vertex_colour[2];
+    out.a = vertex_colour[3];
+
+    // The fog pair, as the static path: the game's fog line in screen space.
+    const std::array<float, 4> fog_params = vector_uniform("fog_params");
+    const std::array<float, 4> eye = matrix_point(view, world.data());
+    const float depth = -eye[2] * 1024.0f;
+    const float clamped = std::clamp(
+        depth * fog_params[0] + fog_params[1], fog_params[2], fog_params[3]
+    );
+    const float fog = std::trunc(clamped) / 255.0f;
+    out.fog_w0 = fog * w;
+    out.fog_w1 = w;
+    return out;
+}
+
 // Runs the current program's vertex shader on vertex `index` of the vertex array.
 VsOut run_vertex_shader(const VertexArrayObject& vao, int index, int instance) {
     const openrac::soft::ProgramKind kind = openrac::soft::active_program_kind();
@@ -806,6 +1049,9 @@ VsOut run_vertex_shader(const VertexArrayObject& vao, int index, int instance) {
     if (kind == openrac::soft::ProgramKind::MeshSolid
         || kind == openrac::soft::ProgramKind::MeshAlpha) {
         return run_mesh_vertex(vao, index, instance);
+    }
+    if (kind == openrac::soft::ProgramKind::MeshMoby) {
+        return run_mesh_moby_vertex(vao, index, instance);
     }
 
     const openrac::soft::UniformValues& uniforms = openrac::soft::active_uniforms();
@@ -862,11 +1108,15 @@ openrac::soft::DrawState draw_state() {
         static_cast<int>(uniforms[openrac::soft::kTfx][0])
     );
     if (openrac::soft::active_program_kind() == openrac::soft::ProgramKind::MeshSolid
-        || openrac::soft::active_program_kind() == openrac::soft::ProgramKind::MeshAlpha) {
-        // The scene mesh's fragment (mesh.frag, static colour): its controls.
+        || openrac::soft::active_program_kind() == openrac::soft::ProgramKind::MeshAlpha
+        || openrac::soft::active_program_kind() == openrac::soft::ProgramKind::MeshMoby) {
+        // The scene mesh's fragment: its controls. 2 solid static, 3 alpha static, 4 a live moby.
         out.program = openrac::soft::active_program_kind() == openrac::soft::ProgramKind::MeshSolid
                           ? 2
-                          : 3;
+                          : openrac::soft::active_program_kind()
+                                  == openrac::soft::ProgramKind::MeshAlpha
+                              ? 3
+                              : 4;
         out.textured = true;
         const auto set_vector = [](const char* name, float* values) {
             if (const std::vector<float>* const value = named_uniform(name); value != nullptr) {
@@ -1637,8 +1887,19 @@ void glTexImage2D(
         (void)format;
         (void)type;
         (void)pixels;
+    } else if (format == GL_RGBA && type == GL_FLOAT) {
+        // The joint palette and other float images: four floats a texel, kept as uploaded.
+        texture->floats.assign(
+            static_cast<std::size_t>(std::max(width, 0)) * std::max(height, 0) * 4, 0.0f
+        );
+        if (pixels != nullptr) {
+            std::memcpy(texture->floats.data(), pixels, texture->floats.size() * sizeof(float));
+        }
+        texture->pixels.clear();
+        texture->depths.clear();
     } else {
         texture->pixels = upload_pixels(width, height, format, type, pixels);
+        texture->floats.clear();
         texture->depths.clear();
     }
 }
@@ -1677,6 +1938,29 @@ void glTexSubImage2D(
 
     // A texture never given storage takes nothing.
     if (texture == nullptr || texture->is_depth || texture->width == 0) {
+        return;
+    }
+
+    // A float image is updated texel by texel in its own storage.
+    if (format == GL_RGBA && type == GL_FLOAT && !texture->floats.empty()) {
+        const auto* const source = static_cast<const float*>(pixels);
+        for (int y = 0; y < height; ++y) {
+            const int row = yoff + y;
+            if (row < 0 || row >= texture->height || source == nullptr) {
+                continue;
+            }
+            for (int x = 0; x < width; ++x) {
+                const int column = xoff + x;
+                if (column < 0 || column >= texture->width) {
+                    continue;
+                }
+                for (int i = 0; i < 4; ++i) {
+                    texture->floats[(static_cast<std::size_t>(row) * texture->width + column) * 4
+                                    + i] =
+                        source[(static_cast<std::size_t>(y) * width + x) * 4 + i];
+                }
+            }
+        }
         return;
     }
 
@@ -2117,6 +2401,13 @@ void glLinkProgram(GLuint program) {
         object->kind = has(fragment, "#define OPENRAC_SOLID 1")
                            ? openrac::soft::ProgramKind::MeshSolid
                            : openrac::soft::ProgramKind::MeshAlpha;
+    } else if (has(vertex, "#define OPENRAC_COLOUR_SPECIALISED 1")
+               && has(fragment, "#define OPENRAC_COLOUR_SPECIALISED 1")
+               && !has(fragment, "#define OPENRAC_STATIC_COLOUR 1")
+               && !has(fragment, "#define OPENRAC_EARLY_LIGHTING 1") && has(vertex, "v_fog_w")) {
+        // A live moby's colour program (skinned by the joint palette and lit by the light
+        // sets), the opaque pass: the fragment's pass controls are constants 0.
+        object->kind = openrac::soft::ProgramKind::MeshMoby;
     } else {
         object->kind = openrac::soft::ProgramKind::None;
     }

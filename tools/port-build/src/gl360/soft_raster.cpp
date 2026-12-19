@@ -1097,6 +1097,15 @@ void triangle(Target target, DepthBuffer depth, const Vertex (&v)[3], const Draw
                                             drawn = false;
                                         }
                                     }
+                                } else if (state.program == 4) {
+                                    // A live moby in the opaque pass: the glow vertices are
+                                    // another pass, and a cut-out texel below 0.99 is discarded.
+                                    if (v[2].glow != 0.0f) {
+                                        drawn = false;
+                                    }
+                                    if (drawn && state.mesh.cutout != 0 && ca < 0.99f) {
+                                        drawn = false;
+                                    }
                                 }
 
                                 // The fixed sun, when the level's lighting did not colour it.
