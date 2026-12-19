@@ -4,7 +4,7 @@ Atualizado em: **2026-12-18**
 
 ## Handoff (retomar daqui)
 
-- **Última sessão:** 2026-12-18 · Sessão 86 (P26: a variante translúcida estática).
+- **Última sessão:** 2026-12-18 · Sessão 87 (P26: os programas de profundidade do mesh).
 - **Estado:** o port **roda no console** (memória de 32 bits, disco, nível, display,
   áudio, input) e o M8.2 (endianness) está no modelo A, com os conversores por
   formato completos na camada de assets (P13 aguarda a validação de um nível no

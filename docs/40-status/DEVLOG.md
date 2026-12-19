@@ -2029,3 +2029,21 @@ A próxima família do P26: o "mesh" completo (a variante geral das receitas).
   árvore (o shot no tick 300 não é escrito), e reconstruí-lo custa um build inteiro.
   A validação visual foi a do harness em software (o título desenhado com todos os
   programas que ele usa).
+
+## 2026-12-18 · Sessão 87 — P26: os programas de profundidade do mesh
+
+### O que foi feito
+- Os programas de depth prepass reconhecidos: `MeshDepth` ("mesh depth") e
+  `MeshDepthSolid` ("mesh depth solid").
+- `run_mesh_depth_vertex`: o mesmo skinning do caminho de cor (a posição do
+  depth tem de bater exatamente com a do passe de cor), e, na variante não
+  sólida, `v_uv`, `v_alpha` (pela light texture ou pela cor do moby) e `v_glow`.
+- Programas 5 (sólido: sem textura e sem descartes) e 7 (alpha: descarta como o
+  passe de cor faria - glow e opacidade/cut-out). O passe de profundidade não
+  escreve cor (o renderer desliga a máscara de cor), então só o depth importa.
+- Build do harness verde.
+
+### Pendências
+- P26: variantes de probe, efeitos (`effect`, `effect untextured`, `effect
+  tested quads`, `opaque effects depth`) e sombras (`shadow volumes`,
+  `shadow composite`).
