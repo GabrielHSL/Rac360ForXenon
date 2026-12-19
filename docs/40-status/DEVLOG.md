@@ -2400,3 +2400,14 @@ corrompia o heap e abortava no `free`.
 - Correção: `tiled_words(pitch, height)` nos buffers do replay e do filme (`soft_present.cpp`)
   e o `shown` do harness com a mesma conta (`vsync.cpp`).
 - PC: nível 0 por 600 frames sem crash depois da correção; XEX reempacotado (17:10).
+
+### O presente na GPU: primeiro código (sessão 91, fatia 1)
+
+- `tools/port-build/src/gl360/vk_present.{h,cpp}`: o caminho de apresentação pela
+  vulkan4xenon com a swapchain do display (instância, dispositivo, superfície
+  `VK_KHR_display`, swapchain 1280x720, render pass que limpa a imagem e apresenta). É o
+  primeiro uso real da GPU dentro do título; ainda não é chamado pelo replay.
+- Compila para `powerpc-xsdk-elf` e entra no build do 360 quando `VULKAN4XENON_DIR`
+  está definido; o build linka.
+- O próximo passo é ligar o replay ao presente: o replay passa a ser dono do display
+  (`RENDERER-360.md`) e o quadro vira textura desenhada na swapchain.

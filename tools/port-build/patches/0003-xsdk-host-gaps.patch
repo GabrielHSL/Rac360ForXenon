@@ -24,7 +24,7 @@
    # The renderer's first slice: one triangle drawn by the Xenos (docs/10-arquitetura/RENDERER-360.md).
    add_executable(openrac_xenos_probe "${CMAKE_CURRENT_SOURCE_DIR}/../tools/port-build/src/xenos_probe.c")
    target_include_directories(openrac_xenos_probe PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../tools/port-build/src")
-@@ -739,6 +749,91 @@ openrac_configure_gpu_tests(${openrac_parallel_gpu_tests})
+@@ -739,6 +749,95 @@ openrac_configure_gpu_tests(${openrac_parallel_gpu_tests})
  add_test(NAME gpu_test_config
           COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/tools/test_gpu_tests.py")
  
@@ -98,6 +98,10 @@
 +    "${openrac_gl360_dir}/soft_shader.cpp"
 +    "${openrac_gl360_dir}/soft_vif.cpp"
 +  )
++  # The GPU present (ADR-013): only where vulkan4xenon is, since it includes its Vulkan headers.
++  if(XSDK AND VULKAN4XENON_DIR)
++    target_sources(openrac_renderer_360 PRIVATE "${openrac_gl360_dir}/vk_present.cpp")
++  endif()
 +  target_include_directories(openrac_renderer_360 PUBLIC
 +    "${CMAKE_CURRENT_SOURCE_DIR}" "${openrac_360_generated}" "${openrac_gl360_dir}"
 +    "${CMAKE_CURRENT_SOURCE_DIR}/game/common/include")
