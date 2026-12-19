@@ -24,14 +24,16 @@ Atualizado em: **2026-12-18**
      quadriculado (mas não ganhar detalhe além do 512x448), e o nível deve carregar sem
      corrupção (P13). `OPENRAC_SOFT_ASPECT=4:3` volta ao aspecto antigo se o 16:9 esticado
      desagradar (P30).
-  2. M11 (P26): no harness `OPENRAC_SOFT_GL` do PC (`OPENRAC_SOFT_GL_LAZY=1
-     OPENRAC_SOFT_GL_DUMP=<prefixo>` sob Xvfb; `--window`, `--data` na raiz do pacote), primeiro
-     um caminho de textura float no soft GL (a paleta de skinning é RGBA32F) e depois o núcleo do
-     mesh completo (skinning, light sets, luzes pontuais) e as variantes, uma a uma, comparando
-     cada PPM com o frame do build OpenGL (`OPENRAC_SHOT="30:<prefixo>"`). O nível 2, com
-     `--level 2 --frames 40`, lista os 14 programas que faltam no log com `OPENRAC_SOFT_GL_DEBUG`.
-     Para iterar rápido, `--settings` com `window_size = 640x360`, `render_scale = 25` e
-     `msaa = 1` roda a ~56 fps no PC (contra 2-4 fps no tamanho cheio).
+  2. M11 (P26): restam as sombras e as variantes de probe. Harness do PC: `--window`, `--data`
+     na raiz do pacote, `--settings` rápido (`window_size = 640x360`, `render_scale = 25`,
+     `msaa = 1`; ~56 fps) e `OPENRAC_SHOT="300:<prefixo>"` para o PNG;
+     `OPENRAC_SOFT_GL_DEBUG=1` lista os programas usados e pulados e `OPENRAC_SOFT_GL_LAZY=1`
+     deixa a corrida seguir. A referência OpenGL é o mesmo comando no build da janela
+     (`/tmp/opencode/port-build`); o frame 300 do título bateu 2,8/255.
+     Ordem das sombras: primeiro o **stencil** no soft GL (os shadow volumes usam o stencil, e o
+     alvo/renderbuffer hoje só modela cor e profundidade), depois `shadow volumes` e
+     `shadow composite` (`port/renderer/effects/shadows.cpp`, shaders `shadow_vert`,
+     `shadow_frag`, `shadow_composite_vert`), validando em nível.
   3. P23: janela xsdk mínima (tamanho do display, swap pelo display, pad) com o frontend
      compilado no build do 360, isolando os usos de `SDL_Window*`.
   4. Se houver fault no console, simbolizar o IAR com
