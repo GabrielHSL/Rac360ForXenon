@@ -23,6 +23,7 @@ enum class ProgramKind {
     Sky,           // viewer/shaders/sky.vert + sky.frag (the world's sky shells)
     MeshSolid,     // viewer/shaders/mesh.vert + mesh.frag, OPENRAC_SOLID (static solid colour)
     MeshAlpha,     // mesh.vert + mesh.frag, static colour with cutout/alpha (ties, shrubs)
+    MeshTranslucent,  // mesh.vert + mesh.frag, static colour, the translucent pass alone
     MeshMoby,      // mesh.vert + mesh.frag, specialised colour, a live moby (skinned, lit)
     Mesh,          // mesh.vert + mesh.frag, the general program (every pass)
 };

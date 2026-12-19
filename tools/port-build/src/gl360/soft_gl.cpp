@@ -1146,21 +1146,20 @@ openrac::soft::DrawState draw_state() {
     out.combine = static_cast<openrac::soft::TextureFunction>(
         static_cast<int>(uniforms[openrac::soft::kTfx][0])
     );
-    if (openrac::soft::active_program_kind() == openrac::soft::ProgramKind::MeshSolid
-        || openrac::soft::active_program_kind() == openrac::soft::ProgramKind::MeshAlpha
-        || openrac::soft::active_program_kind() == openrac::soft::ProgramKind::MeshMoby
-        || openrac::soft::active_program_kind() == openrac::soft::ProgramKind::Mesh) {
+    const openrac::soft::ProgramKind program_kind = openrac::soft::active_program_kind();
+    if (program_kind == openrac::soft::ProgramKind::MeshSolid
+        || program_kind == openrac::soft::ProgramKind::MeshAlpha
+        || program_kind == openrac::soft::ProgramKind::MeshTranslucent
+        || program_kind == openrac::soft::ProgramKind::MeshMoby
+        || program_kind == openrac::soft::ProgramKind::Mesh) {
         // The scene mesh's fragment: its controls. 2 solid static, 3 alpha static, 4 a live
         // moby, 6 the general program.
-        out.program = openrac::soft::active_program_kind() == openrac::soft::ProgramKind::MeshSolid
+        out.program = program_kind == openrac::soft::ProgramKind::MeshSolid
                           ? 2
-                          : openrac::soft::active_program_kind()
-                                  == openrac::soft::ProgramKind::MeshAlpha
+                          : (program_kind == openrac::soft::ProgramKind::MeshAlpha
+                             || program_kind == openrac::soft::ProgramKind::MeshTranslucent)
                               ? 3
-                              : openrac::soft::active_program_kind()
-                                      == openrac::soft::ProgramKind::MeshMoby
-                                  ? 4
-                                  : 6;
+                              : program_kind == openrac::soft::ProgramKind::MeshMoby ? 4 : 6;
         out.textured = true;
         const auto set_vector = [](const char* name, float* values) {
             if (const std::vector<float>* const value = named_uniform(name); value != nullptr) {
@@ -1186,6 +1185,10 @@ openrac::soft::DrawState draw_state() {
         if (const std::vector<float>* const reference = named_uniform("effect_reference");
             reference != nullptr && !reference->empty()) {
             out.mesh.effect_reference = (*reference)[0];
+        }
+        if (program_kind == openrac::soft::ProgramKind::MeshTranslucent) {
+            // The translucent pass is a compile-time constant in its fragment: no uniform to read.
+            out.mesh.translucent_pass = 1;
         }
     }
 
@@ -2445,7 +2448,9 @@ void glLinkProgram(GLuint program) {
         // passes): the fragment's solid define says which.
         object->kind = has(fragment, "#define OPENRAC_SOLID 1")
                            ? openrac::soft::ProgramKind::MeshSolid
-                           : openrac::soft::ProgramKind::MeshAlpha;
+                           : has(fragment, "const int translucent_pass = 1;")
+                                 ? openrac::soft::ProgramKind::MeshTranslucent
+                                 : openrac::soft::ProgramKind::MeshAlpha;
     } else if (has(vertex, "#define OPENRAC_COLOUR_SPECIALISED 1")
                && has(fragment, "#define OPENRAC_COLOUR_SPECIALISED 1")
                && !has(fragment, "#define OPENRAC_STATIC_COLOUR 1")
