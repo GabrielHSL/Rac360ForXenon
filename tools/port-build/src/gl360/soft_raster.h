@@ -50,6 +50,9 @@ struct Vertex {
     float fog_w1 = 1;
     float lit = 0;
     float glow = 0;
+    // The effects' vertex colour is the chip's, times the clip w (effect.vert): the fragment
+    // divides by this interpolated w to shade linearly on the screen.
+    float colour_w = 1;
 };
 
 // A texture as the replay hands it: 32-bit pixels, 0xAARRGGBB, a row at a time.
@@ -114,6 +117,8 @@ struct DrawState {
     float alpha_ref = 0.0f;
     bool alpha_keep_failing = false;            // the second pass of the double draw
     bool fog = false;
+    // The effect renderer's draw: the direct fragment, its colour divided by the interpolated w.
+    bool effect = false;
     float fog_colour[3] = {0, 0, 0};            // 0..255
     int source_scale = 0;                      // direct.frag's source_scale
     float source_fix = 0.0f;

@@ -987,6 +987,19 @@ void triangle(Target target, DepthBuffer depth, const Vertex (&v)[3], const Draw
                     float b = same_rgba ? v[0].b : k0 * v[0].b + k1 * v[1].b + k2 * v[2].b;
                     float a = same_rgba ? v[0].a : k0 * v[0].a + k1 * v[1].a + k2 * v[2].a;
 
+                    // An effect's colour went out times the clip w (effect.vert) so the GS's
+                    // screen-linear shading is kept: divided back here.
+                    if (state.effect) {
+                        const float colour_w =
+                            k0 * v[0].colour_w + k1 * v[1].colour_w + k2 * v[2].colour_w;
+                        if (colour_w != 0.0f) {
+                            r /= colour_w;
+                            g /= colour_w;
+                            b /= colour_w;
+                            a /= colour_w;
+                        }
+                    }
+
                     // The texture coordinates and their divisor, only when a texture is read;
                     // the fog term, only when fog is applied.
                     const float s = textured && !same_st ? k0 * v[0].u + k1 * v[1].u + k2 * v[2].u

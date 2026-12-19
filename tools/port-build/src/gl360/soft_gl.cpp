@@ -557,6 +557,9 @@ struct VsOut {
     float fog_w1 = 1;
     float lit = 0;
     float glow = 0;
+    // The effects' vertex colour is the chip's, times the clip w (effect.vert): the fragment
+    // divides by this interpolated w.
+    float colour_w = 1;
 };
 
 // Reads attribute `location` of vertex `index` from the vertex array into `out`, `count`
@@ -1165,6 +1168,46 @@ VsOut run_mesh_depth_vertex(const VertexArrayObject& vao, int index, int instanc
     return out;
 }
 
+// Runs effect.vert: the world position through the game's camera, the chip's vertex colour
+// times the clip w (the GS shades linearly on the screen, so the fragment divides it back) and
+// the fog line.
+VsOut run_effect_vertex(const VertexArrayObject& vao, int index, int instance) {
+    VsOut out;
+    float position[3] = {0, 0, 0};
+    float st[2] = {0, 0};
+    float colour[4] = {1, 1, 1, 1};
+    read_attribute(vao, 0, index, instance, position, 3);
+    read_attribute(vao, 1, index, instance, st, 2);
+    read_attribute(vao, 2, index, instance, colour, 4);
+
+    const std::array<float, 16> view_projection = matrix_uniform("view_projection");
+    const std::array<float, 16> view = matrix_uniform("view");
+    const std::array<float, 4> fog_line = vector_uniform("fog_line");
+
+    const std::array<float, 4> world = {position[0], position[1], position[2], 1.0f};
+    const std::array<float, 4> clip = matrix_point(view_projection, world.data());
+    const float w = clip[3];
+    out.x = clip[0];
+    out.y = clip[1];
+    out.z = 2.0f * clip[2] - w;
+    out.w = w;
+    out.s = st[0];
+    out.t = st[1];
+    out.q = 1;
+    out.r = colour[0] * 255.0f * w;
+    out.g = colour[1] * 255.0f * w;
+    out.b = colour[2] * 255.0f * w;
+    out.a = colour[3] * 255.0f * w;
+    out.colour_w = w;
+
+    const std::array<float, 4> eye = matrix_point(view, world.data());
+    const float depth = -eye[2] * 1024.0f;
+    const float lower = std::min(fog_line[2], fog_line[3]);
+    const float upper = std::max(fog_line[2], fog_line[3]);
+    out.fog = std::trunc(std::clamp(depth * fog_line[0] + fog_line[1], lower, upper)) / 255.0f;
+    return out;
+}
+
 // Runs the current program's vertex shader on vertex `index` of the vertex array.
 VsOut run_vertex_shader(const VertexArrayObject& vao, int index, int instance) {
     const openrac::soft::ProgramKind kind = openrac::soft::active_program_kind();
@@ -1186,6 +1229,9 @@ VsOut run_vertex_shader(const VertexArrayObject& vao, int index, int instance) {
         return run_mesh_depth_vertex(
             vao, index, instance, kind == openrac::soft::ProgramKind::MeshDepthSolid
         );
+    }
+    if (kind == openrac::soft::ProgramKind::Effect) {
+        return run_effect_vertex(vao, index, instance);
     }
 
     const openrac::soft::UniformValues& uniforms = openrac::soft::active_uniforms();
@@ -1224,6 +1270,9 @@ openrac::soft::DrawState draw_state() {
 
     out.gl_state = true;
     out.textured = uniforms[openrac::soft::kTextured][0] != 0.0f;
+    // The effects' fragment is the direct one; their colour is divided per pixel by the w the
+    // vertex multiplied it by.
+    out.effect = openrac::soft::active_program_kind() == openrac::soft::ProgramKind::Effect;
     if (openrac::soft::active_program_kind() == openrac::soft::ProgramKind::Sky) {
         // The sky's fragment: the texel times the vertex colour times the tint (soft_raster.cpp).
         // Its alpha is the texel's own, not the GS alpha scale the direct shader applies.
@@ -1447,6 +1496,7 @@ void draw_indexed(unsigned mode, const std::vector<int>& indices, int instance) 
         out.fog_w1 = v.fog_w1;
         out.lit = v.lit;
         out.glow = v.glow;
+        out.colour_w = v.colour_w;
         return out;
     };
 
@@ -1545,6 +1595,7 @@ void draw_indexed(unsigned mode, const std::vector<int>& indices, int instance) 
         out.fog_w1 = mix(a.fog_w1, b.fog_w1);
         out.lit = b.lit;
         out.glow = b.glow;
+        out.colour_w = mix(a.colour_w, b.colour_w);
         return out;
     };
 
@@ -2577,6 +2628,14 @@ void glLinkProgram(GLuint program) {
                && !has(fragment, "out_colour") && !has(fragment, "surface_normal")) {
         // The depth prepass with the texture's alpha discards.
         object->kind = openrac::soft::ProgramKind::MeshDepth;
+    } else if (has(vertex, "v_colour_w") && has(vertex, "v_stq")
+               && has(fragment, "alpha_keep_failing")
+               && !has(vertex, "#define OPENRAC_EFFECT_PAIR 1")
+               && !has(vertex, "#define OPENRAC_EFFECT_POSITION 1")
+               && !has(fragment, "#define OPENRAC_EFFECT_FIXED 1")
+               && !has(fragment, "#define OPENRAC_EFFECT_MATERIAL 1")) {
+        // The effect renderer's plain draws: effect.vert and the direct fragment.
+        object->kind = openrac::soft::ProgramKind::Effect;
     } else {
         object->kind = openrac::soft::ProgramKind::None;
     }
