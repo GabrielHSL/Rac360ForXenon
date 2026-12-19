@@ -1941,3 +1941,37 @@ segue a partir daqui:
 
 ### Pendências
 - P26, P23 (em andamento), P30, P13, P14, P28, P29, P16, P18, P06, P10, P12.
+
+## 2026-12-18 · Sessão 84 — P26: textura float e o mesh de moby no soft GL
+
+### Objetivo
+Seguir o P26 pelo núcleo do mesh completo.
+
+### O que foi feito
+- **Texturas float no soft GL:** `TextureObject` ganhou um armazenamento de quatro
+  floats por texel, preenchido quando o upload é `GL_RGBA`/`GL_FLOAT` (a paleta de
+  joint do skinning, `GL_RGBA32F`), com `glTexSubImage2D` atualizando nele e o
+  `texel_fetch4` lendo-o; o `texel_fetch` de u32 passou a limitar pelo tamanho.
+- **Programa `MeshMoby`** (a variante "opaque moby colour" das receitas):
+  - classificação pelo texto: `OPENRAC_COLOUR_SPECIALISED` nas duas etapas, sem
+    `OPENRAC_STATIC_COLOUR` e sem `OPENRAC_EARLY_LIGHTING`;
+  - vertex `run_mesh_moby_vertex`: skinning pela paleta (`joint_matrix` com
+    `texelFetch` de 4 colunas), light sets com cross-fade e o clamp de costas,
+    luzes pontuais, cor de glow, e o par de fog em espaço de tela;
+  - fragmento `program == 4` no rasterizador: texel x cor do vértice x material,
+    descarte dos vértices de glow e do cut-out < 0,99, sol fixo e fog, alpha 1.
+- O harness do nível 2 rodou sem crash e "opaque moby colour" saiu da lista de
+  programas pulados.
+
+### Descobertas
+- O inventário do nível 2 no soft GL (log com `OPENRAC_SOFT_GL_DEBUG`) ainda
+  pede: `mesh`, `mesh (solid)`, as três variantes de probe, `mesh depth`,
+  `mesh depth solid`, `effect` (3 formas), `opaque effects depth`,
+  `shadow volumes` e `shadow composite`.
+- O `--data` do harness é a raiz do pacote (com `iso_data/` e `port/pal/`), e o
+  `--level 99` não existe no disco (o título vem do boot normal).
+
+### Pendências
+- P26: falta a validação visual do moby (uma corrida longa até o desenho), o
+  "mesh" geral, as variantes de probe, os programas de profundidade, os efeitos
+  e as sombras.
