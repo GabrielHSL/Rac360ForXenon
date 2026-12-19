@@ -93,6 +93,7 @@ struct DrawState {
         int opacity_split = 0;
         int effect_pass = 0;
         float effect_reference = 0.0f;
+        int effect_additive = 0;
     } mesh;
 
     // The fragment program the draw runs: 0 is the replay's direct shader, 1 the scene's sky

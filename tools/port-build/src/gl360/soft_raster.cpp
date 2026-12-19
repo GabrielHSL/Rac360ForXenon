@@ -1106,11 +1106,43 @@ void triangle(Target target, DepthBuffer depth, const Vertex (&v)[3], const Draw
                                     if (drawn && state.mesh.cutout != 0 && ca < 0.99f) {
                                         drawn = false;
                                     }
+                                } else if (state.program == 6) {
+                                    // The general mesh: the passes as mesh.frag splits them.
+                                    if (state.mesh.effect_pass == 0
+                                        && v[2].glow
+                                            != static_cast<float>(state.mesh.glow_pass)) {
+                                        drawn = false;
+                                    }
+                                    if (drawn && state.mesh.opacity_split != 0
+                                        && (ca >= 1.0f) != (state.mesh.opacity_split > 0)) {
+                                        drawn = false;
+                                    }
+                                    if (drawn && state.mesh.effect_pass == 0) {
+                                        if (state.mesh.glow_pass != 0 && state.mesh.glow_split != 0
+                                            && (ca >= 96.0f / 128.0f)
+                                                   != (state.mesh.glow_split == 1)) {
+                                            drawn = false;
+                                        }
+                                        if (drawn && state.mesh.cutout != 0
+                                            && state.mesh.translucent_pass == 0
+                                            && state.mesh.glow_pass == 0 && ca < 0.99f) {
+                                            drawn = false;
+                                        }
+                                        if (drawn && state.mesh.translucent_pass != 0
+                                            && (state.mesh.cutout == 0 || ca >= 0.99f
+                                                || ca < 0.02f)) {
+                                            drawn = false;
+                                        }
+                                    }
                                 }
+
+                                // An added effect keeps the texel's colour, not the sun's.
+                                const bool effect_active =
+                                    state.program == 6 && state.mesh.effect_pass != 0;
 
                                 // The fixed sun, when the level's lighting did not colour it.
                                 float light = 1.0f;
-                                if (state.mesh.lighting != 0 && v[2].lit == 0.0f) {
+                                if (!effect_active && state.mesh.lighting != 0 && v[2].lit == 0.0f) {
                                     const float length = std::sqrt(nx * nx + ny * ny + nz * nz);
                                     const float cosine = length > 0.0f
                                         ? (nx * 0.36f + ny * 0.48f + nz * 0.80f) / length
@@ -1131,15 +1163,32 @@ void triangle(Target target, DepthBuffer depth, const Vertex (&v)[3], const Draw
                                         + (bb - state.mesh.fog_colour[2]) * mesh_fog;
                                 }
 
+                                // The alpha the shader writes: the texel's for the alpha passes
+                                // (a glow or translucent one, an added effect), 1 otherwise.
+                                const bool alpha_at_source =
+                                    state.program == 3 || state.program == 6;
+                                const bool keeps_alpha = v[2].glow != 0.0f
+                                    || state.mesh.translucent_pass != 0 || effect_active;
+
+                                // An added effect caps its colour by its alpha and writes no
+                                // alpha.
+                                if (effect_active && state.mesh.effect_additive != 0) {
+                                    const float weight = std::clamp(ca, 0.0f, 255.0f / 128.0f);
+                                    rr = std::min(rr * weight, 1.0f);
+                                    gg = std::min(gg * weight, 1.0f);
+                                    bb = std::min(bb * weight, 1.0f);
+                                }
+
                                 r = rr * 255.0f;
                                 g = gg * 255.0f;
                                 b = bb * 255.0f;
-                                a = (state.program == 3
-                                         ? ((v[2].glow != 0.0f || state.mesh.translucent_pass != 0)
-                                                ? std::clamp(ca, 0.0f, 1.0f)
-                                                : 1.0f)
+                                a = (alpha_at_source && keeps_alpha
+                                         ? std::clamp(ca, 0.0f, 1.0f)
                                          : 1.0f)
                                     * 128.0f;
+                                if (effect_active && state.mesh.effect_additive != 0) {
+                                    a = 0.0f;
+                                }
                             } else if (state.program == 1) {
                                 // The sky's fragment (viewer/shaders/sky.frag): the texel times
                                 // the vertex colour times the tint, alpha texel * colour. The

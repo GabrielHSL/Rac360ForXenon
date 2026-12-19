@@ -869,7 +869,7 @@ std::array<float, 16> joint_matrix(int index) {
 
 // Runs the scene mesh's vertex shader (mesh.vert) for a live moby: skinned by the joint
 // palette, lit by its light sets, fogged in screen space.
-VsOut run_mesh_moby_vertex(const VertexArrayObject& vao, int index, int instance) {
+VsOut run_mesh_moby_vertex(const VertexArrayObject& vao, int index, int instance, bool specialised) {
     VsOut out;
     float position[3] = {0, 0, 0};
     float normal[3] = {0, 0, 0};
@@ -1037,6 +1037,42 @@ VsOut run_mesh_moby_vertex(const VertexArrayObject& vao, int index, int instance
     const float fog = std::trunc(clamped) / 255.0f;
     out.fog_w0 = fog * w;
     out.fog_w1 = w;
+
+    // The metal ("shine") pass, which only the general mesh has: the sphere-mapped texture
+    // coordinates from the eye-space normal and the alpha the moby's shine distance gates.
+    if (!specialised && int_uniform("metal_pass") != 0) {
+        // A separate pane uses its actual depth and only the instance's fade.
+        if (int_uniform("object_thin_glass") != 0) {
+            out.r = 1;
+            out.g = 1;
+            out.b = 1;
+            out.a = tint[3];
+            return out;
+        }
+        const std::array<float, 3> nw = unit(world_normal);
+        std::array<float, 3> eye_normal = {0, 0, 0};
+        for (std::size_t row = 0; row < 3; ++row) {
+            eye_normal[row] = view[row] * nw[0] + view[4 + row] * nw[1] + view[8 + row] * nw[2];
+        }
+        const std::array<float, 3> e = unit(eye_normal);
+        // st = (e.xy + 1) / 2, t growing downward.
+        out.s = e[0] * 0.5f + 0.5f;
+        out.t = 0.5f - e[1] * 0.5f;
+        // MobyProc's gate min(((distance << 10) - depth) >> 7, 0x80): full up to 16 game units
+        // nearer than the moby's shine distance, none past it.
+        const float moby_code = lights < -0.5f ? -lights - 1.0f : 0.0f;
+        const float shine_distance = moby_code - 512.0f * std::floor(moby_code / 512.0f + 0.001f);
+        const float reach = shine_distance > 0.5f ? shine_distance : 24.0f;
+        const float centre =
+            -(view[2] * model[12] + view[6] * model[13] + view[10] * model[14] + view[14]);
+        const float shine = std::clamp((reach - centre) / 16.0f, 0.0f, 1.0f);
+        out.r = 112.0f / 128.0f;
+        out.g = 112.0f / 128.0f;
+        out.b = 112.0f / 128.0f;
+        out.a = shine;
+        out.lit = 1;
+        out.glow = 0;
+    }
     return out;
 }
 
@@ -1050,8 +1086,11 @@ VsOut run_vertex_shader(const VertexArrayObject& vao, int index, int instance) {
         || kind == openrac::soft::ProgramKind::MeshAlpha) {
         return run_mesh_vertex(vao, index, instance);
     }
-    if (kind == openrac::soft::ProgramKind::MeshMoby) {
-        return run_mesh_moby_vertex(vao, index, instance);
+    if (kind == openrac::soft::ProgramKind::MeshMoby
+        || kind == openrac::soft::ProgramKind::Mesh) {
+        return run_mesh_moby_vertex(
+            vao, index, instance, kind == openrac::soft::ProgramKind::MeshMoby
+        );
     }
 
     const openrac::soft::UniformValues& uniforms = openrac::soft::active_uniforms();
@@ -1109,14 +1148,19 @@ openrac::soft::DrawState draw_state() {
     );
     if (openrac::soft::active_program_kind() == openrac::soft::ProgramKind::MeshSolid
         || openrac::soft::active_program_kind() == openrac::soft::ProgramKind::MeshAlpha
-        || openrac::soft::active_program_kind() == openrac::soft::ProgramKind::MeshMoby) {
-        // The scene mesh's fragment: its controls. 2 solid static, 3 alpha static, 4 a live moby.
+        || openrac::soft::active_program_kind() == openrac::soft::ProgramKind::MeshMoby
+        || openrac::soft::active_program_kind() == openrac::soft::ProgramKind::Mesh) {
+        // The scene mesh's fragment: its controls. 2 solid static, 3 alpha static, 4 a live
+        // moby, 6 the general program.
         out.program = openrac::soft::active_program_kind() == openrac::soft::ProgramKind::MeshSolid
                           ? 2
                           : openrac::soft::active_program_kind()
                                   == openrac::soft::ProgramKind::MeshAlpha
                               ? 3
-                              : 4;
+                              : openrac::soft::active_program_kind()
+                                      == openrac::soft::ProgramKind::MeshMoby
+                                  ? 4
+                                  : 6;
         out.textured = true;
         const auto set_vector = [](const char* name, float* values) {
             if (const std::vector<float>* const value = named_uniform(name); value != nullptr) {
@@ -1138,6 +1182,7 @@ openrac::soft::DrawState draw_state() {
         out.mesh.glow_split = set_int("glow_split");
         out.mesh.opacity_split = set_int("opacity_split");
         out.mesh.effect_pass = set_int("effect_pass");
+        out.mesh.effect_additive = set_int("effect_additive");
         if (const std::vector<float>* const reference = named_uniform("effect_reference");
             reference != nullptr && !reference->empty()) {
             out.mesh.effect_reference = (*reference)[0];
@@ -2408,6 +2453,13 @@ void glLinkProgram(GLuint program) {
         // A live moby's colour program (skinned by the joint palette and lit by the light
         // sets), the opaque pass: the fragment's pass controls are constants 0.
         object->kind = openrac::soft::ProgramKind::MeshMoby;
+    } else if (has(vertex, "v_fog_w") && has(fragment, "out_colour")
+               && !has(vertex, "#define OPENRAC_COLOUR_SPECIALISED 1")
+               && !has(fragment, "#define OPENRAC_EARLY_LIGHTING 1")
+               && !has(fragment, "#define OPENRAC_ENHANCED_RENDERING 1")) {
+        // The full mesh: every pass, the metal path and the mod materials; the subset the
+        // software renderer draws is its own (soft_raster.cpp, program 6).
+        object->kind = openrac::soft::ProgramKind::Mesh;
     } else {
         object->kind = openrac::soft::ProgramKind::None;
     }
