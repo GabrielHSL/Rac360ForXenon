@@ -27,10 +27,12 @@ Atualizado em: **2026-12-19**
      corrupção (P13). `OPENRAC_SOFT_ASPECT=4:3` volta ao aspecto antigo se o 16:9 esticado
      desagradar (P30).
   2. M11 (P26): validar o passe das sombras em nível (o stencil e os dois programas estão
-     no soft GL; o harness a 25% roda a ~2 fps com o mundo desenhado, então chegar ao herói
-     em jogo pede uma corrida longa ou o console), depois as variantes de probe. Harness do
-     PC: `--window`, `--data` na raiz do pacote, `--settings` rápido (`window_size =
-     640x360`, `render_scale = 25`, `msaa = 1`) e `OPENRAC_SHOT="300:<prefixo>"` para o PNG;
+     no soft GL; no harness o nível 2 carrega com `OPENRAC_DIRECT=1 --level 2 --no-card`,
+     mas o primeiro frame do mundo a 10% de escala leva minutos - ~1 a 7 fps -, então a
+     validação em jogo depende do console), depois as variantes de probe (já classificadas
+     como `mesh` nesta configuração). Harness do PC: `--window`, `--data` na raiz do pacote,
+     `--settings` rápido (`window_size = 640x360`, `render_scale = 25`, `msaa = 1`) e
+     `OPENRAC_SHOT="300:<prefixo>"` para o PNG;
      `OPENRAC_SOFT_GL_DEBUG=1` lista os programas usados e pulados e `OPENRAC_SOFT_GL_LAZY=1`
      deixa a corrida seguir; o pad roteirizado é `OPENRAC_SOFT_PAD="first-last:botão,..."`
      e o X do harness precisa de `OPENRAC_SOFTWARE_GL=1` e `SDL_AUDIODRIVER=dummy` (DISPLAY

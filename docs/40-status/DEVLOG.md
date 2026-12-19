@@ -2144,3 +2144,21 @@ programas `shadow volumes` e `shadow composite`.
 - O `test_direct_soft` recompilado falha em "the sprite drew red inside" também
   com os binários antigos: falha de ambiente do build de referência (defasado),
   não do stencil.
+
+### Continuação da sessão 90 — os programas de profundidade e a corrida em nível
+- **Classificação dos depth programs corrigida** (`soft_gl.cpp`): `mesh depth` e
+  `mesh depth solid` caíam em `none` porque a checagem excluía `surface_normal` por
+  texto - e esse identificador está no fonte mesmo sob `#ifdef OPENRAC_DEPTH_NORMALS`.
+  O discriminador passou a ser o define `#define OPENRAC_DEPTH_NORMALS 1`, que só a
+  variante com normais recebe. No harness: `mesh depth -> known` e `mesh depth solid
+  -> known`; os PPMs antes/depois (420 frames) são **idênticos**, porque o prepass não
+  é usado nesta configuração.
+- **Teste no `test_soft_gl`**: os dois depth programs num alvo real - o sólido escreve
+  só a profundidade (a cor fica intacta com a máscara desligada) e o de alpha descarta
+  o cut-out abaixo do limiar e mantém o texel opaco.
+- **Entrar direto num nível**: `OPENRAC_DIRECT=1` com `--level N` vai do título ao
+  nível sem menus (`rac1_start_level`). Com `--no-card`, o nível 2 carrega
+  ("now playing level 2", "drawing level 2 natively (323 models)"), mas o primeiro
+  frame do mundo leva minutos: a 10% de escala interna a corrida fez 1172 frames em
+  30 min (~1 a 7 fps) sem chegar a um frame completo com o herói. O passe das sombras
+  em jogo não foi observado; a validação em nível segue dependendo do console.

@@ -2791,12 +2791,14 @@ void glLinkProgram(GLuint program) {
         // The full mesh: every pass, the metal path and the mod materials; the subset the
         // software renderer draws is its own (soft_raster.cpp, program 6).
         object->kind = openrac::soft::ProgramKind::Mesh;
-    } else if (has(vertex, "moby_light") && !has(fragment, "surface_normal")
+    } else if (has(vertex, "moby_light") && !has(vertex, "#define OPENRAC_DEPTH_NORMALS 1")
                && has(fragment, "#define OPENRAC_DEPTH_SOLID 1")) {
-        // The depth prepass, solid: position and depth only.
+        // The depth prepass, solid: position and depth only (the surface-normal variant, which
+        // is compiled with OPENRAC_DEPTH_NORMALS, is another program).
         object->kind = openrac::soft::ProgramKind::MeshDepthSolid;
     } else if (has(vertex, "moby_light") && has(fragment, "v_glow")
-               && !has(fragment, "out_colour") && !has(fragment, "surface_normal")) {
+               && !has(vertex, "#define OPENRAC_DEPTH_NORMALS 1")
+               && !has(fragment, "out_colour")) {
         // The depth prepass with the texture's alpha discards.
         object->kind = openrac::soft::ProgramKind::MeshDepth;
     } else if (has(vertex, "v_colour_w") && has(vertex, "v_stq")

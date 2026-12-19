@@ -9,6 +9,7 @@
 //     tools/port-build/src/gl360/soft_raster.cpp tools/port-build/src/gl360/test_soft_gl.cpp \
 //     -o /tmp/test_soft_gl && /tmp/test_soft_gl
 
+#include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <vector>
@@ -120,6 +121,37 @@ uniform int lighting;
 void main() {
     vec4 texel = texture(tex_T0, v_uv);
     out_colour = vec4(texel.rgb * v_colour.rgb * material_colour.rgb, 1.0);
+})";
+
+// The depth prepass's shapes (mesh_depth.vert/.frag), as the shader layer recognises them: the
+// vertex declares moby_light, the fragment's v_glow and its defines say which variant.
+constexpr const char* kDepthVertex = R"(#version 410 core
+layout(location = 0) in vec3 position;
+layout(location = 4) in mat4 model;
+layout(location = 14) in vec4 moby_light;
+uniform mat4 view_projection;
+void main() {
+    gl_Position = view_projection * model * vec4(position, 1.0);
+})";
+
+constexpr const char* kDepthFragment = R"(#version 410 core
+#ifndef OPENRAC_DEPTH_SOLID
+in vec2 v_uv;
+in float v_alpha;
+flat in int v_glow;
+uniform sampler2D tex_T0;
+uniform vec4 material_colour;
+uniform int cutout;
+uniform int glow_pass;
+uniform int effect_pass;
+uniform int opacity_split;
+#endif
+void main() {
+})";
+
+constexpr const char* kDepthSolidFragment = R"(#version 410 core
+#define OPENRAC_DEPTH_SOLID 1
+void main() {
 })";
 
 // A 2 x 2 texture in GL's RGBA byte order: red, green / blue, white.
@@ -539,6 +571,50 @@ int main() {
         check(((mesh_pixel >> 16) & 0xFFu) == 128u,
               "the mesh's red is the texel times the vertex colour");
         check((mesh_pixel >> 24) == 0xFFu, "the mesh's solid program is opaque");
+
+        // The depth prepass: the depth programs write depth alone (the renderer masks colour).
+        const GLuint depth_solid = make_pair_program(kDepthVertex, kDepthSolidFragment);
+        const GLuint depth_alpha = make_pair_program(kDepthVertex, kDepthFragment);
+        glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
+        glViewport(0, 0, kWidth, kHeight);
+        glEnable(GL_DEPTH_TEST);
+        glDepthFunc(GL_GEQUAL);
+        glDepthMask(GL_TRUE);
+        glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
+        glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+        glClearDepth(0.0);
+        glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+
+        const auto centre_depth = [&] {
+            float value = -1.0f;
+            glReadPixels(kWidth / 2, kHeight / 2, 1, 1, GL_DEPTH_COMPONENT, GL_FLOAT, &value);
+            return value;
+        };
+
+        glBindVertexArray(mesh_vao);
+        glUseProgram(depth_solid);
+        glUniformMatrix4fv(
+            glGetUniformLocation(depth_solid, "view_projection"), 1, GL_FALSE, identity
+        );
+        glDrawArrays(GL_TRIANGLES, 0, 3);
+        check(std::abs(centre_depth() - 0.5f) < 0.01f, "the solid depth program writes its depth");
+
+        // The alpha variant keeps only what the colour pass keeps: a material alpha below the
+        // cut-out threshold discards.
+        glClear(GL_DEPTH_BUFFER_BIT);
+        glUseProgram(depth_alpha);
+        glUniformMatrix4fv(
+            glGetUniformLocation(depth_alpha, "view_projection"), 1, GL_FALSE, identity
+        );
+        const GLint material = glGetUniformLocation(depth_alpha, "material_colour");
+        glUniform1i(glGetUniformLocation(depth_alpha, "cutout"), 1);
+        glUniform4f(material, 1.0f, 1.0f, 1.0f, 0.5f);
+        glDrawArrays(GL_TRIANGLES, 0, 3);
+        check(centre_depth() == 0.0f, "the alpha depth discards the cut-out");
+        glUniform4f(material, 1.0f, 1.0f, 1.0f, 1.0f);
+        glDrawArrays(GL_TRIANGLES, 0, 3);
+        check(std::abs(centre_depth() - 0.5f) < 0.01f, "the alpha depth keeps the opaque texel");
+        glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
     }
 
     // The shadow pass: the volumes counted in the stencil, then one composite over it.
