@@ -2047,3 +2047,20 @@ A próxima família do P26: o "mesh" completo (a variante geral das receitas).
 - P26: variantes de probe, efeitos (`effect`, `effect untextured`, `effect
   tested quads`, `opaque effects depth`) e sombras (`shadow volumes`,
   `shadow composite`).
+
+## 2026-12-18 · Sessão 88 — P26: o título do soft GL contra a referência OpenGL
+
+### O que foi feito
+- Rebuild do build de referência (`/tmp/opencode/port-build`, OpenGL real sob Xvfb) e shot no
+  mesmo tick do harness de software: `OPENRAC_SHOT="300:..."`, `--settings` com 640x360,
+  `render_scale = 25`, `msaa = 1`, aspecto 16:9 e `--skip-movies`.
+- Comparação do frame 300 (160x90 nos dois): diferença absoluta média de **2,8/255**; 69,7% dos
+  pixels diferem, mas quase todos por pouco, nas bordas e detalhes (o mapa de diferença é
+  quase todo preto). O caminho em software reproduz o título da referência.
+
+### Descobertas
+- O shot do `OPENRAC_SHOT` só é escrito quando o tick passa do período: com 400 frames a
+  referência ainda não chegava ao tick 300; 2000 frames chegaram (35 fps no PC).
+
+### Pendências
+- P26: efeitos, sombras e variantes de probe (faltam no caminho em software).
