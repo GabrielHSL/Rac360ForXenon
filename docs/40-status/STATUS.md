@@ -4,7 +4,7 @@ Atualizado em: **2026-12-19**
 
 ## Handoff (retomar daqui)
 
-- **Última sessão:** 2026-12-19 · Sessão 91 (P31: causa do crash no console - leitura de código em big-endian - e correção).
+- **Última sessão:** 2026-12-19 · Sessão 91 (P31: causa do crash no console - leitura de código em big-endian - e correção; 2ª rodada no console confirmou e revelou o slot de frame do hostgen, corrigido).
 - **Estado:** o port **roda no console** (memória de 32 bits, disco, nível, display,
   áudio, input) e o M8.2 (endianness) está no modelo A, com os conversores por
   formato completos na camada de assets (P13 aguarda a validação de um nível no
@@ -22,10 +22,11 @@ Atualizado em: **2026-12-19**
   comparáveis antes dos filmes. O crash do P31 foi rastreado ao **byte order** das leituras
   de palavras do código de nível no host big-endian (correção no XEX de 2026-12-19).
 - **Próximo passo exato:**
-  1. **P31 - validar a correção no console** (XEX de 2026-12-19, 26.968.064 bytes): ao voltar dos
-     filmes, a linha `level program 0: ... global addresses relocated` deve mostrar as globais
-     (perto de 1523, o valor do PC) em vez de 0, e o crash em `func_L00_00244AE0` não deve
-     acontecer. Se cair de novo, o relatório agora traz o endereço acessado e os registradores
+  1. **P31 - validar no console o XEX de 2026-12-19 04:29** (26.968.064 bytes, com as duas
+     correções): a linha `level program 0` já mostrou 1523 globais na rodada anterior; agora o
+     slot de frame do parâmetro é gravado em little-endian, então o crash em
+     `func_L00_002D1168` (endereço recusado 0x40DD8479 = `bswap(0x0184DD40)+0x78`) não deve
+     acontecer. Se cair de novo, o relatório traz o endereço acessado e os registradores
      (r1, r3, r4, r9, r10, r23-r26, r28, r31) e o log do caminho lento das janelas mostra o
      endereço recusado.
   2. Console, o que o XEX de 9bda93f mostrou (log em `out/work/console-logs/default.log`):
@@ -64,7 +65,12 @@ Atualizado em: **2026-12-19**
   addresses relocated` e o mesmo `func_L00_00244AE0`); depois da correção,
   `runtime`/`expanded_memory`/`guest_split`/`ee_ops`/`memory_elf`/`rac3_program` PASS no 64 bits,
   os cinco do runtime PASS no modelo de janelas (`OPENRAC_32BIT=ON`), a corrida do nível 0 no
-  harness sem crash, e o `0003-xsdk-host-gaps.patch` regenerado e conferido contra a árvore.
+  harness sem crash, e o `0003-xsdk-host-gaps.patch` regenerado e conferido contra a árvore. 2ª
+  rodada no console: a linha do programa de nível 0 foi de 0 para 1523 globais (igual ao PC);
+  o crash seguinte (slot de frame gravado nativo) foi corrigido no hostgen - suíte de
+  `port/tools/hostgen` com 535 testes e 0 falhas (5 erros de ambiente do `test_retail`), mais 2
+  testes novos, `rac1-pal_call_abi`/`rac1-pal_host_table` PASS e o nível 0 no harness sem crash
+  depois da mudança.
 - **Bloqueio:** nenhum de build; os de semântica estão em P13/P21. O ganho do VMX no console
   segue sem medição (precisa de uma corrida com `OPENRAC_VMX=0`).
 - **Ambiente:** Linux Mint 22.2 (Ubuntu 24.04), `remux-server`, 4 núcleos.

@@ -2239,3 +2239,41 @@ carregamento do programa de nível 0 (`func_L00_00244AE0`).
 
 ### Pendências
 - P31: validar no console.
+
+### Continuação da sessão 91 — 2ª rodada no console (byte order corrigido) e o hostgen
+
+O usuário rodou o XEX com a correção do byte order. O que o log mostrou:
+- `level program -1 for level 0's functions: 926 functions and 1405 global addresses
+  relocated` (antes não era possível montar o mapa) e
+  `level program 0: 789 functions and 1523 global addresses relocated` (antes **0**;
+  no PC, 1523). A leitura do código de nível no big-endian está corrigida.
+- O crash seguinte é outro bug do mesmo tema: `fault` em `func_L00_002D1168`
+  (atualização de caixotes/nave de Veldin), com o endereço recusado
+  `0x40DD8479` = `bswap(0x0184DD40) + 0x78`. O slot de frame do parâmetro
+  `moby` foi gravado em ordem nativa (`GREF(gaddr, frame+0) = moby`) e lido
+  pelo helper de endianness - no PPC o valor volta trocado. O `moby` real
+  (0x0184DD40) aparece intacto em r26 = moby + 0xA6.
+
+### Descobertas
+- O `lower.py` do hostgen emitia dois tipos de gravação em memória do guest em
+  ordem nativa do host, enquanto as leituras da mesma memória passam pelos
+  helpers: o prólogo de parâmetros mantidos no frame (`_mem_text`) e a
+  inicialização de locais/estáticos com inicializador (`_store_init`). No PC
+  (little-endian) os dois são idênticos; no PPC eles trocam o valor.
+- O relatório de crash do console com registradores (r26 = moby + 0xA6) foi o que
+  identificou o valor certo e o trocado.
+
+### O que foi feito
+- `lower.py`: os dois caminhos passam por `self.store` (`openrac_st_*`); para
+  agregados o comportamento fica como era (cópia de bytes).
+- Dois testes de regressão no `test_hostgen` (parâmetro e local mantidos na
+  memória do guest gravados pelo helper de endianness) - passam.
+- XEX do 360 recompilado e reempacotado (26.968.064 bytes).
+
+### Validação
+- Hostgen: a suíte inteira em `port/tools/hostgen` com a mudança - 535 testes,
+  0 falhas (5 erros de ambiente do `test_retail`, sem relação: `No module named
+  'formats'`).
+- PC: nível 0 no harness por 600 frames sem crash; `rac1-pal_call_abi` e
+  `rac1-pal_host_table` PASS.
+- Console: pendente (P31) - rodar o XEX novo.

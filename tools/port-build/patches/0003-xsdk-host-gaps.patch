@@ -11243,6 +11243,10 @@
  
          sum += d * d;
      }
+new file mode 100644
+Binary files /dev/null and b/port/game/rac3-pal/mp/__pycache__/fixes.cpython-312.pyc differ
+new file mode 100644
+Binary files /dev/null and b/port/game/rac3-pal/mp/__pycache__/maps.cpython-312.pyc differ
 --- a/port/renderer/direct/direct.cpp
 +++ b/port/renderer/direct/direct.cpp
 @@ -88,10 +88,15 @@ bool is_colour_format(std::uint8_t psm) {
@@ -12320,6 +12324,8 @@ Binary files /dev/null and b/port/tools/hostgen/__pycache__/asmc.cpython-312.pyc
 new file mode 100644
 Binary files /dev/null and b/port/tools/hostgen/__pycache__/asmext.cpython-312.pyc differ
 new file mode 100644
+Binary files /dev/null and b/port/tools/hostgen/__pycache__/call_copies_rac3.cpython-312.pyc differ
+new file mode 100644
 Binary files /dev/null and b/port/tools/hostgen/__pycache__/clangast.cpython-312.pyc differ
 new file mode 100644
 Binary files /dev/null and b/port/tools/hostgen/__pycache__/copycalls.cpython-312.pyc differ
@@ -12330,25 +12336,103 @@ Binary files /dev/null and b/port/tools/hostgen/__pycache__/data_refs.cpython-31
 new file mode 100644
 Binary files /dev/null and b/port/tools/hostgen/__pycache__/derived.cpython-312.pyc differ
 new file mode 100644
+Binary files /dev/null and b/port/tools/hostgen/__pycache__/dropped_args.cpython-312.pyc differ
+new file mode 100644
+Binary files /dev/null and b/port/tools/hostgen/__pycache__/handdiff.cpython-312.pyc differ
+new file mode 100644
 Binary files /dev/null and b/port/tools/hostgen/__pycache__/hostgen.cpython-312.pyc differ
+new file mode 100644
+Binary files /dev/null and b/port/tools/hostgen/__pycache__/jumptables.cpython-312.pyc differ
 new file mode 100644
 Binary files /dev/null and b/port/tools/hostgen/__pycache__/lower.cpython-312.pyc differ
 new file mode 100644
 Binary files /dev/null and b/port/tools/hostgen/__pycache__/no_c.cpython-312.pyc differ
 new file mode 100644
+Binary files /dev/null and b/port/tools/hostgen/__pycache__/playqueries.cpython-312.pyc differ
+new file mode 100644
 Binary files /dev/null and b/port/tools/hostgen/__pycache__/prep.cpython-312.pyc differ
+new file mode 100644
+Binary files /dev/null and b/port/tools/hostgen/__pycache__/priority.cpython-312.pyc differ
 new file mode 100644
 Binary files /dev/null and b/port/tools/hostgen/__pycache__/program.cpython-312.pyc differ
 new file mode 100644
+Binary files /dev/null and b/port/tools/hostgen/__pycache__/rac3_level_pairs.cpython-312.pyc differ
+new file mode 100644
+Binary files /dev/null and b/port/tools/hostgen/__pycache__/rac3_mp_pairs.cpython-312.pyc differ
+new file mode 100644
 Binary files /dev/null and b/port/tools/hostgen/__pycache__/release.cpython-312.pyc differ
+new file mode 100644
+Binary files /dev/null and b/port/tools/hostgen/__pycache__/release_carry.cpython-312.pyc differ
+new file mode 100644
+Binary files /dev/null and b/port/tools/hostgen/__pycache__/release_carry_rac3.cpython-312.pyc differ
 new file mode 100644
 Binary files /dev/null and b/port/tools/hostgen/__pycache__/release_host.cpython-312.pyc differ
 new file mode 100644
+Binary files /dev/null and b/port/tools/hostgen/__pycache__/release_rac1.cpython-312.pyc differ
+new file mode 100644
+Binary files /dev/null and b/port/tools/hostgen/__pycache__/release_rac2.cpython-312.pyc differ
+new file mode 100644
+Binary files /dev/null and b/port/tools/hostgen/__pycache__/release_rac3.cpython-312.pyc differ
+new file mode 100644
 Binary files /dev/null and b/port/tools/hostgen/__pycache__/retail.cpython-312.pyc differ
+new file mode 100644
+Binary files /dev/null and b/port/tools/hostgen/__pycache__/stub_calls.cpython-312.pyc differ
+new file mode 100644
+Binary files /dev/null and b/port/tools/hostgen/__pycache__/test_call_copies_rac3.cpython-312.pyc differ
+new file mode 100644
+Binary files /dev/null and b/port/tools/hostgen/__pycache__/test_catalogue.cpython-312.pyc differ
+new file mode 100644
+Binary files /dev/null and b/port/tools/hostgen/__pycache__/test_clang_compat.cpython-312.pyc differ
+new file mode 100644
+Binary files /dev/null and b/port/tools/hostgen/__pycache__/test_derived.cpython-312.pyc differ
+new file mode 100644
+Binary files /dev/null and b/port/tools/hostgen/__pycache__/test_dropped_args.cpython-312.pyc differ
+new file mode 100644
+Binary files /dev/null and b/port/tools/hostgen/__pycache__/test_extents.cpython-312.pyc differ
+new file mode 100644
+Binary files /dev/null and b/port/tools/hostgen/__pycache__/test_handdiff.cpython-312.pyc differ
+new file mode 100644
+Binary files /dev/null and b/port/tools/hostgen/__pycache__/test_host_hook_parity.cpython-312.pyc differ
 new file mode 100644
 Binary files /dev/null and b/port/tools/hostgen/__pycache__/test_hostgen.cpython-312.pyc differ
 new file mode 100644
+Binary files /dev/null and b/port/tools/hostgen/__pycache__/test_jumptables.cpython-312.pyc differ
+new file mode 100644
+Binary files /dev/null and b/port/tools/hostgen/__pycache__/test_no_c.cpython-312.pyc differ
+new file mode 100644
+Binary files /dev/null and b/port/tools/hostgen/__pycache__/test_playqueries.cpython-312.pyc differ
+new file mode 100644
+Binary files /dev/null and b/port/tools/hostgen/__pycache__/test_priority.cpython-312.pyc differ
+new file mode 100644
+Binary files /dev/null and b/port/tools/hostgen/__pycache__/test_rac3_level_pairs.cpython-312.pyc differ
+new file mode 100644
+Binary files /dev/null and b/port/tools/hostgen/__pycache__/test_rac3_map_abi.cpython-312.pyc differ
+new file mode 100644
+Binary files /dev/null and b/port/tools/hostgen/__pycache__/test_rac3_map_ui_rows.cpython-312.pyc differ
+new file mode 100644
+Binary files /dev/null and b/port/tools/hostgen/__pycache__/test_rac3_mp_config.cpython-312.pyc differ
+new file mode 100644
+Binary files /dev/null and b/port/tools/hostgen/__pycache__/test_rac3_mp_pairs.cpython-312.pyc differ
+new file mode 100644
+Binary files /dev/null and b/port/tools/hostgen/__pycache__/test_release.cpython-312.pyc differ
+new file mode 100644
+Binary files /dev/null and b/port/tools/hostgen/__pycache__/test_release_carry_rac3.cpython-312.pyc differ
+new file mode 100644
+Binary files /dev/null and b/port/tools/hostgen/__pycache__/test_release_rac2.cpython-312.pyc differ
+new file mode 100644
+Binary files /dev/null and b/port/tools/hostgen/__pycache__/test_retail.cpython-312.pyc differ
+new file mode 100644
+Binary files /dev/null and b/port/tools/hostgen/__pycache__/test_stub_calls.cpython-312.pyc differ
+new file mode 100644
+Binary files /dev/null and b/port/tools/hostgen/__pycache__/test_tables.cpython-312.pyc differ
+new file mode 100644
+Binary files /dev/null and b/port/tools/hostgen/__pycache__/test_variant_callees.cpython-312.pyc differ
+new file mode 100644
+Binary files /dev/null and b/port/tools/hostgen/__pycache__/test_variant_check.cpython-312.pyc differ
+new file mode 100644
 Binary files /dev/null and b/port/tools/hostgen/__pycache__/test_vu0asm.cpython-312.pyc differ
+new file mode 100644
+Binary files /dev/null and b/port/tools/hostgen/__pycache__/variant_callees.cpython-312.pyc differ
 new file mode 100644
 Binary files /dev/null and b/port/tools/hostgen/__pycache__/variant_check.cpython-312.pyc differ
 new file mode 100644
@@ -12452,7 +12536,33 @@ Binary files /dev/null and b/port/tools/hostgen/__pycache__/vu0asm.cpython-312.p
          try:
              t = ctype.parse(decl["type"]["qualType"])
          except ctype.TypeError_ as e:
-@@ -1361,7 +1430,12 @@ class Unit:
+@@ -906,7 +975,12 @@ class Unit:
+             prologue.append(f"    GFRAME(frame_, sizeof(struct openrac_frame_{fn.name}));")
+             for p, n in zip(params, names):
+                 if p["id"] in fn.memory:
+-                    prologue.append(f"    {self._mem_text(p['id'])} = {n};")
++                    # The slot is game memory: store the parameter through the endian helper, as
++                    # every read of the slot goes (a native store would be swapped on a big-endian
++                    # host).
++                    lv = LV(self._mem_text(p["id"]), self._mem_addr(p["id"]))
++                    st = self.store(lv, self.ty(p), n)
++                    prologue.append(f"    {st if st is not None else f'{lv.text} = {n}'};")
+             if fn.arg_area is not None:
+                 # The EE's argument save area (_next_arg): the doublewords its callers pass (_area_args).
+                 if not names:
+@@ -1025,7 +1099,10 @@ class Unit:
+         if c in ("rec", "arr"):
+             return (f"{{ {self.declare(t, 'init_')} = {self.initializer(init, t)}; "
+                     f"memcpy(G({addr}), &init_, sizeof init_); }}")
+-        return f"{self.gref(t, addr)} = {self.convert(init, t)};"
++        # A scalar is stored as it is read back (the endian helper), not natively.
++        value = self.convert(init, t)
++        lv = LV(self.gref(t, addr), addr)
++        return (self.store(lv, t, value) or f"{lv.text} = {value}") + ";"
+ 
+     def _memory_resident(self, body: dict, params: list) -> set[str]:
+         """Locals and parameters that must live in game memory."""
+@@ -1361,7 +1438,12 @@ class Unit:
              src, dst = int(store.group(1)), int(store.group(2))
              if (dst < len(outs) and "m" in cons["out"][dst] and len(outs) <= src < len(outs) + len(ins)
                      and cons["in"][src - len(outs)].strip() == "r"):
@@ -12466,7 +12576,7 @@ Binary files /dev/null and b/port/tools/hostgen/__pycache__/vu0asm.cpython-312.p
                  return " ".join(["GBARRIER();", stored, *self._asm_tied(cons, outs, ins, skip=dst)])
          call = self._asm_call(text, cons, _inner(n))
          if call is not None:
-@@ -1600,7 +1674,12 @@ class Unit:
+@@ -1600,7 +1682,12 @@ class Unit:
                      return None
                  if not len(outs) <= src < len(kids) or ins[src - len(outs)].strip() not in ("r", "d"):
                      return None
@@ -12480,7 +12590,7 @@ Binary files /dev/null and b/port/tools/hostgen/__pycache__/vu0asm.cpython-312.p
              else:
                  return None
          return " ".join(["GBARRIER(); {", *values.values(), *body, "} GBARRIER();"])
-@@ -1616,7 +1695,12 @@ class Unit:
+@@ -1616,7 +1703,12 @@ class Unit:
              if not tied or tied[0] >= len(ins):
                  self._asm_skipped([f"(output {k} without an input)"])
                  continue
@@ -12494,7 +12604,7 @@ Binary files /dev/null and b/port/tools/hostgen/__pycache__/vu0asm.cpython-312.p
          return stmts
  
      def _asm_skipped(self, what: list[str]) -> None:
-@@ -1881,7 +1965,7 @@ class Unit:
+@@ -1881,7 +1973,7 @@ class Unit:
          m = getattr(self, f"rv_{k}", None)
          if m is None:
              if n.get("valueCategory") == "lvalue":
@@ -12503,7 +12613,7 @@ Binary files /dev/null and b/port/tools/hostgen/__pycache__/vu0asm.cpython-312.p
              raise Unsupported(f"expression {k}")
          return m(n)
  
-@@ -1914,7 +1998,7 @@ class Unit:
+@@ -1914,7 +2006,7 @@ class Unit:
  
      def rv_ParenExpr(self, n: dict) -> str:
          if n.get("valueCategory") == "lvalue":
@@ -12512,7 +12622,7 @@ Binary files /dev/null and b/port/tools/hostgen/__pycache__/vu0asm.cpython-312.p
          return f"({self.rv(_inner(n)[0])})"
  
      def rv_ConstantExpr(self, n: dict) -> str:
-@@ -1944,7 +2028,7 @@ class Unit:
+@@ -1944,7 +2036,7 @@ class Unit:
                  # CHCR store returns, so CHCR reads STR clear; MADR, QWC and SADR read the function's words.
                  field = self.SPR_FIELDS.get(spr & 0xFF)
                  return f"((uint32_t){self._spr_local(9 if spr >= 0x1000D400 else 8, field)})" if field else "((uint32_t)0)"
@@ -12521,7 +12631,7 @@ Binary files /dev/null and b/port/tools/hostgen/__pycache__/vu0asm.cpython-312.p
          if kind == "IntegralCast" and self._wide(t):
              wide = self._wide_param(child)
              if wide is not None:
-@@ -2003,6 +2087,20 @@ class Unit:
+@@ -2003,6 +2095,20 @@ class Unit:
              if name.startswith("unsigned") and "char" not in name and "short" not in name:
                  return f"(({host})openrac_f2u({v}))"
              return f"(({host})openrac_f2i({v}))"
@@ -12542,7 +12652,7 @@ Binary files /dev/null and b/port/tools/hostgen/__pycache__/vu0asm.cpython-312.p
          if kind in ("IntegralCast", "FloatingCast", "IntegralToFloating", "FloatingToIntegral", "BitCast"):
              if tc in ("rec", "arr"):
                  raise Unsupported(f"cast {kind} to an aggregate")
-@@ -2258,7 +2356,7 @@ class Unit:
+@@ -2258,7 +2364,7 @@ class Unit:
              return self.const_names.get(ref["name"], ref["name"])
          if kind == "FunctionDecl":
              return self.function_value(n)
@@ -12551,7 +12661,7 @@ Binary files /dev/null and b/port/tools/hostgen/__pycache__/vu0asm.cpython-312.p
  
      def _ps2(self) -> bool:
          """Whether this function's float arithmetic is the EE's (hostgen.json "ps2_float")."""
-@@ -2335,16 +2433,21 @@ class Unit:
+@@ -2335,16 +2441,21 @@ class Unit:
                  raise Unsupported("the address of a host local")
              return f"((gaddr)({lv.addr}))"
          if op == "*":
@@ -12574,7 +12684,7 @@ Binary files /dev/null and b/port/tools/hostgen/__pycache__/vu0asm.cpython-312.p
              return f"({lv.text}{op})" if n.get("isPostfix") else f"({op}{lv.text})"
          if op in ("-", "+", "~", "!"):
              return f"({op}{self.rv(child)})"
-@@ -2437,7 +2540,10 @@ class Unit:
+@@ -2437,7 +2548,10 @@ class Unit:
                  # DMA channel's registers it is the same words and copy as a constant address's
                  # (_spr_store); anywhere else it is the store it says.
                  return self._spr_dynamic_store(lv.addr, self.convert(b, ta))
@@ -12586,7 +12696,7 @@ Binary files /dev/null and b/port/tools/hostgen/__pycache__/vu0asm.cpython-312.p
          if op in ("+", "-"):
              ta, tb = self.ty(a), self.ty(b)
              pa, pb = self.cls(ta) == "ptr", self.cls(tb) == "ptr"
-@@ -2481,18 +2587,31 @@ class Unit:
+@@ -2481,18 +2595,31 @@ class Unit:
          lv = self.lv(a)
          ta = self.ty(a)
          if self.cls(ta) == "ptr" and op in ("+=", "-="):
@@ -12619,7 +12729,7 @@ Binary files /dev/null and b/port/tools/hostgen/__pycache__/vu0asm.cpython-312.p
          return f"({lv.text} {op} {self.rv(b)})"
  
      def rv_ConditionalOperator(self, n: dict) -> str:
-@@ -3974,6 +4093,13 @@ class Unit:
+@@ -3974,6 +4101,13 @@ class Unit:
          k = r.name if r.name in ctype.INT_NAMES else canon(r, self.program.typedefs if self.program else None)
          return k in self._WIDE_INTS
  
@@ -12695,7 +12805,41 @@ Binary files /dev/null and b/port/tools/hostgen/__pycache__/vu0asm.cpython-312.p
      if name in ctype.INT_NAMES or name in ctype.FLOAT_NAMES or name in ("void", "double", "long double"):
          return name
      if typedefs and name in typedefs and depth < 16:
+--- a/port/tools/hostgen/test_hostgen.py
++++ b/port/tools/hostgen/test_hostgen.py
+@@ -5565,6 +5565,29 @@ class FromAssembly(unittest.TestCase):
+         self.assertRegex(self.last_generated, r"func_00100000\(int a0, int a1\)")
+         self.assertRegex(self.last_generated, r"func_00100100\(int a0\)")
+ 
++    def test_a_parameter_kept_in_game_memory_is_stored_through_the_endian_helper(self):
++        # The slot is game memory: the parameter is stored there as it is read back (the endian
++        # helper), not natively, which a big-endian host would read back swapped.
++        self.run_program({"a.c": """
++            int word_at(int *p) { return *p; }
++            int use(int x) { return word_at(&x); }
++            int test_main(void) { test_print(use(7)); return 0; }
++        """})
++        self.assertRegex(self.last_generated, r"openrac_st_s32\([^;]*frame_")
++
++    def test_a_local_kept_in_game_memory_is_stored_through_the_endian_helper(self):
++        # An initialized local kept in the frame goes through the endian helper too, like the
++        # parameter above.
++        self.run_program({"a.c": """
++            int word_at(int *p) { return *p; }
++            int test_main(void) {
++                int sum = 7 + 1;
++                test_print(word_at(&sum));
++                return 0;
++            }
++        """})
++        self.assertRegex(self.last_generated, r"openrac_st_s32\([^;]*frame_")
++
+     def test_a_register_taken_from_itself_is_no_input(self):
+         # $f0 - $f0 is zero whatever $f0 held; refused as an input, the routine had no translation.
+         out = self.run_program({"a.c": """
 new file mode 100644
 Binary files /dev/null and b/port/tools/hostgen/tests/__pycache__/assembler.cpython-312.pyc differ
 new file mode 100644
 Binary files /dev/null and b/port/tools/versionmap/__pycache__/data_moves.cpython-312.pyc differ
+new file mode 100644
+Binary files /dev/null and b/port/tools/versionmap/__pycache__/versionmap.cpython-312.pyc differ
