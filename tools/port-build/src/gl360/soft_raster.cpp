@@ -1106,6 +1106,21 @@ void triangle(Target target, DepthBuffer depth, const Vertex (&v)[3], const Draw
                                     if (drawn && state.mesh.cutout != 0 && ca < 0.99f) {
                                         drawn = false;
                                     }
+                                } else if (state.program == 7) {
+                                    // The depth prepass: the discards the colour pass would have,
+                                    // so depth is written exactly where the picture is.
+                                    if (state.mesh.effect_pass == 0
+                                        && v[2].glow
+                                            != static_cast<float>(state.mesh.glow_pass)) {
+                                        drawn = false;
+                                    }
+                                    if (drawn
+                                        && (state.mesh.opacity_split > 0
+                                            || state.mesh.cutout != 0)
+                                        && ca
+                                               < (state.mesh.opacity_split > 0 ? 1.0f : 0.99f)) {
+                                        drawn = false;
+                                    }
                                 } else if (state.program == 6) {
                                     // The general mesh: the passes as mesh.frag splits them.
                                     if (state.mesh.effect_pass == 0

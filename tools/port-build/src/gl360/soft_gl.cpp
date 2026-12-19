@@ -1076,6 +1076,95 @@ VsOut run_mesh_moby_vertex(const VertexArrayObject& vao, int index, int instance
     return out;
 }
 
+// Runs mesh_depth.vert for a moby or a static piece: the position (skinned by the palette when
+// the mesh is not rigid) and, unless the solid variant, the texture coordinates and the alpha the
+// fragment tests against. The fragment writes no colour (the depth pass masks it).
+VsOut run_mesh_depth_vertex(const VertexArrayObject& vao, int index, int instance, bool solid) {
+    VsOut out;
+    float position[3] = {0, 0, 0};
+    float model_values[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
+    float palette = -1;
+    float joints[4] = {0, 0, 0, 0};
+    float weights[4] = {0, 0, 0, 0};
+    float moby_light[4] = {0, 0, 0, 0};
+    read_attribute(vao, 0, index, instance, position, 3);
+    for (unsigned column = 0; column < 4; ++column) {
+        read_attribute(vao, 4 + column, index, instance, model_values + column * 4, 4);
+    }
+    read_attribute(vao, 9, index, instance, &palette, 1);
+    read_attribute(vao, 10, index, instance, joints, 4);
+    read_attribute(vao, 11, index, instance, weights, 4);
+    read_attribute(vao, 14, index, instance, moby_light, 4);
+
+    std::array<float, 16> model{};
+    std::copy(model_values, model_values + 16, model.begin());
+    const std::array<float, 16> view_projection = matrix_uniform("view_projection");
+
+    // The same skinning as the colour path: the position has to agree with it exactly.
+    std::array<float, 3> p = {position[0], position[1], position[2]};
+    const float total = weights[0] + weights[1] + weights[2] + weights[3];
+    if (int_uniform("skinning") != 0 && palette >= 0.0f && total > 0.0f) {
+        const int base = static_cast<int>(palette + 0.5f);
+        std::array<float, 16> skin{};
+        for (int j = 0; j < 4; ++j) {
+            const std::array<float, 16> matrix =
+                joint_matrix(base + static_cast<int>(joints[j] + 0.5f));
+            for (std::size_t i = 0; i < 16; ++i) {
+                skin[i] += weights[j] * matrix[i];
+            }
+        }
+        const std::array<float, 4> skinned = matrix_point(skin, position);
+        p = {skinned[0], skinned[1], skinned[2]};
+    }
+
+    const std::array<float, 4> world = matrix_point(model, p.data());
+    const std::array<float, 4> clip = matrix_point(view_projection, world.data());
+    out.x = clip[0];
+    out.y = clip[1];
+    out.z = 2.0f * clip[2] - clip[3];
+    out.w = clip[3];
+    out.q = 1;
+
+    // The solid variant stops here: no colour, no texture, no discards.
+    if (solid) {
+        return out;
+    }
+
+    float uv[2] = {0, 0};
+    float colour[4] = {1, 1, 1, 1};
+    float tint[4] = {1, 1, 1, 1};
+    float light_slot = 0;
+    float lights = 0;
+    float moby_ambient[4] = {0, 0, 0, 0};
+    read_attribute(vao, 2, index, instance, uv, 2);
+    read_attribute(vao, 3, index, instance, colour, 4);
+    read_attribute(vao, 8, index, instance, tint, 4);
+    read_attribute(vao, 12, index, instance, &light_slot, 1);
+    read_attribute(vao, 13, index, instance, &lights, 1);
+    read_attribute(vao, 15, index, instance, moby_ambient, 4);
+    out.s = uv[0];
+    out.t = uv[1];
+
+    // v_alpha and v_glow, as mesh_depth.vert has them.
+    float alpha = colour[3] * tint[3];
+    if (lights >= 0.0f && light_slot >= 0.0f) {
+        const int texel = static_cast<int>(lights + 0.5f) + static_cast<int>(light_slot + 0.5f);
+        const std::uint32_t word = texel_fetch("light_texture", texel % 1024, texel / 1024);
+        alpha = static_cast<float>(word >> 24) / 255.0f * (255.0f / 128.0f) * tint[3];
+    }
+    if (std::abs(moby_light[3]) > 0.5f) {
+        alpha = colour[3] * tint[3];
+    }
+    const int glow =
+        std::abs(moby_light[3]) > 0.5f && light_slot < -1.5f && moby_ambient[3] > 0.5f ? 1 : 0;
+    if (glow != 0) {
+        alpha = tint[3];
+    }
+    out.a = alpha;
+    out.glow = static_cast<float>(glow);
+    return out;
+}
+
 // Runs the current program's vertex shader on vertex `index` of the vertex array.
 VsOut run_vertex_shader(const VertexArrayObject& vao, int index, int instance) {
     const openrac::soft::ProgramKind kind = openrac::soft::active_program_kind();
@@ -1090,6 +1179,12 @@ VsOut run_vertex_shader(const VertexArrayObject& vao, int index, int instance) {
         || kind == openrac::soft::ProgramKind::Mesh) {
         return run_mesh_moby_vertex(
             vao, index, instance, kind == openrac::soft::ProgramKind::MeshMoby
+        );
+    }
+    if (kind == openrac::soft::ProgramKind::MeshDepth
+        || kind == openrac::soft::ProgramKind::MeshDepthSolid) {
+        return run_mesh_depth_vertex(
+            vao, index, instance, kind == openrac::soft::ProgramKind::MeshDepthSolid
         );
     }
 
@@ -1151,16 +1246,25 @@ openrac::soft::DrawState draw_state() {
         || program_kind == openrac::soft::ProgramKind::MeshAlpha
         || program_kind == openrac::soft::ProgramKind::MeshTranslucent
         || program_kind == openrac::soft::ProgramKind::MeshMoby
-        || program_kind == openrac::soft::ProgramKind::Mesh) {
+        || program_kind == openrac::soft::ProgramKind::Mesh
+        || program_kind == openrac::soft::ProgramKind::MeshDepth
+        || program_kind == openrac::soft::ProgramKind::MeshDepthSolid) {
         // The scene mesh's fragment: its controls. 2 solid static, 3 alpha static, 4 a live
-        // moby, 6 the general program.
+        // moby, 5 the solid depth, 6 the general program, 7 the depth with alpha discards.
         out.program = program_kind == openrac::soft::ProgramKind::MeshSolid
                           ? 2
                           : (program_kind == openrac::soft::ProgramKind::MeshAlpha
                              || program_kind == openrac::soft::ProgramKind::MeshTranslucent)
                               ? 3
-                              : program_kind == openrac::soft::ProgramKind::MeshMoby ? 4 : 6;
-        out.textured = true;
+                              : program_kind == openrac::soft::ProgramKind::MeshMoby
+                                  ? 4
+                                  : program_kind == openrac::soft::ProgramKind::MeshDepthSolid
+                                      ? 5
+                                      : program_kind == openrac::soft::ProgramKind::MeshDepth
+                                          ? 7
+                                          : 6;
+        // The solid depth pass has no texture; every other mesh program samples one.
+        out.textured = program_kind != openrac::soft::ProgramKind::MeshDepthSolid;
         const auto set_vector = [](const char* name, float* values) {
             if (const std::vector<float>* const value = named_uniform(name); value != nullptr) {
                 for (std::size_t i = 0; i < std::min<std::size_t>(value->size(), 4); ++i) {
@@ -2465,6 +2569,14 @@ void glLinkProgram(GLuint program) {
         // The full mesh: every pass, the metal path and the mod materials; the subset the
         // software renderer draws is its own (soft_raster.cpp, program 6).
         object->kind = openrac::soft::ProgramKind::Mesh;
+    } else if (has(vertex, "moby_light") && !has(fragment, "surface_normal")
+               && has(fragment, "#define OPENRAC_DEPTH_SOLID 1")) {
+        // The depth prepass, solid: position and depth only.
+        object->kind = openrac::soft::ProgramKind::MeshDepthSolid;
+    } else if (has(vertex, "moby_light") && has(fragment, "v_glow")
+               && !has(fragment, "out_colour") && !has(fragment, "surface_normal")) {
+        // The depth prepass with the texture's alpha discards.
+        object->kind = openrac::soft::ProgramKind::MeshDepth;
     } else {
         object->kind = openrac::soft::ProgramKind::None;
     }

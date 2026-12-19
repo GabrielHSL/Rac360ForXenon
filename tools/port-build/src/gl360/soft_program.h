@@ -26,6 +26,8 @@ enum class ProgramKind {
     MeshTranslucent,  // mesh.vert + mesh.frag, static colour, the translucent pass alone
     MeshMoby,      // mesh.vert + mesh.frag, specialised colour, a live moby (skinned, lit)
     Mesh,          // mesh.vert + mesh.frag, the general program (every pass)
+    MeshDepthSolid,  // mesh_depth.vert + mesh_depth.frag, OPENRAC_DEPTH_SOLID: depth alone
+    MeshDepth,     // mesh_depth.vert + mesh_depth.frag, with the texture's alpha discards
 };
 
 // Where the named uniforms of a non-direct program start in glGetUniformLocation's numbering
