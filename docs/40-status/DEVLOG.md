@@ -1975,3 +1975,37 @@ Seguir o P26 pelo núcleo do mesh completo.
 - P26: falta a validação visual do moby (uma corrida longa até o desenho), o
   "mesh" geral, as variantes de probe, os programas de profundidade, os efeitos
   e as sombras.
+
+## 2026-12-18 · Sessão 85 — P26: o mesh geral no soft GL
+
+### Objetivo
+A próxima família do P26: o "mesh" completo (a variante geral das receitas).
+
+### O que foi feito
+- **Programa `Mesh`** no soft GL:
+  - classificação pelo texto: `v_fog_w` no vertex, `out_colour` no fragmento, sem
+    `OPENRAC_COLOUR_SPECIALISED`, sem early lighting e sem enhanced rendering;
+  - o vertex é o mesmo do moby (`run_mesh_moby_vertex`), agora com o parâmetro que
+    liga o **passe metal**: coordenadas de textura do normal em espaço de olho
+    (esfera), alpha pelo `shine distance`, e o caso do vidro fino;
+  - o fragmento (programa 6) segue o `mesh.frag`: descarte por passe
+    (glow/efeito/opacidade/translúcido), o passe de efeito com o corte por
+    `effect_reference` e o additive, sol fixo só no passe normal, fog, e alpha
+    da fonte nos passes de alpha.
+- `DrawState::Mesh` ganhou `effect_additive`; o `draw_state()` lê o uniforme.
+
+### Validação
+- Harness do M11 no PC (640x360, `render_scale = 25`, `msaa = 1`, aspecto
+  16:9, `--skip-movies`): a cena do título usa `direct`, `sky`, `solid static
+  colour`, `alpha static colour`, `static translucent colour, full probe
+  light`, `opaque moby colour` e `mesh`; o frame dumpado (300) mostra o
+  logotipo e a cenografia desenhados pelo soft GL, em 16:9 sem distorção
+  evidente.
+- O build do harness linka com as mudanças.
+
+### Pendências
+- P26: variantes de probe (`mesh (probe coverage)`, `mesh (solid, probe
+  coverage)`, `mesh (cheaper probe light)`), profundidade (`mesh depth`,
+  `mesh depth solid`), efeitos (`effect`, `effect untextured`, `effect tested
+  quads`, `opaque effects depth`) e sombras (`shadow volumes`,
+  `shadow composite`).
