@@ -2340,3 +2340,19 @@ O alvo do mantenedor para o frame do replay no console é 16 ms (60 fps), com pi
 - Conclusão parcial: a escala otimizada cabe no orçamento, mas o alvo de 16 ms não fecha
   no PPE com o desenho atual; o caminho para o alvo é reduzir o desenho (resolução
   interna) ou levá-lo ao Xenos (GPU).
+
+### O display é write-combined: escala em memória cacheada, cópia sequencial (sessão 91)
+
+O log do XEX com a escala otimizada mostrou 89 ms (de 124), não os ~26 esperados: no console a
+escala é limitada pela memória, não pela aritmética. O `xsdk_gpu_alloc` devolve memória
+**write-combined** (os docs do xsdk medem 3603 MB/s em stores 32-bit sequenciais contra 185 MB/s
+num `memcpy`), e a escala escrevia direto no display, pixel a pixel, espalhados pelo layout
+tiled; o cache da imagem ainda lia o display de volta.
+
+- Agora a imagem é escalada num buffer cacheado do host (`r.display`, que já existia como cache)
+  e copiada para o display numa passada sequencial de stores 32-bit (`copy_to_display`), no
+  `present` e no `show_movie` (filmes).
+- O caminho do filme também ganhou o staging: escala cacheada + cópia sequencial.
+- O log separa agora o tempo da escala e o da cópia para o display (`... scaling to WxH (N us
+  into the display)` e `... showing the kept picture`).
+- XEX reempacotado (26.972.160 bytes, 15:44).
