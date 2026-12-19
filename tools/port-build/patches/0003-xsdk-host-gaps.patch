@@ -9,7 +9,22 @@
  option(OPENRAC_GPU_MARKERS "Compile opt-in Vulkan GPU profiler labels" OFF)
  option(OPENRAC_PORT_GAMES "Build the games from their decompilations (needs Clang and Python 3)" ON)
  option(OPENRAC_PORT_GAMES_IN_ALL "Build the games' programs with the default target, not only when named" ON)
-@@ -739,6 +741,91 @@ openrac_configure_gpu_tests(${openrac_parallel_gpu_tests})
+@@ -325,6 +327,14 @@ if(XSDK)
+   set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/../tools/port-build/src/xsdk_audio.cpp"
+     PROPERTIES INCLUDE_DIRECTORIES "${CMAKE_CURRENT_SOURCE_DIR}/game/common/include")
+   target_include_directories(openrac_runtime PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/../platform/include")
++  # The GPU drawing path: vulkan4xenon (ADR-013), a reference clone named by VULKAN4XENON_DIR.
++  # Without it the build keeps the software replay.
++  set(VULKAN4XENON_DIR "" CACHE PATH "vulkan4xenon checkout (ADR-013)")
++  if(VULKAN4XENON_DIR)
++    target_include_directories(openrac_runtime PUBLIC "${VULKAN4XENON_DIR}/include"
++      "${VULKAN4XENON_DIR}/third_party/vulkan-headers/include")
++    target_link_libraries(openrac_runtime PUBLIC "${VULKAN4XENON_DIR}/build/libvulkan4xenon.a")
++  endif()
+   # The renderer's first slice: one triangle drawn by the Xenos (docs/10-arquitetura/RENDERER-360.md).
+   add_executable(openrac_xenos_probe "${CMAKE_CURRENT_SOURCE_DIR}/../tools/port-build/src/xenos_probe.c")
+   target_include_directories(openrac_xenos_probe PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../tools/port-build/src")
+@@ -739,6 +749,91 @@ openrac_configure_gpu_tests(${openrac_parallel_gpu_tests})
  add_test(NAME gpu_test_config
           COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/tools/test_gpu_tests.py")
  
