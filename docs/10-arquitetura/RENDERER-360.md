@@ -275,3 +275,19 @@ de desenvolvimento do M11: cada shader da cena implementado no
 ## Critério de saída
 
 O mesmo do ADR-007: um nível do R&C1 desenhado corretamente, ≥ 30 fps estáveis.
+
+## O caminho GPU: vulkan4xenon (2026-12-19, ADR-013)
+
+A pilha foi validada no console: o título de teste da vulkan4xenon passou 570 de
+570 checagens (`out/work/console-logs/vulkanlog/default.log`, exit 0), e o build
+do 360 linka `libvulkan4xenon.a` quando `-DVULKAN4XENON_DIR` nomeia um clone.
+Precedente completo: o Dusklight-xenon roda no console a 720p com MSAA pela
+Aurora (backend vulkan4xenon).
+
+**Donos do display.** A swapchain da vulkan4xenon é feita dos front buffers do
+`xsdk_present` (`vulkan4xenon:src/swapchain.c`: um display, uma swapchain). A
+nossa `rac::platform::Display` do 360 abre o mesmo `xsdk_present`, então no
+caminho GPU só um dos dois pode ser dono da apresentação: o replay (Vulkan)
+assume o display e a plataforma deixa de abri-lo nesse modo. O desenho em si
+passa a ser um quad texturizado por frame (escala em hardware) e, depois, os
+draws do `DirectRenderer` por Vulkan.
