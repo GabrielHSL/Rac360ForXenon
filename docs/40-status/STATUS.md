@@ -30,6 +30,8 @@ Atualizado em: **2026-12-18**
      mesh completo (skinning, light sets, luzes pontuais) e as variantes, uma a uma, comparando
      cada PPM com o frame do build OpenGL (`OPENRAC_SHOT="30:<prefixo>"`). O nível 2, com
      `--level 2 --frames 40`, lista os 14 programas que faltam no log com `OPENRAC_SOFT_GL_DEBUG`.
+     Para iterar rápido, `--settings` com `window_size = 640x360`, `render_scale = 25` e
+     `msaa = 1` roda a ~56 fps no PC (contra 2-4 fps no tamanho cheio).
   3. P23: janela xsdk mínima (tamanho do display, swap pelo display, pad) com o frontend
      compilado no build do 360, isolando os usos de `SDL_Window*`.
   4. Se houver fault no console, simbolizar o IAR com
