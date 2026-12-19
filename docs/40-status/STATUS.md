@@ -4,7 +4,7 @@ Atualizado em: **2026-12-19**
 
 ## Handoff (retomar daqui)
 
-- **Última sessão:** 2026-12-19 · Sessão 90 (P26: stencil no soft GL e as sombras).
+- **Última sessão:** 2026-12-19 · Sessão 90 (P26: stencil no soft GL e as sombras; corrida no console com crash na volta dos filmes, P31).
 - **Estado:** o port **roda no console** (memória de 32 bits, disco, nível, display,
   áudio, input) e o M8.2 (endianness) está no modelo A, com os conversores por
   formato completos na camada de assets (P13 aguarda a validação de um nível no
@@ -21,18 +21,20 @@ Atualizado em: **2026-12-19**
   padrão) com saída bit a bit igual ao escalar no PC e checksums iguais no console nos frames
   comparáveis antes dos filmes.
 - **Próximo passo exato:**
-  1. Console: o `default.xex` da pasta de jogo foi reempacotado nesta sessão (26.969.728
-     bytes, título `4F520001` "OpenRAC Rac1 PAL", da árvore do commit `9a01bd5` com os
-     patches de `port/` aplicados). Rodá-lo e ler o `default.log` ao lado do XEX:
-     - o aspecto deve preencher o 16:9 (a linha `scaling to` mostra `1280x720`) e o
-       texto deve perder o quadriculado (`OPENRAC_SOFT_ASPECT=4:3` volta ao antigo, P30);
-     - o nível deve carregar sem corrupção (P13);
-     - em jogo, com o herói, o passe das sombras agora desenha (`shadow volumes` e
-       `shadow composite` saem como `known`, não mais pulados): a sombra deve
-       aparecer sob o herói (P26) - é a validação que o harness do PC não alcançou.
-  2. Se houver fault no console, simbolizar o IAR com
+  1. **P31 - crash no console ao voltar dos filmes** (XEX de 9bda93f): `fault 0xC0000005 at
+     0x832C9FC4` na `func_L00_00244AE0` (código do jogo gerado, programa L00), logo depois
+     de `level program 0: 789 functions and 0 global addresses relocated`; a instrução é um
+     `lwbrx` de `*(r23+3308) + r31`. Reproduzir no harness do PC pelo mesmo caminho de início
+     de nível e achar a tabela/índice. O XEX da pasta de jogo já foi reempacotado da árvore
+     atual (9a01bd5, 26.969.728 bytes, título `4F520001`).
+  2. Console, o que o XEX de 9bda93f mostrou (log em `out/work/console-logs/default.log`):
+     filmes de abertura OK (4:3), telas de UI só com texto sobre fundo preto (o replay funde
+     display e draw buffer: a picture aparece num frame só), leves distorções de alinhamento
+     no 2D esticado (P30; `OPENRAC_SOFT_ASPECT=4:3` compara), e os filmes de personagem
+     tocaram antes do crash. O passe das sombras em jogo não foi alcançado (P26).
+  3. Se houver outro fault no console, simbolizar o IAR com
      `~/xsdk-gcc/bin/powerpc-xsdk-elf-addr2line -f -C -e /tmp/opencode/port-build-360b/openrac-rac1-pal 0x....`
-  3. M11 (P26) no PC: o que resta é a validação visual em nível (no harness o nível 2
+  4. M11 (P26) no PC: o que resta é a validação visual em nível (no harness o nível 2
      carrega com `OPENRAC_DIRECT=1 --level 2 --no-card`, mas o primeiro frame do mundo
      leva minutos - ~1 a 7 fps): os depth programs passaram a ser reconhecidos e as
      variantes de probe já classificam como `mesh` nesta configuração. Harness do PC:
@@ -44,7 +46,7 @@ Atualizado em: **2026-12-19**
      e o X do harness precisa de `OPENRAC_SOFTWARE_GL=1` e `SDL_AUDIODRIVER=dummy` (DISPLAY
      do Xvfb). A referência OpenGL é o mesmo comando no build da janela
      (`/tmp/opencode/port-build`); o frame 300 do título bateu 2,8/255.
-  4. P23: janela xsdk mínima (tamanho do display, swap pelo display, pad) com o frontend
+  5. P23: janela xsdk mínima (tamanho do display, swap pelo display, pad) com o frontend
      compilado no build do 360, isolando os usos de `SDL_Window*`.
 - **Validação feita nesta máquina (sem console):** `test_soft_raster` (VMX x escalar bit a bit,
   incluindo alpha test, source scale, filtro, wrap e blends), `test_soft_gl` (incluindo o

@@ -2162,3 +2162,23 @@ programas `shadow volumes` e `shadow composite`.
   frame do mundo leva minutos: a 10% de escala interna a corrida fez 1172 frames em
   30 min (~1 a 7 fps) sem chegar a um frame completo com o herói. O passe das sombras
   em jogo não foi observado; a validação em nível segue dependendo do console.
+
+### Console (XEX de 9bda93f, log de 2026-12-19 03:16) — filmes tocam, crash ao voltar
+O usuário rodou o XEX de 9bda93f no console. O que ele viu:
+- vídeos de abertura (Sony/Insomniac) em 4:3, sem problema;
+- `Press Start` e a tela de yes/no (memory card) desenhados, mas com **fundo preto**
+  (só o texto) - é a limitação conhecida do replay de fundir display e draw buffer:
+  a picture aparece num frame e o jogo não a reenvia;
+- leves distorções de alinhamento de pixel e o padrão de linhas horizontais/verticais
+  invisíveis que deformam o conteúdo (o 2D é de 512x448 esticado; P30);
+- pela primeira vez passou do yes/no: ~3 filmes de personagem tocaram (visual
+  perfeito, mas 4:3 e framerate baixo) e, ao voltar deles, o jogo fechou para o dash.
+O log traz o fault:
+`fault 0xC0000005 at 0x832C9FC4, instruction 0x832C9FC4, return 0x832CB670`, na
+`func_L00_00244AE0` (código do jogo gerado, programa L00), logo depois de
+`level program 0: 789 functions and 0 global addresses relocated` e de
+`movie returning to game` + 8 ticks. A instrução é `7e 60 1c 2c lwbrx r19,0,r3`
+(uma leitura com o helper de endianness) com `r3 = *(r23+3308) + r31`: o ponteiro
+da tabela mais um índice veio inválido. O crash será investigado com o harness do
+PC (mesmo caminho de início de nível), não nesta sessão. O XEX foi reempacotado
+com a árvore atual (9a01bd5).
