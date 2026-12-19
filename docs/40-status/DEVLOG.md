@@ -1896,3 +1896,48 @@ Continuar o lote de pendências até fechar as que são fecháveis nesta máquin
 
 ### Pendências
 - P06, P10, P12, P13, P14, P16, P18, P22, P23, P26, P28, P29, P30.
+
+## 2026-12-18 · Sessão 83 — P26/P23: inventário do mundo no soft GL e o que falta
+
+### Objetivo
+Fechar P26 (shaders da cena no soft GL) e P23 (janela do frontend no 360).
+
+### O que foi descoberto
+- O harness do M11 precisa de `--data` na **raiz do pacote** (onde `iso_data/` e
+  `port/pal/` convivem), não em `port/pal`: com o caminho errado o jogo não acha o
+  nível (`level 0: cannot read .../port/pal/level_00/manifest.json`).
+- `--level 99` não carrega a cena do título (não há `level_99` no disco): o título
+  vem do fluxo normal de boot.
+- Corrida do nível 2 (40 frames, soft GL, debug): os programas que a cena pede e
+  o soft GL **não tem**: `mesh`, `mesh (solid)`, `mesh (probe coverage)`,
+  `mesh (solid, probe coverage)`, `mesh (cheaper probe light)`, `mesh depth`,
+  `mesh depth solid`, `opaque moby colour`, `effect`, `effect untextured`,
+  `effect tested quads`, `opaque effects depth`, `shadow volumes` e
+  `shadow composite` (além do imgui da UI de debug). Hoje desenham o `sky` e as
+  variantes estáticas de cor (`solid static colour`, `alpha static colour`); o
+  `direct` desenha o 2D.
+- Os logs da referência OpenGL (2026-12-17) mostram que o título usa ainda
+  `static translucent colour`, `opaque moby colour` e `mesh`.
+- **Bloqueio técnico do mesh completo:** a paleta de skinning é uma textura
+  **RGBA32F**, mas o `TextureObject` do soft GL guarda um u32 por texel (o
+  formato das texturas do GS): o `upload_pixels` copia só 4 dos 16 bytes de cada
+  texel. Antes do mesh com skinning é preciso um caminho de textura float no
+  soft GL.
+- **P23:** a janela do frontend no 360 não é um ajuste. A
+  `openrac::platform::Window` é SDL3 (`port/platform/window.cpp`, 1.544 linhas,
+  contexto GL/Vulkan) e o frontend ainda usa `SDL_Window*` direto (input,
+  interpolação, frontend). Uma implementação xsdk teria de cobrir ~20 métodos,
+  apresentar o soft GL no display e ler o pad, e isolar os pontos SDL.
+
+### Conclusão
+Os dois não fecham numa sessão: o P26 é o marco M11 inteiro (14 programas do
+mundo, mais a textura float) e o P23 é uma porta de plataforma. O trabalho
+segue a partir daqui:
+1. P26: textura float no soft GL, depois o núcleo do mesh completo (skinning,
+   light sets, luzes pontuais) e as variantes, uma a uma, comparando PPM com a
+   referência OpenGL.
+2. P23: janela xsdk mínima (tamanho do display, swap pelo display, pad) com o
+   frontend compilado no build do 360, isolando os usos de SDL.
+
+### Pendências
+- P26, P23 (em andamento), P30, P13, P14, P28, P29, P16, P18, P06, P10, P12.

@@ -4,7 +4,7 @@ Atualizado em: **2026-12-18**
 
 ## Handoff (retomar daqui)
 
-- **Última sessão:** 2026-12-18 · Sessão 82 (lote de fechamento: P04, P05, P15 e P21).
+- **Última sessão:** 2026-12-18 · Sessão 83 (P26/P23: inventário do mundo no soft GL e o que falta).
 - **Estado:** o port **roda no console** (memória de 32 bits, disco, nível, display,
   áudio, input) e o M8.2 (endianness) está no modelo A, com os conversores por
   formato completos na camada de assets (P13 aguarda a validação de um nível no
@@ -25,11 +25,13 @@ Atualizado em: **2026-12-18**
      corrupção (P13). `OPENRAC_SOFT_ASPECT=4:3` volta ao aspecto antigo se o 16:9 esticado
      desagradar (P30).
   2. M11 (P26): no harness `OPENRAC_SOFT_GL` do PC (`OPENRAC_SOFT_GL_LAZY=1
-     OPENRAC_SOFT_GL_DUMP=<prefixo>` sob Xvfb; `--window`, mesmo `--data`), implementar no
-     `soft_shader.cpp`/`soft_gl.cpp` o mesh completo, os efeitos e as sombras da cena,
-     comparando cada PPM com o frame do build OpenGL (`OPENRAC_SHOT="30:<prefixo>"`).
-  3. P14: confirmar o FPU do EE em hardware (um PS2); o que as fontes dizem está em
-     `docs/10-arquitetura/FLOAT-PS2.md`.
+     OPENRAC_SOFT_GL_DUMP=<prefixo>` sob Xvfb; `--window`, `--data` na raiz do pacote), primeiro
+     um caminho de textura float no soft GL (a paleta de skinning é RGBA32F) e depois o núcleo do
+     mesh completo (skinning, light sets, luzes pontuais) e as variantes, uma a uma, comparando
+     cada PPM com o frame do build OpenGL (`OPENRAC_SHOT="30:<prefixo>"`). O nível 2, com
+     `--level 2 --frames 40`, lista os 14 programas que faltam no log com `OPENRAC_SOFT_GL_DEBUG`.
+  3. P23: janela xsdk mínima (tamanho do display, swap pelo display, pad) com o frontend
+     compilado no build do 360, isolando os usos de `SDL_Window*`.
   4. Se houver fault no console, simbolizar o IAR com
      `~/xsdk-gcc/bin/powerpc-xsdk-elf-addr2line -f -C -e /tmp/opencode/port-build-360b/openrac-rac1-pal 0x....`
 - **Validação feita nesta máquina (sem console):** `test_soft_raster` (VMX x escalar bit a bit,
