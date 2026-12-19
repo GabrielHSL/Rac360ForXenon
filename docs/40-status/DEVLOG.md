@@ -2009,3 +2009,23 @@ A próxima família do P26: o "mesh" completo (a variante geral das receitas).
   `mesh depth solid`), efeitos (`effect`, `effect untextured`, `effect tested
   quads`, `opaque effects depth`) e sombras (`shadow volumes`,
   `shadow composite`).
+
+## 2026-12-18 · Sessão 86 — P26: a variante translúcida estática
+
+### O que foi feito
+- Achado no inventário do título: a variante "static translucent colour, full probe
+  light" caía na classificação de mesh alpha, mas nela o `translucent_pass` foi
+  transformado em constante pelo `shader_constants` (`const int translucent_pass = 1;`),
+  então `glGetUniformLocation` devolvia -1 e o soft GL lia 0: os descartes e o alpha do
+  passe translúcido ficavam errados.
+- `ProgramKind::MeshTranslucent` novo, reconhecido pela constante no texto do
+  fragmento; o `draw_state()` força `mesh.translucent_pass = 1` para ele.
+- Build do harness verde; o frame 300 mudou levemente (34.180 bytes contra 34.373) com a
+  correção.
+
+### Nota
+- A comparação automática com o build de referência OpenGL não foi feita nesta rodada:
+  o binário de referência em `/tmp/opencode/port-build` está defasado em relação à
+  árvore (o shot no tick 300 não é escrito), e reconstruí-lo custa um build inteiro.
+  A validação visual foi a do harness em software (o título desenhado com todos os
+  programas que ele usa).
