@@ -4,59 +4,41 @@ Atualizado em: **2026-12-19**
 
 ## Handoff (retomar daqui)
 
-- **Última sessão:** 2026-12-19 · Sessão 91 (P31: causa do crash no console - leitura de código em big-endian - e correção; 2ª rodada no console confirmou e revelou o slot de frame do hostgen, corrigido).
+- **Última sessão:** 2026-12-19 · Sessão 91 (P31: byte order do código de nível e slots de
+  frame do hostgen, confirmados no console; P29; P32; ADR-013 - o desenho do 360 vai para a GPU
+  pela vulkan4xenon, pilha validada no console com 570 de 570 checagens).
 - **Estado:** o port **roda no console** (memória de 32 bits, disco, nível, display,
-  áudio, input) e o M8.2 (endianness) está no modelo A, com os conversores por
-  formato completos na camada de assets (P13 aguarda a validação de um nível no
-  console). No console, o replay desenha o 2D,
-  os **filmes tocam** (player PSS do port no display do 360, sem som por enquanto) e o XEX
-  responde ao pad. O display do replay mostra em **16:9** por padrão (preenche a tela 16:9; a
-  câmera do mundo abre hor+) com **upscale bilinear**, e `OPENRAC_SOFT_ASPECT=4:3` volta ao
-  aspecto antigo. No PC, o harness `OPENRAC_SOFT_GL` desenha a **cena inteira do título em
-  software** (terreno, céu, ties, shrubs, atmosfera) graças ao clipping de near plane, ao
-  instancing e ao offset dos índices corrigidos no soft GL. O soft GL agora tem **stencil**
-  (teste, operações por face, máscara de escrita e clear) e os programas das sombras
-  (`shadow volumes`, `shadow composite`); o VMX cobre os dois alvos quentes
-  do rasterizador (fill e texturizado, com alpha test, source scale, filtro, wrap e blend
-  padrão) com saída bit a bit igual ao escalar no PC e checksums iguais no console nos frames
-  comparáveis antes dos filmes. O crash do P31 foi rastreado ao **byte order** das leituras
-  de palavras do código de nível no host big-endian (correção no XEX de 2026-12-19).
+  áudio, input) e o M8.2 (endianness) está no modelo A. No console, o replay desenha o 2D,
+  os **filmes tocam** (agora com som, P29, a validar) e o XEX responde ao pad. O crash do P31
+  foi rastreado a dois bugs só do host big-endian: as palavras do código de nível lidas por
+  `memcpy` cru (agora `openrac_ld_u32`) e os slots de frame gravados nativamente pelo
+  `hostgen` (agora pelo helper). O desempenho do replay (P32) está longe do alvo de 16 ms / piso
+  de 33 ms; a escala caiu 4,7x. A GPU foi validada no console (vulkan4xenon) e o caminho GPU do
+  desenho está decidido e começando (ADR-013/P33).
 - **Próximo passo exato:**
-  1. **P31 - validar no console o XEX consolidado de 2026-12-19 15:03** (26.972.160 bytes, com
-     tudo: byte order do programa de nível, slots de frame do hostgen, som dos filmes, o
-     registro do memory card e a escala otimizada): a linha `level program 0` já mostrou 1523
-     globais; o slot de frame do parâmetro agora é gravado em little-endian, então o crash em
-     `func_L00_002D1168` não deve acontecer. Se cair de novo, o relatório traz o endereço
-     acessado e os registradores (r1, r3, r4, r9, r10, r23-r26, r28, r31) e o log do caminho
-     lento das janelas mostra o endereço recusado.
-  2. **P32 - desempenho do replay**: alvo 16 ms (60 fps), piso 33 ms (30 fps). A escala caiu de
-     ~124 ms para ~26 ms (4,7x medido no PC); falta o desenho (36-241 ms), que só fecha com
-     resolução interna menor ou o caminho na Xenos.
-  3. **P33/ADR-013 - desenho do 360 na GPU**: a pilha Vulkan já foi validada no console (570 de
-     570 checagens, `out/work/console-logs/vulkanlog/default.log`) e o build do 360 já linka a
-     `libvulkan4xenon.a` (`-DVULKAN4XENON_DIR`). Falta o backend: começar pela apresentação
-     (escala em quad na GPU), depois o raster do replay, com o GLSL em runtime compilado pelo
-     glslang-xenon e cache de shaders no console.
-  2. Console, o que o XEX de 9bda93f mostrou (log em `out/work/console-logs/default.log`):
-     filmes de abertura OK (4:3), telas de UI só com texto sobre fundo preto (o replay funde
-     display e draw buffer: a picture aparece num frame só), leves distorções de alinhamento
-     no 2D esticado (P30; `OPENRAC_SOFT_ASPECT=4:3` compara), e os filmes de personagem
-     tocaram antes do crash. O passe das sombras em jogo não foi alcançado (P26).
-  3. Se houver outro fault no console, simbolizar o IAR com
+  1. **P33/ADR-013, prioridade**: continuar o backend GPU fatia por fatia, na ordem - (a) ligar
+     o `vk_present` ao replay (o replay vira dono do display; o quadro vira textura desenhada na
+     swapchain); (b) raster do replay por Vulkan (o `openrac::gl` ganha a implementação Vulkan no
+     360, com GLSL em runtime pelo `glslang-xenon` e cache de shaders); (c) o renderer da cena no
+     mesmo backend. Só depois um XEX único para testar.
+  2. **P31/P32 no console**: rodar o XEX empacotado de 2026-12-19 17:10 (26.972.160 bytes) e
+     comparar as linhas `scaling ... into the display` e `drawing` do log com a rodada anterior
+     (escala 89 ms, desenho 36-241 ms). O relatório de crash traz endereço acessado e
+     registradores (r1, r3, r4, r9, r10, r23-r26, r28, r31) e o caminho lento das janelas loga o
+     endereço recusado.
+  3. O que o console mostrou na última rodada: filmes de abertura OK (4:3), telas de UI só com
+     texto sobre fundo preto (o replay funde display e draw buffer: a picture aparece num frame
+     só), distorções de alinhamento no 2D esticado (P30) e o mundo não desenhado (o replay 2D não
+     processa a VU1/XGKICK; M11).
+  4. Simbolizar qualquer fault do console com
      `~/xsdk-gcc/bin/powerpc-xsdk-elf-addr2line -f -C -e /tmp/opencode/port-build-360b/openrac-rac1-pal 0x....`
-  4. M11 (P26) no PC: o que resta é a validação visual em nível (no harness o nível 2
-     carrega com `OPENRAC_DIRECT=1 --level 2 --no-card`, mas o primeiro frame do mundo
-     leva minutos - ~1 a 7 fps): os depth programs passaram a ser reconhecidos e as
-     variantes de probe já classificam como `mesh` nesta configuração. Harness do PC:
-     `--window`, `--data` na raiz do pacote, `--settings` rápido (`window_size =
-     640x360`, `render_scale = 25`, `msaa = 1`) e `OPENRAC_SHOT="300:<prefixo>"` para o
-     PNG;
+  5. M11 (P26) no PC: falta a validação visual em nível (nível 2 carrega com
+     `OPENRAC_DIRECT=1 --level 2 --no-card`, mas o primeiro frame do mundo leva minutos, ~1 a 7
+     fps). Harness do PC: `--window`, `--data` na raiz do pacote, `--settings` rápido
+     (`window_size = 640x360`, `render_scale = 25`, `msaa = 1`) e `OPENRAC_SHOT="300:<prefixo>"`;
      `OPENRAC_SOFT_GL_DEBUG=1` lista os programas usados e pulados e `OPENRAC_SOFT_GL_LAZY=1`
-     deixa a corrida seguir; o pad roteirizado é `OPENRAC_SOFT_PAD="first-last:botão,..."`
-     e o X do harness precisa de `OPENRAC_SOFTWARE_GL=1` e `SDL_AUDIODRIVER=dummy` (DISPLAY
-     do Xvfb). A referência OpenGL é o mesmo comando no build da janela
-     (`/tmp/opencode/port-build`); o frame 300 do título bateu 2,8/255.
-  5. P23: janela xsdk mínima (tamanho do display, swap pelo display, pad) com o frontend
+     deixa a corrida seguir; o pad roteirizado é `OPENRAC_SOFT_PAD="first-last:botão,..."`.
+  6. P23: janela xsdk mínima (tamanho do display, swap pelo display, pad) com o frontend
      compilado no build do 360, isolando os usos de `SDL_Window*`.
 - **Validação feita nesta máquina (sem console):** `test_soft_raster` (VMX x escalar bit a bit,
   incluindo alpha test, source scale, filtro, wrap e blends), `test_soft_gl` (incluindo o
@@ -78,7 +60,13 @@ Atualizado em: **2026-12-19**
   o crash seguinte (slot de frame gravado nativo) foi corrigido no hostgen - suíte de
   `port/tools/hostgen` com 535 testes e 0 falhas (5 erros de ambiente do `test_retail`), mais 2
   testes novos, `rac1-pal_call_abi`/`rac1-pal_host_table` PASS e o nível 0 no harness sem crash
-  depois da mudança. Suíte completa do PC (`ctest`, 239 testes): 232 passam; os 7 que falham são
+  depois da mudança. A suíte completa do PC (`ctest`, 239 testes): 232 passam; os 7 que falham
+  são de ambiente e já falhavam antes (`rac2_save`/`rac3_save` sem os dados dos jogos,
+  `xcheck_tool` e o hostgen de `rac1-ntsc`/`rac1-jp` pelo decomp ausente - os symlinks apontam
+  para o decomp PAL -, `env` com o DEBUGGING.md defasado, `mod_binding` com o hook_ids.json do
+  launcher defasado, `editor_runtime_cutscenes`). `test_soft_scale` (a escala nova contra a
+  antiga, todos os pixels iguais) e a medição 37,2 → 7,9 ms (4,7x) no PC. No console: o título
+  de teste da vulkan4xenon passou 570 de 570 checagens. Suíte completa do PC (`ctest`, 239 testes): 232 passam; os 7 que falham são
   de ambiente e já falhavam antes desta sessão (`rac2_save`/`rac3_save` sem os dados dos jogos,
   `xcheck_tool` e o hostgen de `rac1-ntsc`/`rac1-jp` pelo decomp ausente - os symlinks apontam
   para o decomp PAL -, `env` com o DEBUGGING.md defasado, `mod_binding` com o hook_ids.json do
@@ -109,8 +97,9 @@ Atualizado em: **2026-12-19**
   `tools/port-build/patches/0001-skip-parity-with-one-decomp.patch`,
   `0002-allow-32bit-build.patch` e `0003-xsdk-host-gaps.patch`
   (`patch -R -p1 < ...`).
-- **Referências:** clones em `/tmp/opencode/refs` (efêmeros). Restaurar com
-  `tools/fetch-references.sh`.
+- **Referências:** clones em `/tmp/opencode/refs` (efêmeros): os do projeto e, para o caminho GPU,
+  `vulkan4xenon` e `glslang-xenon` (2026-12-19). Restaurar com `tools/fetch-references.sh`
+  (os dois novos ainda não estão no script).
 
 ## Resumo
 
