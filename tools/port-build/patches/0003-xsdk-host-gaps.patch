@@ -3384,17 +3384,49 @@
  #include "platform/audio.h"
  #include "settings.h"
  #endif
-@@ -54,9 +56,16 @@ bool left_out(std::uint32_t lsn) {
+@@ -54,9 +56,48 @@ bool left_out(std::uint32_t lsn) {
  
  }  // namespace
  
 -#if defined(OPENRAC_FRONTEND) && defined(OPENRAC_MOVIES)
 +#if defined(OPENRAC_MOVIES) && (defined(OPENRAC_FRONTEND) || defined(__XSDK__))
++#if defined(__XSDK__)
++// The console's sound device, the game's (xsdk_audio.cpp): the movie's frames go into it between
++// the mixer's, and the frames not played yet are the clock the picture follows.
++extern "C" int openrac_xsdk_audio_push(const std::int16_t* frames, int frame_count);
++extern "C" int openrac_xsdk_audio_queued(void);
++#endif
  namespace {
  
-+// The sound device of a movie: the port's on the PC, none yet on the console.
++// The sound device of a movie: the port's on the PC, the game's own on the console.
 +#if defined(OPENRAC_FRONTEND)
 +using MovieSound = platform::AudioOutput;
++#elif defined(__XSDK__)
++class MovieSound {
++public:
++    // The device is the game's, opened at boot: nothing to open here.
++    static std::unique_ptr<MovieSound> open(std::string&) {
++        return std::unique_ptr<MovieSound>(new MovieSound());
++    }
++
++    // Queues interleaved stereo samples; true when the device took some.
++    bool queue(std::span<const std::int16_t> samples) {
++        return openrac_xsdk_audio_push(
++                   samples.data(), static_cast<int>(samples.size() / 2)
++               )
++               > 0;
++    }
++
++    // Frames queued and not played yet.
++    [[nodiscard]] int queued_frames() const { return openrac_xsdk_audio_queued(); }
++
++    // The console's device has no gain or pause of its own.
++    void set_gain(float) {}
++    void pause(bool) {}
++
++private:
++    MovieSound() = default;
++};
 +#else
 +struct MovieSound {};
 +#endif
@@ -3402,7 +3434,7 @@
  // Reads the PSS movie of `bytes` bytes at sector `lsn` from the disc's files into `player`, with
  // the ADPCM channel `channel`. False, with a warning logged, when it cannot be read or opened.
  bool open_movie(
-@@ -97,8 +106,9 @@ void log_movie(std::uint32_t lsn, const media::MoviePlayer& player) {
+@@ -97,8 +138,9 @@ void log_movie(std::uint32_t lsn, const media::MoviePlayer& player) {
      );
  }
  
@@ -3413,12 +3445,18 @@
      std::string error;
      auto output = platform::AudioOutput::open(error);
  
-@@ -109,6 +119,12 @@ std::unique_ptr<platform::AudioOutput> open_movie_sound() {
+@@ -109,6 +151,18 @@ std::unique_ptr<platform::AudioOutput> open_movie_sound() {
  
      return output;
  }
++#elif defined(__XSDK__)
++// The console's device is the game's own, already open: the movie hands it frames.
++std::unique_ptr<MovieSound> open_movie_sound() {
++    std::string error;
++    return MovieSound::open(error);
++}
 +#else
-+// No sound device on the console yet: the movie is silent.
++// No sound device here: the movie is silent.
 +std::unique_ptr<MovieSound> open_movie_sound() {
 +    return nullptr;
 +}
@@ -3426,7 +3464,7 @@
  
  // Waits for the next blank at the game's tick rate `rate`; the movie's loop calls it on the main
  // thread.
-@@ -127,6 +143,8 @@ void pace(int rate) {
+@@ -127,6 +181,8 @@ void pace(int rate) {
      g_frame++;
  }
  
@@ -3435,7 +3473,7 @@
  // The touch pad shows its skip button while Start skips the movie.
  struct TouchSkip {
      // Shows the skip button when `on`.
-@@ -157,11 +175,12 @@ struct MoviePlaying {
+@@ -157,11 +213,12 @@ struct MoviePlaying {
  
      bool on;  // True when the game draws the movie over its own picture.
  };
@@ -3449,7 +3487,7 @@
      std::uint32_t lsn;              // The movie's sector, for the log.
      int start_skips;                // Non-zero when Start skips the movie.
      int rate;                       // The game's ticks a second.
-@@ -179,6 +198,7 @@ struct MovieRun {
+@@ -179,6 +236,7 @@ struct MovieRun {
  // Hands the device the sound of blank `blank` (from 0), and moves `run.shown` on to the picture
  // whose time is the one heard now.
  void hear_and_pick(MovieRun& run, std::uint64_t blank) {
@@ -3457,10 +3495,20 @@
      // The device gets this blank's sound, at the volume the player set.
      if (run.output != nullptr) {
          run.output->set_gain(settings::output_gain());
-@@ -189,15 +209,23 @@ void hear_and_pick(MovieRun& run, std::uint64_t blank) {
+@@ -189,15 +247,34 @@ void hear_and_pick(MovieRun& run, std::uint64_t blank) {
              run.output->queue(std::span<const std::int16_t>(run.samples.data(), got * 2));
          }
      }
++#elif defined(__XSDK__)
++    // The console's device gets this blank's sound too (the game's mixer shares it).
++    if (run.output != nullptr) {
++        const std::size_t got = run.player.read_audio(run.samples);
++
++        // The audio stream can end before the video does.
++        if (got > 0) {
++            run.output->queue(std::span<const std::int16_t>(run.samples.data(), got * 2));
++        }
++    }
 +#else
 +    (void)run;
 +#endif
@@ -3468,10 +3516,11 @@
      // The time heard is what was handed over less what the device still holds.
      const std::uint64_t handed = (blank + 1) * run.per_blank;
  
-+#if defined(OPENRAC_FRONTEND)
++#if defined(OPENRAC_FRONTEND) || defined(__XSDK__)
      const std::uint64_t held =
          run.output != nullptr ? static_cast<std::uint64_t>(run.output->queued_frames()) : 0;
-+    const double rate_hz = platform::kAudioRate;
++    // The sound's rate: the movie's own output rate, which the device plays.
++    const double rate_hz = static_cast<double>(media::kMovieOutputRate);
 +#else
 +    const std::uint64_t held = 0;
 +    const double rate_hz = 48000.0;
@@ -3483,7 +3532,7 @@
      auto frame = run.player.frame_at(heard);
  
      // No new picture yet keeps the last one up.
-@@ -213,6 +241,7 @@ void draw_blank(MovieRun& run) {
+@@ -213,6 +290,7 @@ void draw_blank(MovieRun& run) {
      if (run.shown) {
          media::frame_to_rgba(*run.shown, run.rgba);
  
@@ -3491,7 +3540,7 @@
          // The game draws the picture itself, or the window shows it; a closed window leaves.
          if (run.overlay != nullptr) {
              run.overlay(run.rgba.data(), int(run.shown->width), int(run.shown->height));
-@@ -221,6 +250,10 @@ void draw_blank(MovieRun& run) {
+@@ -221,6 +299,10 @@ void draw_blank(MovieRun& run) {
                     )) {
              leave();
          }
@@ -3502,7 +3551,7 @@
      }
  
      // The list the game's player sends each blank (the picture and what it draws over it), as
-@@ -289,6 +322,7 @@ int run_blanks(MovieRun& run) {
+@@ -289,6 +371,7 @@ int run_blanks(MovieRun& run) {
      }
  }
  
@@ -3510,7 +3559,7 @@
  // FadeToBlack(4) over the last picture, then its closing black blank. A game that draws the
  // picture itself is left on its last frame, which the game's own transition then follows.
  void fade_out(MovieRun& run) {
-@@ -308,6 +342,10 @@ void fade_out(MovieRun& run) {
+@@ -308,6 +391,10 @@ void fade_out(MovieRun& run) {
          pace(run.rate);
      }
  }
@@ -3521,7 +3570,7 @@
  
  }  // namespace
  #endif
-@@ -331,9 +369,15 @@ int play_movie(
+@@ -331,9 +418,15 @@ int play_movie(
      if (left_out(lsn)) {
          return 1;
      }
@@ -3540,7 +3589,7 @@
          return 0;
      }
  
-@@ -345,11 +389,16 @@ int play_movie(
+@@ -345,11 +438,16 @@ int play_movie(
      }
  
      log_movie(lsn, *player);
@@ -3552,13 +3601,13 @@
 +#if defined(OPENRAC_FRONTEND)
      const std::size_t per_blank = static_cast<std::size_t>(platform::kAudioRate / rate);
 +#else
-+    // The movie's own 48 kHz clock; the console movie is silent for now.
++    // The movie's own 48 kHz clock, the console device's rate.
 +    const std::size_t per_blank = static_cast<std::size_t>(48000 / rate);
 +#endif
  
      MovieRun run{
          *player,
-@@ -363,16 +412,20 @@ int play_movie(
+@@ -363,16 +461,20 @@ int play_movie(
          {},
          {}
      };
@@ -8878,10 +8927,10 @@
 -            card_kept.number = CARD_WORD(CARD_NUMBER);
 -            card_kept.errors = CARD_WORD(RAC1_CARD_ERRORS);
 -            card_kept.saving = CARD_WORD(RAC1_CARD_SAVING);
-+            card_kept.active = openrac_ld_s32((const void*)G(RAC1_CARD_ACTIVE));
-+            card_kept.number = openrac_ld_s32((const void*)G(CARD_NUMBER));
-+            card_kept.errors = openrac_ld_s32((const void*)G(RAC1_CARD_ERRORS));
-+            card_kept.saving = openrac_ld_s32((const void*)G(RAC1_CARD_SAVING));
++            card_kept.active = openrac_ld_s32((const void*)G(RAC1_CARD_STATE + RAC1_CARD_ACTIVE));
++            card_kept.number = openrac_ld_s32((const void*)G(RAC1_CARD_STATE + CARD_NUMBER));
++            card_kept.errors = openrac_ld_s32((const void*)G(RAC1_CARD_STATE + RAC1_CARD_ERRORS));
++            card_kept.saving = openrac_ld_s32((const void*)G(RAC1_CARD_STATE + RAC1_CARD_SAVING));
          }
  
          /* Only a level saves; the title's menus keep their own record. */
@@ -8889,15 +8938,15 @@
 -            CARD_WORD(RAC1_CARD_ACTIVE) = 0;
 -            CARD_WORD(RAC1_CARD_ERRORS) = 0;
 -            CARD_WORD(RAC1_CARD_SAVING) = 1;
-+            ({ int32_t v_ = ( 0); openrac_st_s32((void*)G(RAC1_CARD_ACTIVE), v_); v_; });
-+            ({ int32_t v_ = ( 0); openrac_st_s32((void*)G(RAC1_CARD_ERRORS), v_); v_; });
-+            ({ int32_t v_ = ( 1); openrac_st_s32((void*)G(RAC1_CARD_SAVING), v_); v_; });
++            ({ int32_t v_ = ( 0); openrac_st_s32((void*)G(RAC1_CARD_STATE + RAC1_CARD_ACTIVE), v_); v_; });
++            ({ int32_t v_ = ( 0); openrac_st_s32((void*)G(RAC1_CARD_STATE + RAC1_CARD_ERRORS), v_); v_; });
++            ({ int32_t v_ = ( 1); openrac_st_s32((void*)G(RAC1_CARD_STATE + RAC1_CARD_SAVING), v_); v_; });
  
              /* No save chosen: the first slot. */
 -            if (CARD_WORD(CARD_NUMBER) < 0) {
 -                CARD_WORD(CARD_NUMBER) = 0;
-+            if (openrac_ld_s32((const void*)G(CARD_NUMBER)) < 0) {
-+                ({ int32_t v_ = ( 0); openrac_st_s32((void*)G(CARD_NUMBER), v_); v_; });
++            if (openrac_ld_s32((const void*)G(RAC1_CARD_STATE + CARD_NUMBER)) < 0) {
++                ({ int32_t v_ = ( 0); openrac_st_s32((void*)G(RAC1_CARD_STATE + CARD_NUMBER), v_); v_; });
              }
          }
  
@@ -8906,7 +8955,7 @@
      /* A write under way finishes first; one only asked for never starts (it holds the party's
       * game). */
 -    if (CARD_WORD(RAC1_CARD_OPERATION) >= 3) {
-+    if (openrac_ld_s32((const void*)G(RAC1_CARD_OPERATION)) >= 3) {
++    if (openrac_ld_s32((const void*)G(RAC1_CARD_STATE + RAC1_CARD_OPERATION)) >= 3) {
          return 0;
      }
  
@@ -8914,10 +8963,10 @@
 -    CARD_WORD(CARD_NUMBER) = card_kept.number;
 -    CARD_WORD(RAC1_CARD_ERRORS) = card_kept.errors;
 -    CARD_WORD(RAC1_CARD_SAVING) = card_kept.saving;
-+    ({ int32_t v_ = ( card_kept.active); openrac_st_s32((void*)G(RAC1_CARD_ACTIVE), v_); v_; });
-+    ({ int32_t v_ = ( card_kept.number); openrac_st_s32((void*)G(CARD_NUMBER), v_); v_; });
-+    ({ int32_t v_ = ( card_kept.errors); openrac_st_s32((void*)G(RAC1_CARD_ERRORS), v_); v_; });
-+    ({ int32_t v_ = ( card_kept.saving); openrac_st_s32((void*)G(RAC1_CARD_SAVING), v_); v_; });
++    ({ int32_t v_ = ( card_kept.active); openrac_st_s32((void*)G(RAC1_CARD_STATE + RAC1_CARD_ACTIVE), v_); v_; });
++    ({ int32_t v_ = ( card_kept.number); openrac_st_s32((void*)G(RAC1_CARD_STATE + CARD_NUMBER), v_); v_; });
++    ({ int32_t v_ = ( card_kept.errors); openrac_st_s32((void*)G(RAC1_CARD_STATE + RAC1_CARD_ERRORS), v_); v_; });
++    ({ int32_t v_ = ( card_kept.saving); openrac_st_s32((void*)G(RAC1_CARD_STATE + RAC1_CARD_SAVING), v_); v_; });
      /* The party's saves left their mark on the save list the game keeps: it reads the card
       * again. */
 -    CARD_WORD(RAC1_CARD_PENDING) = CARD_CHECK;
@@ -8933,8 +8982,8 @@
       * for its saves and, at its end, puts these back, not the Load's. */
 -    CARD_WORD(RAC1_CARD_ACTIVE) = -1;
 -    CARD_WORD(RAC1_CARD_SAVING) = 0;
-+    ({ int32_t v_ = ( -1); openrac_st_s32((void*)G(RAC1_CARD_ACTIVE), v_); v_; });
-+    ({ int32_t v_ = ( 0); openrac_st_s32((void*)G(RAC1_CARD_SAVING), v_); v_; });
++    ({ int32_t v_ = ( -1); openrac_st_s32((void*)G(RAC1_CARD_STATE + RAC1_CARD_ACTIVE), v_); v_; });
++    ({ int32_t v_ = ( 0); openrac_st_s32((void*)G(RAC1_CARD_STATE + RAC1_CARD_SAVING), v_); v_; });
      card_kept.active = -1;
      card_kept.saving = 0;
  
@@ -12218,6 +12267,37 @@ Binary files /dev/null and b/port/game/rac3-pal/mp/__pycache__/maps.cpython-312.
  
      return openrac::test::result();
  }
+--- a/port/tests/hud_panels_stub/openrac/game_host.h
++++ b/port/tests/hud_panels_stub/openrac/game_host.h
+@@ -4,6 +4,9 @@
+  * The host interface the HUD panels test builds against: guest memory and level data come from
+  * the test's own buffers, not a running game. */
+ #pragma once
++#include <stdint.h>
++#include <string.h>
++
+ #include "game_protos.h"
+ /* Returns the test's host pointer for guest `address`. */
+ void* test_memory(gaddr address);
+@@ -15,3 +18,18 @@ const unsigned char* openrac_game_fix(const char* key);
+ #define GREF(type, address) (*(type*)test_memory(address))
+ /* The address of a level's data, through the test's map. */
+ #define OPENRAC_LDATA(level, address) test_level_data(level, address)
++/* The host pointer of a guest address: the test's memory. */
++#define G(address) test_memory(address)
++/* The game's memory is little-endian and so is the host: the endian helpers are plain accesses
++ * (the real ones in openrac/guest.h swap only on a big-endian host). */
++static inline int32_t test_ld_s32(const void* p) {
++    int32_t v;
++    memcpy(&v, p, sizeof v);
++    return v;
++}
++static inline int32_t test_st_s32(void* p, int32_t v) {
++    memcpy(p, &v, sizeof v);
++    return v;
++}
++#define openrac_ld_s32(p) test_ld_s32(p)
++#define openrac_st_s32(p, v) test_st_s32((p), (v))
 --- a/port/tests/memory_elf_test.cpp
 +++ b/port/tests/memory_elf_test.cpp
 @@ -42,13 +42,13 @@ using openrac::runtime::read_elf;
@@ -12304,6 +12384,37 @@ Binary files /dev/null and b/port/game/rac3-pal/mp/__pycache__/maps.cpython-312.
      CHECK(all_bytes(block, 24, 0x5A));
      CHECK(all_bytes(now.static_sites_begin, saved.static_sites_begin - now.static_sites_begin, 0));
      CHECK(allocation_state().strings_end == now.strings_end);
+--- a/port/tests/play_card_test.c
++++ b/port/tests/play_card_test.c
+@@ -26,6 +26,10 @@
+ #endif
+ #include "../game/rac1/host/play.c"
+ 
++/* Writes a card record word: play.c reads them through openrac_ld_s32 (CARD_WORD), so the test
++ * writes them through the matching helper. */
++#define SET_CARD_WORD(offset, value) openrac_st_s32((void*)G(RAC1_CARD_STATE + (offset)), (value))
++
+ /* The runtime's globals play.c reads: guest memory, no relocation, no level or save chosen. */
+ uint8_t* openrac_guest_base;
+ uint32_t openrac_guest_ram_size = GUEST_RAM_SIZE;
+@@ -183,13 +187,13 @@ int main(void) {
+         mmap(NULL, GUEST_RAM_SIZE, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0);
+ #endif
+     /* Boot: no card in use. */
+-    CARD_WORD(RAC1_CARD_ACTIVE) = -1;
++    SET_CARD_WORD(RAC1_CARD_ACTIVE, -1);
+     CHECK(!game_would_save());
+     /* The title's Load: card 0 in use, save 3 chosen, saving on. Then Quit Game: back at the
+      * title, the record as the Load left it. */
+-    CARD_WORD(RAC1_CARD_ACTIVE) = 0;
+-    CARD_WORD(CARD_NUMBER) = 2;
+-    CARD_WORD(RAC1_CARD_SAVING) = 1;
++    SET_CARD_WORD(RAC1_CARD_ACTIVE, 0);
++    SET_CARD_WORD(CARD_NUMBER, 2);
++    SET_CARD_WORD(RAC1_CARD_SAVING, 1);
+     CHECK(game_would_save());
+     /* A game started from code: none of the player's saves is its own. */
+     CHECK(start(4, NULL, 0) == 1 && started == 4);
 --- a/port/tests/runtime_test.cpp
 +++ b/port/tests/runtime_test.cpp
 @@ -59,7 +59,7 @@ void test_memory_map() {
@@ -12842,4 +12953,8 @@ Binary files /dev/null and b/port/tools/hostgen/tests/__pycache__/assembler.cpyt
 new file mode 100644
 Binary files /dev/null and b/port/tools/versionmap/__pycache__/data_moves.cpython-312.pyc differ
 new file mode 100644
+Binary files /dev/null and b/port/tools/versionmap/__pycache__/parity.cpython-312.pyc differ
+new file mode 100644
 Binary files /dev/null and b/port/tools/versionmap/__pycache__/versionmap.cpython-312.pyc differ
+new file mode 100644
+Binary files /dev/null and b/port/tools/versionmap/__pycache__/xcheck.cpython-312.pyc differ

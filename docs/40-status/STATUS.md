@@ -22,9 +22,10 @@ Atualizado em: **2026-12-19**
   comparáveis antes dos filmes. O crash do P31 foi rastreado ao **byte order** das leituras
   de palavras do código de nível no host big-endian (correção no XEX de 2026-12-19).
 - **Próximo passo exato:**
-  1. **P31 - validar no console o XEX de 2026-12-19 04:29** (26.968.064 bytes, com as duas
-     correções): a linha `level program 0` já mostrou 1523 globais na rodada anterior; agora o
-     slot de frame do parâmetro é gravado em little-endian, então o crash em
+  1. **P31 - validar no console o XEX consolidado de 2026-12-19 05:39** (26.968.064 bytes, com
+     tudo: byte order do programa de nível, slots de frame do hostgen, som dos filmes e o
+     registro do memory card): a linha `level program 0` já mostrou 1523 globais na rodada
+     anterior; agora o slot de frame do parâmetro é gravado em little-endian, então o crash em
      `func_L00_002D1168` (endereço recusado 0x40DD8479 = `bswap(0x0184DD40)+0x78`) não deve
      acontecer. Se cair de novo, o relatório traz o endereço acessado e os registradores
      (r1, r3, r4, r9, r10, r23-r26, r28, r31) e o log do caminho lento das janelas mostra o
@@ -70,7 +71,11 @@ Atualizado em: **2026-12-19**
   o crash seguinte (slot de frame gravado nativo) foi corrigido no hostgen - suíte de
   `port/tools/hostgen` com 535 testes e 0 falhas (5 erros de ambiente do `test_retail`), mais 2
   testes novos, `rac1-pal_call_abi`/`rac1-pal_host_table` PASS e o nível 0 no harness sem crash
-  depois da mudança.
+  depois da mudança. Suíte completa do PC (`ctest`, 239 testes): 232 passam; os 7 que falham são
+  de ambiente e já falhavam antes desta sessão (`rac2_save`/`rac3_save` sem os dados dos jogos,
+  `xcheck_tool` e o hostgen de `rac1-ntsc`/`rac1-jp` pelo decomp ausente - os symlinks apontam
+  para o decomp PAL -, `env` com o DEBUGGING.md defasado, `mod_binding` com o hook_ids.json do
+  launcher defasado, `editor_runtime_cutscenes`).
 - **Bloqueio:** nenhum de build; os de semântica estão em P13/P21. O ganho do VMX no console
   segue sem medição (precisa de uma corrida com `OPENRAC_VMX=0`).
 - **Ambiente:** Linux Mint 22.2 (Ubuntu 24.04), `remux-server`, 4 núcleos.

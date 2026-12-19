@@ -150,3 +150,25 @@ Os `GREF` por tipo: `float` 31.987, `int` 15.540, `f32` 8.911, `gaddr` 7.915,
   partículas/efeito). Restam 90 cópias que são de bytes, quadwords ou buffers
   opacos (imagens salvas de região, blocos de câmera, strings), corretas como
   estão; nenhum `memcpy(&escalar, G(...))` sobrou.
+
+### Palavras de código e slots de frame (2026-12-19, console)
+
+Dois bugs só no big-endian, achados no primeiro carregamento de nível no
+console, confirmam a regra: **toda palavra lida de dados do jogo passa pelo
+`from_le`, mesmo quando o leitor parece "só copiar bytes"**.
+
+- **Código do jogo lido como palavra:** o pareamento de funções/globais lê as
+  instruções MIPS do executável (`exe_code`) e dos programas de nível (do
+  disco) por palavra. Com `memcpy` cru, o PPC via as instruções trocadas e
+  nenhum endereço global era pareado (`level program 0: ... 0 global addresses
+  relocated` no console; 1523 no PC) - e o carregador de nível lia ponteiros
+  não relocados. Agora `exe_word`, `exe_code_word`, `chunk_word`,
+  `matches_at`, a imagem do código estrangeiro e o cabeçalho de seções do
+  programa de nível usam `openrac_ld_u32`. Regra: as palavras vêm das mesmas
+  fontes LE do resto dos dados, então valem os mesmos helpers.
+- **Slots de frame do `hostgen`:** o prólogo de parâmetros mantidos no frame e
+  a inicialização de locais/estáticos com inicializador gravavam com `GREF`
+  nativo enquanto todas as leituras do mesmo slot usam `openrac_ld_*`. Agora
+  os dois caminhos usam `self.store` (`openrac_st_*`), com testes no
+  `test_hostgen`. Restam `GREF` de agregados (128 bits e records), que são
+  cópia de bytes.

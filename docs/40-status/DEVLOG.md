@@ -2277,3 +2277,40 @@ O usuário rodou o XEX com a correção do byte order. O que o log mostrou:
 - PC: nível 0 no harness por 600 frames sem crash; `rac1-pal_call_abi` e
   `rac1-pal_host_table` PASS.
 - Console: pendente (P31) - rodar o XEX novo.
+
+### P29 — som dos filmes no 360 (implementado, validação no console pendente)
+
+- `xsdk_audio.cpp` passou a guardar o dispositivo do console (um só, aberto no boot) num
+  ponteiro global com um mutex no `queue`/`queued_frames`: a thread do mixer e o player de
+  filme agora compartilham o mesmo dispositivo. API nova: `openrac_xsdk_audio_push` e
+  `openrac_xsdk_audio_queued`.
+- `movie.cpp`: no `__XSDK__`, `MovieSound` é um adaptador sobre esse dispositivo (fila e
+  contagem de frames), e o bloco de áudio do `hear_and_pick` (antes só do frontend) roda
+  também no console. O relógio do filme segue o áudio enfileirado, como no PC. Ganho e
+  pause do dispositivo não existem no contrato do console (métodos vazios).
+- Filmes são decodificados a 48 kHz (`kMovieOutputRate`) pela própria camada de mídia, que
+  é a taxa do dispositivo.
+- Build 360 linka; XEX reempacotado. Não há como ouvir o resultado nesta máquina: a
+  validação é no console.
+
+### Testes vermelhos do build PC (sessão 91, varredura da suíte)
+
+- `rac1_hud_panels`: o stub do teste não tinha `G`, `openrac_ld_s32` nem `openrac_st_s32`,
+  que o `hud_panels.c` passou a usar no M8.2 - o teste nem linkava. O stub
+  (`tests/hud_panels_stub/openrac/game_host.h`) agora os define sobre o buffer do
+  teste; o teste compila e passa.
+- `play_card_test`: não compilava (o `CARD_WORD` virou leitura com helper, não mais um
+  lvalue) e, depois de compilar, acusou um bug real: a reescrita do M8.2 expandiu
+  `CARD_WORD(x)` como `G(x)`, **sem** o `RAC1_CARD_STATE` da macro. Em `play.c`, o
+  registro do card era lido e gravado em `0xC8`/`0x14`/`0xB4`/`0xFC`/`0xDC` (endereços
+  absolutos no início da memória do executável) em vez de `0x13D390 + ...`: 16 sítios
+  em `card_session` e `start`. Corrigidos para `G(RAC1_CARD_STATE + ...)`; o teste
+  passa. Isso afetava o jogo no PC também (não é só endianness), e o teste existia
+  justamente para pegar isso.
+
+### Nota de ambiente (sessão 91)
+
+- O build completo do PC não fecha as versões não-PAL: `rac1-ntsc` e `rac1-jp` falham no
+  hostgen (`libraries.tsv binds FUN_L18_..., which is no function of this program`) porque
+  `games/rac1/ntsc-decomp` é um symlink para o decomp PAL (o único clone nesta máquina).
+  Não é código do projeto: o alvo é o PAL v2.00 e o build/dos testes do PAL fecham.
