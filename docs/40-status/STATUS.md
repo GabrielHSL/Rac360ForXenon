@@ -22,14 +22,16 @@ Atualizado em: **2026-12-19**
   comparáveis antes dos filmes. O crash do P31 foi rastreado ao **byte order** das leituras
   de palavras do código de nível no host big-endian (correção no XEX de 2026-12-19).
 - **Próximo passo exato:**
-  1. **P31 - validar no console o XEX consolidado de 2026-12-19 05:39** (26.968.064 bytes, com
-     tudo: byte order do programa de nível, slots de frame do hostgen, som dos filmes e o
-     registro do memory card): a linha `level program 0` já mostrou 1523 globais na rodada
-     anterior; agora o slot de frame do parâmetro é gravado em little-endian, então o crash em
-     `func_L00_002D1168` (endereço recusado 0x40DD8479 = `bswap(0x0184DD40)+0x78`) não deve
-     acontecer. Se cair de novo, o relatório traz o endereço acessado e os registradores
-     (r1, r3, r4, r9, r10, r23-r26, r28, r31) e o log do caminho lento das janelas mostra o
-     endereço recusado.
+  1. **P31 - validar no console o XEX consolidado de 2026-12-19 15:03** (26.972.160 bytes, com
+     tudo: byte order do programa de nível, slots de frame do hostgen, som dos filmes, o
+     registro do memory card e a escala otimizada): a linha `level program 0` já mostrou 1523
+     globais; o slot de frame do parâmetro agora é gravado em little-endian, então o crash em
+     `func_L00_002D1168` não deve acontecer. Se cair de novo, o relatório traz o endereço
+     acessado e os registradores (r1, r3, r4, r9, r10, r23-r26, r28, r31) e o log do caminho
+     lento das janelas mostra o endereço recusado.
+  2. **P32 - desempenho do replay**: alvo 16 ms (60 fps), piso 33 ms (30 fps). A escala caiu de
+     ~124 ms para ~26 ms (4,7x medido no PC); falta o desenho (36-241 ms), que só fecha com
+     resolução interna menor ou o caminho na Xenos.
   2. Console, o que o XEX de 9bda93f mostrou (log em `out/work/console-logs/default.log`):
      filmes de abertura OK (4:3), telas de UI só com texto sobre fundo preto (o replay funde
      display e draw buffer: a picture aparece num frame só), leves distorções de alinhamento

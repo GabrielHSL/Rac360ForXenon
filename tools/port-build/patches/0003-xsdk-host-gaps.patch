@@ -9,7 +9,7 @@
  option(OPENRAC_GPU_MARKERS "Compile opt-in Vulkan GPU profiler labels" OFF)
  option(OPENRAC_PORT_GAMES "Build the games from their decompilations (needs Clang and Python 3)" ON)
  option(OPENRAC_PORT_GAMES_IN_ALL "Build the games' programs with the default target, not only when named" ON)
-@@ -739,6 +741,90 @@ openrac_configure_gpu_tests(${openrac_parallel_gpu_tests})
+@@ -739,6 +741,91 @@ openrac_configure_gpu_tests(${openrac_parallel_gpu_tests})
  add_test(NAME gpu_test_config
           COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/tools/test_gpu_tests.py")
  
@@ -79,6 +79,7 @@
 +    "${openrac_gl360_dir}/soft_gl.cpp"
 +    "${openrac_gl360_dir}/soft_present.cpp"
 +    "${openrac_gl360_dir}/soft_raster.cpp"
++    "${openrac_gl360_dir}/soft_scale.cpp"
 +    "${openrac_gl360_dir}/soft_shader.cpp"
 +    "${openrac_gl360_dir}/soft_vif.cpp"
 +  )

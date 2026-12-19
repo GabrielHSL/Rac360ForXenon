@@ -2314,3 +2314,29 @@ O usuário rodou o XEX com a correção do byte order. O que o log mostrou:
   hostgen (`libraries.tsv binds FUN_L18_..., which is no function of this program`) porque
   `games/rac1/ntsc-decomp` é um symlink para o decomp PAL (o único clone nesta máquina).
   Não é código do projeto: o alvo é o PAL v2.00 e o build/dos testes do PAL fecham.
+
+### Desempenho do replay: a escala do display (sessão 91, alvo 16 ms / piso 33 ms)
+
+O alvo do mantenedor para o frame do replay no console é 16 ms (60 fps), com piso de 33 ms
+(30 fps). O log do console mede as duas parcelas: desenho de 36 a 241 ms e **escala para
+1279x719 em ~124 ms em todo frame** (a escala é constante e não depende do conteúdo).
+
+- `scale_into` (e o layout tiled da Xenos) saiu do `soft_present.cpp` para
+  `soft_scale.{h,cpp}`: assim o host testa e mede a escala isolada.
+- Otimizações, todas sem mudar um pixel da saída:
+  - o layout (taps das colunas e linhas e o offset tiled de cada pixel do display) só
+    depende dos tamanhos: é montado uma vez e guardado entre frames (antes, o
+    `tiled_offset` era recalculado ~921 mil vezes por frame);
+  - o blend por canal em laço virou duas multiplicações empacotadas (cada palavra de
+    16 bits carrega dois canais de 8 bits sem estourar: 255*256 < 0x10000);
+  - peso 0 pula o blend; os lados pretos e as linhas fora da imagem têm laços próprios
+    (sem o teste por pixel do caso geral).
+- Teste `test_soft_scale.cpp`: compara a saída nova com a implementação antiga copiada
+  inteira (o mesmo layout, o blend por canal em laço), em todas as configurações
+  (16:9 e 4:3 do console, filme 512x416, 1:1, tamanhos ímpares) - **todos os pixels iguais**.
+- Medido no PC (mesmo `soft_scale.cpp` do console): 384x336 → 1280x720 16:9 de
+  **37,2 ms para 7,9 ms (4,7x)**. No console a parcela deve cair de ~124 ms para ~26 ms,
+  restando o desenho como a maior parcela.
+- Conclusão parcial: a escala otimizada cabe no orçamento, mas o alvo de 16 ms não fecha
+  no PPE com o desenho atual; o caminho para o alvo é reduzir o desenho (resolução
+  interna) ou levá-lo ao Xenos (GPU).
