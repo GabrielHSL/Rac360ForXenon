@@ -21,27 +21,31 @@ Atualizado em: **2026-12-19**
   padrão) com saída bit a bit igual ao escalar no PC e checksums iguais no console nos frames
   comparáveis antes dos filmes.
 - **Próximo passo exato:**
-  1. Console: rodar o XEX do commit `87550f6` (16:9 + bilinear) e ler o log: o aspecto deve
-     preencher o 16:9 (a linha `scaling to` mostra `1280x720`), o texto deve perder o
-     quadriculado (mas não ganhar detalhe além do 512x448), e o nível deve carregar sem
-     corrupção (P13). `OPENRAC_SOFT_ASPECT=4:3` volta ao aspecto antigo se o 16:9 esticado
-     desagradar (P30).
-  2. M11 (P26): validar o passe das sombras em nível (o stencil e os dois programas estão
-     no soft GL; no harness o nível 2 carrega com `OPENRAC_DIRECT=1 --level 2 --no-card`,
-     mas o primeiro frame do mundo a 10% de escala leva minutos - ~1 a 7 fps -, então a
-     validação em jogo depende do console), depois as variantes de probe (já classificadas
-     como `mesh` nesta configuração). Harness do PC: `--window`, `--data` na raiz do pacote,
-     `--settings` rápido (`window_size = 640x360`, `render_scale = 25`, `msaa = 1`) e
-     `OPENRAC_SHOT="300:<prefixo>"` para o PNG;
+  1. Console: o `default.xex` da pasta de jogo foi reempacotado nesta sessão (26.969.728
+     bytes, título `4F520001` "OpenRAC Rac1 PAL", da árvore do commit `9a01bd5` com os
+     patches de `port/` aplicados). Rodá-lo e ler o `default.log` ao lado do XEX:
+     - o aspecto deve preencher o 16:9 (a linha `scaling to` mostra `1280x720`) e o
+       texto deve perder o quadriculado (`OPENRAC_SOFT_ASPECT=4:3` volta ao antigo, P30);
+     - o nível deve carregar sem corrupção (P13);
+     - em jogo, com o herói, o passe das sombras agora desenha (`shadow volumes` e
+       `shadow composite` saem como `known`, não mais pulados): a sombra deve
+       aparecer sob o herói (P26) - é a validação que o harness do PC não alcançou.
+  2. Se houver fault no console, simbolizar o IAR com
+     `~/xsdk-gcc/bin/powerpc-xsdk-elf-addr2line -f -C -e /tmp/opencode/port-build-360b/openrac-rac1-pal 0x....`
+  3. M11 (P26) no PC: o que resta é a validação visual em nível (no harness o nível 2
+     carrega com `OPENRAC_DIRECT=1 --level 2 --no-card`, mas o primeiro frame do mundo
+     leva minutos - ~1 a 7 fps): os depth programs passaram a ser reconhecidos e as
+     variantes de probe já classificam como `mesh` nesta configuração. Harness do PC:
+     `--window`, `--data` na raiz do pacote, `--settings` rápido (`window_size =
+     640x360`, `render_scale = 25`, `msaa = 1`) e `OPENRAC_SHOT="300:<prefixo>"` para o
+     PNG;
      `OPENRAC_SOFT_GL_DEBUG=1` lista os programas usados e pulados e `OPENRAC_SOFT_GL_LAZY=1`
      deixa a corrida seguir; o pad roteirizado é `OPENRAC_SOFT_PAD="first-last:botão,..."`
      e o X do harness precisa de `OPENRAC_SOFTWARE_GL=1` e `SDL_AUDIODRIVER=dummy` (DISPLAY
      do Xvfb). A referência OpenGL é o mesmo comando no build da janela
      (`/tmp/opencode/port-build`); o frame 300 do título bateu 2,8/255.
-  3. P23: janela xsdk mínima (tamanho do display, swap pelo display, pad) com o frontend
+  4. P23: janela xsdk mínima (tamanho do display, swap pelo display, pad) com o frontend
      compilado no build do 360, isolando os usos de `SDL_Window*`.
-  4. Se houver fault no console, simbolizar o IAR com
-     `~/xsdk-gcc/bin/powerpc-xsdk-elf-addr2line -f -C -e /tmp/opencode/port-build-360b/openrac-rac1-pal 0x....`
 - **Validação feita nesta máquina (sem console):** `test_soft_raster` (VMX x escalar bit a bit,
   incluindo alpha test, source scale, filtro, wrap e blends), `test_soft_gl` (incluindo o
   programa do céu, o stencil e as sombras) e `test_soft_vif` PASS; harness do replay com
