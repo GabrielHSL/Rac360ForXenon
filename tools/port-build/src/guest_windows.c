@@ -10,6 +10,8 @@
  * is C. The windows share host memory for the PS2's cached/uncached aliases.
  */
 
+#include <stdio.h>
+
 #include "openrac/guest.h"
 
 #define OPENRAC_MAX_WINDOWS 16
@@ -60,6 +62,19 @@ void *openrac_guest_translate_slow(gaddr address)
          * smaller than its size, no overflow test needed. */
         if (address - w->base < w->size)
             return w->host + (address - w->base);
+    }
+    /* A refused address is why a game pointer went bad: say which one, a few
+     * times, with the windows as they are (a level load or a movie may have
+     * changed them). */
+    {
+        static int refused = 0;
+        if (refused < 8) {
+            refused++;
+            fprintf(stderr, "guest address %08x is in no window (%d mapped):", address, g_window_count);
+            for (int i = 0; i < g_window_count; i++)
+                fprintf(stderr, " [%08x+%08x]", g_windows[i].base, g_windows[i].size);
+            fprintf(stderr, "\n");
+        }
     }
     return NULL;
 }

@@ -2182,3 +2182,60 @@ O log traz o fault:
 da tabela mais um índice veio inválido. O crash será investigado com o harness do
 PC (mesmo caminho de início de nível), não nesta sessão. O XEX foi reempacotado
 com a árvore atual (9a01bd5).
+
+## 2026-12-19 · Sessão 91 — P31: o crash do console era byte order nas leituras do código de nível
+
+### Objetivo
+Retomar o handoff e investigar o P31: o crash no console ao voltar dos filmes, no
+carregamento do programa de nível 0 (`func_L00_00244AE0`).
+
+### O que foi feito
+- **Análise do fault**: o IAR 0x832C9FC4, desmontado, é o `lwbrx r19,0,r3` do
+  caminho comum do `G()`; o LR do relatório (0x832CB670) é exatamente a volta do
+  `bl openrac_guest_translate_slow` de 0x832CB66C. Ou seja: o endereço em r31
+  estava fora de todas as janelas mapeadas, o caminho lento devolveu NULL e a
+  leitura seguinte desreferenciou NULL (o relatório não traz o endereço de dados,
+  só o IAR).
+- **Pista decisiva**: no console, `level program 0: 789 functions and 0 global
+  addresses relocated`; no PC, a mesma linha dá 789 funções e **1523** endereços
+  globais. O pareamento de dados lê palavras de instrução do executável e do
+  programa de nível com `memcpy` cru: correto no PC little-endian, trocado de
+  byte no PPC big-endian. Sem pares de dados, `OPENRAC_LDATA(0, ...)` não move
+  nada e o carregador do arquivo de nível lê ponteiros errados.
+- **Reprodução no PC**: experimento temporário (revertido) com
+  `OPENRAC_SIMULATE_BE_READS=1`, que trocava as palavras do `exe_code` e do
+  programa de nível, simulando o que a leitura crua vê no big-endian. O harness
+  imprimiu a **mesma** linha (789 funções, 0 globais) e caiu em
+  `func_L00_00244AE0` num acesso a 0x47BB635D fora da memória, com o mesmo
+  contexto "no level (title or menus)" do console.
+- **Correção**: as leituras de palavras do código passam por `openrac_ld_u32`
+  (from_le; no-op no PC): `exe_word`, `exe_code_word`, `chunk_word`,
+  `matches_at` e a imagem do código estrangeiro em `guest.cpp`, e o cabeçalho de
+  seções do programa de nível em `levels.cpp`.
+- **Relatório de crash do console**: passa a trazer o endereço acessado e o tipo
+  (read/write/fetch) e os registradores r1, r3, r4, r9, r10, r23, r24, r25, r26,
+  r28 e r31 (o layout do contexto é o que o probe do xsdk achou: GPR n em
+  `0x18 + n*8`, metade baixa em +4).
+- `guest_windows.c`: o caminho lento registra (até 8 vezes) o endereço recusado
+  e as janelas mapeadas, para o próximo log dizer o endereço sem desmontar nada.
+- XEX reempacotado na pasta de jogo (26.968.064 bytes) e patch
+  `0003-xsdk-host-gaps.patch` regenerado a partir da árvore (122 arquivos,
+  verificado aplicando sobre HEAD + 0001 + 0002 e comparando).
+
+### Descobertas
+- O crash não é dos filmes nem do memory card: é o primeiro carregamento de um
+  programa de nível no console, que nunca teve a relocação de dados funcionando
+  por causa do byte order do host.
+- O mesmo erro atingia toda leitura de palavra do código do jogo por `memcpy`
+  no big-endian (pareamento de funções e globais, padrões de código).
+
+### Validação
+- PC 64 bits: `runtime`, `expanded_memory`, `guest_split`, `ee_ops`, `memory_elf`
+  e `rac3_program` PASS; corrida do nível 0 sem crash depois da correção.
+- PC com o modelo de janelas (`OPENRAC_32BIT=ON`): os cinco testes do runtime PASS.
+- Reprodução do crash no PC com a leitura big-endian simulada (antes da correção).
+- Console: **pendente** — rodar o XEX novo; a linha do programa de nível 0 deve
+  mostrar as globais relocadas (perto de 1523) e o crash deve sumir.
+
+### Pendências
+- P31: validar no console.

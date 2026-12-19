@@ -4,7 +4,7 @@ Atualizado em: **2026-12-19**
 
 ## Handoff (retomar daqui)
 
-- **Última sessão:** 2026-12-19 · Sessão 90 (P26: stencil no soft GL e as sombras; corrida no console com crash na volta dos filmes, P31).
+- **Última sessão:** 2026-12-19 · Sessão 91 (P31: causa do crash no console - leitura de código em big-endian - e correção).
 - **Estado:** o port **roda no console** (memória de 32 bits, disco, nível, display,
   áudio, input) e o M8.2 (endianness) está no modelo A, com os conversores por
   formato completos na camada de assets (P13 aguarda a validação de um nível no
@@ -19,14 +19,15 @@ Atualizado em: **2026-12-19**
   (`shadow volumes`, `shadow composite`); o VMX cobre os dois alvos quentes
   do rasterizador (fill e texturizado, com alpha test, source scale, filtro, wrap e blend
   padrão) com saída bit a bit igual ao escalar no PC e checksums iguais no console nos frames
-  comparáveis antes dos filmes.
+  comparáveis antes dos filmes. O crash do P31 foi rastreado ao **byte order** das leituras
+  de palavras do código de nível no host big-endian (correção no XEX de 2026-12-19).
 - **Próximo passo exato:**
-  1. **P31 - crash no console ao voltar dos filmes** (XEX de 9bda93f): `fault 0xC0000005 at
-     0x832C9FC4` na `func_L00_00244AE0` (código do jogo gerado, programa L00), logo depois
-     de `level program 0: 789 functions and 0 global addresses relocated`; a instrução é um
-     `lwbrx` de `*(r23+3308) + r31`. Reproduzir no harness do PC pelo mesmo caminho de início
-     de nível e achar a tabela/índice. O XEX da pasta de jogo já foi reempacotado da árvore
-     atual (9a01bd5, 26.969.728 bytes, título `4F520001`).
+  1. **P31 - validar a correção no console** (XEX de 2026-12-19, 26.968.064 bytes): ao voltar dos
+     filmes, a linha `level program 0: ... global addresses relocated` deve mostrar as globais
+     (perto de 1523, o valor do PC) em vez de 0, e o crash em `func_L00_00244AE0` não deve
+     acontecer. Se cair de novo, o relatório agora traz o endereço acessado e os registradores
+     (r1, r3, r4, r9, r10, r23-r26, r28, r31) e o log do caminho lento das janelas mostra o
+     endereço recusado.
   2. Console, o que o XEX de 9bda93f mostrou (log em `out/work/console-logs/default.log`):
      filmes de abertura OK (4:3), telas de UI só com texto sobre fundo preto (o replay funde
      display e draw buffer: a picture aparece num frame só), leves distorções de alinhamento
@@ -58,7 +59,12 @@ Atualizado em: **2026-12-19**
   novos no caminho big-endian. Sessão 80: PPM do display do replay conferido em 16:9 e 4:3 no
   harness do PC (bilinear); o XEX de `87550f6` foi empacotado na pasta de jogo. Sessão 81: os
   cinco testes do caminho de 32 bits no host PASS (e `guest_split`/`memory_elf` no 64 bits);
-  `python3 tools/test_elf2xex.py` 4 testes OK.
+  `python3 tools/test_elf2xex.py` 4 testes OK. Sessão 91: o crash do console reproduzido no PC
+  com as leituras de código em big-endian simuladas (a mesma linha `789 functions and 0 global
+  addresses relocated` e o mesmo `func_L00_00244AE0`); depois da correção,
+  `runtime`/`expanded_memory`/`guest_split`/`ee_ops`/`memory_elf`/`rac3_program` PASS no 64 bits,
+  os cinco do runtime PASS no modelo de janelas (`OPENRAC_32BIT=ON`), a corrida do nível 0 no
+  harness sem crash, e o `0003-xsdk-host-gaps.patch` regenerado e conferido contra a árvore.
 - **Bloqueio:** nenhum de build; os de semântica estão em P13/P21. O ganho do VMX no console
   segue sem medição (precisa de uma corrida com `OPENRAC_VMX=0`).
 - **Ambiente:** Linux Mint 22.2 (Ubuntu 24.04), `remux-server`, 4 núcleos.
