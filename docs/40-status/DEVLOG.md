@@ -2669,3 +2669,16 @@ ilegível e partes da tela mostravam gradiente roxo/estático. Duas causas achad
   buffers persistentes do contexto (crescem uma vez).
 O mundo 3D não aparece porque o replay 2D não processa a VU1/XGKICK (M11, conhecido). XEX
 reempacotado (30.593.024 bytes); a escala/posição do 2D é o que resta conferir.
+
+### O mundo 3D: o que falta (sessão 92)
+
+O mundo 3D não sai hoje no console porque o replay é o intérprete 2D: a geometria do mundo
+vem da VU1 pelo XGKICK, que ele não processa (M11). O caminho nativo do mundo é o renderer
+da cena (`port/scene`, `LevelScene`), que o harness do PC já desenha pelo soft GL.
+Inventário de `openrac::gl` que esse caminho usa (port/scene, renderer/world, effects,
+frontend): 70 funções distintas, das quais o `vk_gl` já implementa 68; as duas últimas
+(`glDrawElements`, `glDrawElementsInstanced`) foram implementadas agora (draws por índice a
+partir do element buffer do VAO). O que falta para o mundo no console: compilar o renderer da
+cena no build do 360 (hoje ele só existe no build da janela), ler os dados de nível pela
+plataforma, e trazer os shaders da cena (mesh, céu, sombras, paleta) ao subconjunto da xost -
+o maior trabalho, como o do par direto.

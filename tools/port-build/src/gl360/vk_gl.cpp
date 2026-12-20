@@ -2068,7 +2068,14 @@ void glDeleteBuffers(GLsizei n, const GLuint* names) {
 }
 
 void glBindBuffer(GLenum target, GLuint buffer) {
-    state().bound_array_buffer = buffer;
+    if (target == GL_ELEMENT_ARRAY_BUFFER) {
+        if (VertexArrayObject* const vao = object_at(vertex_arrays(), state().current_vertex_array);
+            vao != nullptr) {
+            vao->element_buffer = buffer;
+        }
+    } else {
+        state().bound_array_buffer = buffer;
+    }
     if (BufferObject* const object = object_at(buffers(), buffer); object != nullptr) {
         object->target = target;
     }
@@ -2568,14 +2575,17 @@ void glUniformMatrix4fv(GLint location, GLsizei count, GLboolean, const GLfloat*
 
 // ---- drawing ----
 
-void glDrawArrays(GLenum mode, GLint first, GLsizei count) {
+// The part every draw shares: the pass begun, the pipeline bound, the vertex buffers, the
+// samplers and the push constants set. The pipeline is null when nothing can be drawn.
+struct DrawSetup {
+    VkPipeline pipeline = VK_NULL_HANDLE;
+};
+
+DrawSetup prepare_draw(GLenum mode) {
     State& st = state();
-    if (count <= 0) {
-        return;
-    }
     const Target target = target_of(st.draw_framebuffer);
     if (target.pass == VK_NULL_HANDLE || !begin_pass(target.pass, target.framebuffer, target.width, target.height)) {
-        return;
+        return {};
     }
     const VkPrimitiveTopology topology = mode == GL_TRIANGLE_STRIP ? VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP
         : mode == GL_TRIANGLE_FAN                                 ? VK_PRIMITIVE_TOPOLOGY_TRIANGLE_FAN
@@ -2585,11 +2595,11 @@ void glDrawArrays(GLenum mode, GLint first, GLsizei count) {
     const VkPipeline pipeline = pipeline_for(target.pass, topology);
     if (pipeline == VK_NULL_HANDLE) {
         openrac::log::warn("vk gl: no pipeline for this draw");
-        return;
+        return {};
     }
     ProgramObject* const program = object_at(program_objects(), st.bound_program);
     if (program == nullptr) {
-        return;
+        return {};
     }
 
     // The viewport and scissor as GL set them, in Vulkan's coordinates (the y flip of GL's NDC is
@@ -2673,13 +2683,49 @@ void glDrawArrays(GLenum mode, GLint first, GLsizei count) {
             0, program->push_bytes, program->push.data()
         );
     }
+    return {pipeline};
+}
 
+void glDrawArrays(GLenum mode, GLint first, GLsizei count) {
+    if (count <= 0) {
+        return;
+    }
+    if (prepare_draw(mode).pipeline == VK_NULL_HANDLE) {
+        return;
+    }
     vkCmdDraw(screen().commands, static_cast<std::uint32_t>(count), 1, static_cast<std::uint32_t>(first), 0);
 }
 
 void glDrawArraysInstanced(GLenum mode, GLint first, GLsizei count, GLsizei instances) {
     (void)instances;
     glDrawArrays(mode, first, count);
+}
+
+// The indices from the vertex array's element buffer, `indices` bytes into it.
+void glDrawElements(GLenum mode, GLsizei count, GLenum type, const void* indices) {
+    if (count <= 0) {
+        return;
+    }
+    if (prepare_draw(mode).pipeline == VK_NULL_HANDLE) {
+        return;
+    }
+    const VertexArrayObject* const vao = object_at(vertex_arrays(), state().current_vertex_array);
+    const BufferObject* const element =
+        vao != nullptr ? object_at(buffers(), vao->element_buffer) : nullptr;
+    if (element == nullptr || element->buffer == VK_NULL_HANDLE) {
+        return;
+    }
+    const VkIndexType index_type = type == GL_UNSIGNED_SHORT ? VK_INDEX_TYPE_UINT16 : VK_INDEX_TYPE_UINT32;
+    vkCmdBindIndexBuffer(
+        screen().commands, element->buffer, static_cast<VkDeviceSize>(reinterpret_cast<std::uintptr_t>(indices)),
+        index_type
+    );
+    vkCmdDrawIndexed(screen().commands, static_cast<std::uint32_t>(count), 1, 0, 0, 0);
+}
+
+void glDrawElementsInstanced(GLenum mode, GLsizei count, GLenum type, const void* indices, GLsizei instances) {
+    (void)instances;
+    glDrawElements(mode, count, type, indices);
 }
 
 // ---- reading back ----
@@ -2966,6 +3012,8 @@ PFN_glUniform4fv glUniform4fv = &vk_gl_gl::glUniform4fv;
 PFN_glUniformMatrix4fv glUniformMatrix4fv = &vk_gl_gl::glUniformMatrix4fv;
 PFN_glDrawArrays glDrawArrays = &vk_gl_gl::glDrawArrays;
 PFN_glDrawArraysInstanced glDrawArraysInstanced = &vk_gl_gl::glDrawArraysInstanced;
+PFN_glDrawElements glDrawElements = &vk_gl_gl::glDrawElements;
+PFN_glDrawElementsInstanced glDrawElementsInstanced = &vk_gl_gl::glDrawElementsInstanced;
 PFN_glReadPixels glReadPixels = &vk_gl_gl::glReadPixels;
 PFN_glCopyTexSubImage2D glCopyTexSubImage2D = &vk_gl_gl::glCopyTexSubImage2D;
 PFN_glFinish glFinish = &vk_gl_gl::glFinish;
