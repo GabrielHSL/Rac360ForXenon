@@ -2682,3 +2682,23 @@ partir do element buffer do VAO). O que falta para o mundo no console: compilar 
 cena no build do 360 (hoje ele só existe no build da janela), ler os dados de nível pela
 plataforma, e trazer os shaders da cena (mesh, céu, sombras, paleta) ao subconjunto da xost -
 o maior trabalho, como o do par direto.
+
+### O caminho do mundo no 360: a cadeia da cena sai do Window.cmake (sessão 92)
+
+Primeiro passo da fatia (c): `port/cmake/World.cmake` reúne a cadeia do renderer do mundo
+(openrac_renderer, openrac_renderer_world, openrac_viewer_third_party, openrac_materials,
+openrac_scene, openrac_scene_renderer e o `openrac_embed_shaders`), que vivia só no
+`Window.cmake`. Ele é incluído quando há janela (`OPENRAC_PORT_WINDOW`) ou com a opção nova
+`OPENRAC_WORLD_360`. Os ajustes para os dois builds conviventes:
+- o `openrac_renderer` troca `renderer/gl/gl.cpp` e `shader.cpp` pelo backend do replay também
+  com `OPENRAC_VK_GL` (não só `OPENRAC_SOFT_GL`);
+- a xxHash do `openrac_renderer` usa o shim quando o build não traz a dependência;
+- o `soft_support.cpp` do replay sai quando o renderer completo está presente (símbolos
+  duplicados);
+- o texto de shaders do replay vai para `generated-replay/`, separado do
+  `generated/renderer_shaders.h` do renderer (os dois colidiam no mesmo arquivo quando o
+  build tem janela e replay);
+- o `openrac_renderer_360_shader_text` só é ligado no build sem janela.
+O build do PC com janela linkou de novo (`openrac-rac1-pal`), e o do 360 continua igual com a
+opção desligada. O próximo passo é configurar um build do 360 com `OPENRAC_WORLD_360=ON` e
+resolver o que faltar (cgltf/stb e o resto da cadeia) para a cena compilar no console.

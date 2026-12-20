@@ -1,6 +1,6 @@
 --- a/port/CMakeLists.txt
 +++ b/port/CMakeLists.txt
-@@ -84,6 +84,10 @@ if(OPENRAC_LIGHT_AUTHORING)
+@@ -84,6 +84,11 @@ if(OPENRAC_LIGHT_AUTHORING)
  endif()
  
  option(OPENRAC_PORT_WINDOW "Build the programs that open a window (needs SDL3)" ON)
@@ -8,10 +8,11 @@
 +option(OPENRAC_SOFT_GL "Draw the window frontend through the software GL of the 360 replay (the PC harness for the world renderer, M11)" OFF)
 +option(OPENRAC_GPU_PRESENT "Present the 360 replay through the GPU (vulkan4xenon, ADR-013; needs VULKAN4XENON_DIR)" ON)
 +option(OPENRAC_VK_GL "Build the Vulkan backend of the replay's GL and its test on the host's Vulkan driver (ADR-013)" OFF)
++option(OPENRAC_WORLD_360 "Build the port's world renderer for the 360 (drawn through the replay's Vulkan backend)" OFF)
  option(OPENRAC_GPU_MARKERS "Compile opt-in Vulkan GPU profiler labels" OFF)
  option(OPENRAC_PORT_GAMES "Build the games from their decompilations (needs Clang and Python 3)" ON)
  option(OPENRAC_PORT_GAMES_IN_ALL "Build the games' programs with the default target, not only when named" ON)
-@@ -325,6 +329,26 @@ if(XSDK)
+@@ -325,6 +330,26 @@ if(XSDK)
    set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/../tools/port-build/src/xsdk_audio.cpp"
      PROPERTIES INCLUDE_DIRECTORIES "${CMAKE_CURRENT_SOURCE_DIR}/game/common/include")
    target_include_directories(openrac_runtime PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/../platform/include")
@@ -38,7 +39,17 @@
    # The renderer's first slice: one triangle drawn by the Xenos (docs/10-arquitetura/RENDERER-360.md).
    add_executable(openrac_xenos_probe "${CMAKE_CURRENT_SOURCE_DIR}/../tools/port-build/src/xenos_probe.c")
    target_include_directories(openrac_xenos_probe PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../tools/port-build/src")
-@@ -739,6 +763,170 @@ openrac_configure_gpu_tests(${openrac_parallel_gpu_tests})
+@@ -717,6 +742,9 @@ openrac_add_c_test(mc_filter SOURCES tests/mc_filter_test.c game/common/lib/mc.c
+ openrac_add_c_test(mc_backup SOURCES tests/mc_backup_test.c game/common/lib/mc.c
+                    INCLUDES game/common/include runtime/include)
+ 
++if(OPENRAC_PORT_WINDOW OR OPENRAC_WORLD_360)
++  include(World)
++endif()
+ if(OPENRAC_PORT_WINDOW)
+   include(Window)
+ endif()
+@@ -739,6 +767,174 @@ openrac_configure_gpu_tests(${openrac_parallel_gpu_tests})
  add_test(NAME gpu_test_config
           COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/tools/test_gpu_tests.py")
  
@@ -48,7 +59,8 @@
 +# (renderer_shaders.h).
 +if(XSDK OR OPENRAC_SOFT_REPLAY OR OPENRAC_SOFT_GL)
 +  set(openrac_gl360_dir "${CMAKE_CURRENT_SOURCE_DIR}/../tools/port-build/src/gl360")
-+  set(openrac_360_generated "${CMAKE_CURRENT_BINARY_DIR}/generated")
++  # Its own folder: the window build embeds its renderer shaders under generated/renderer_shaders.h.
++  set(openrac_360_generated "${CMAKE_CURRENT_BINARY_DIR}/generated-replay")
 +  # The window build already embeds the renderer's shaders (Window.cmake), direct pair included;
 +  # the replay-only builds generate the direct text alone.
 +  if(NOT OPENRAC_SOFT_GL)
@@ -102,8 +114,9 @@
 +  endif()
 +  # soft_support.cpp stands in for renderer pieces the replay build does not compile; the window
 +  # frontend over the software GL has the real ones.
++  # With the full renderer beside it (the window build), its real pieces are linked, not these.
 +  set(openrac_360_support_sources "${openrac_gl360_dir}/soft_support.cpp")
-+  if(OPENRAC_SOFT_GL)
++  if(OPENRAC_SOFT_GL OR OPENRAC_PORT_WINDOW)
 +    set(openrac_360_support_sources "")
 +  endif()
 +  # The GL the replay draws through: the software one, or the Vulkan backend (vk_gl.cpp) when the
@@ -149,7 +162,9 @@
 +    "${CMAKE_CURRENT_SOURCE_DIR}/../tools/port-build/shim")
 +  target_link_libraries(openrac_renderer_360 PUBLIC
 +    openrac_common openrac_runtime openrac_sharp_cells openrac_renderer_graph)
-+  if(NOT OPENRAC_SOFT_GL)
++  # The window build embeds the renderer's shaders itself (World.cmake); only the replay-only
++  # build takes this small text.
++  if(NOT OPENRAC_SOFT_GL AND NOT OPENRAC_PORT_WINDOW)
 +    target_link_libraries(openrac_renderer_360 PRIVATE openrac_renderer_360_shader_text)
 +  endif()
 +  openrac_warnings(openrac_renderer_360)
@@ -1386,28 +1401,556 @@
    # Android runs programs only from the app's library folder, so the windowless program is named
 --- a/port/cmake/Window.cmake
 +++ b/port/cmake/Window.cmake
-@@ -252,7 +252,7 @@ else()
+@@ -25,37 +25,14 @@ endif()
+ # named after it (direct.frag -> direct_frag). Shaders are part of the
+ # program, so a build never depends on files beside the executable. Editing a
+ # shader re-runs CMake's configure step, which rewrites only what changed.
+-function(openrac_embed_shaders target name namespace)
+-  set(dir "${CMAKE_CURRENT_BINARY_DIR}/generated")
+-  set(declarations "")
+-  set(definitions "")
+-  set(registrations "")
+-  foreach(file IN LISTS ARGN)
+-    get_filename_component(base "${file}" NAME)
+-    string(REPLACE "." "_" symbol "${base}")
+-    file(READ "${file}" text)
+-    string(APPEND declarations "extern const char *const ${symbol};\n")
+-    string(APPEND definitions "const char *const ${symbol} = R\"glsl(${text})glsl\";\n")
+-    # For the debug tools (common/stats.h): the file each built-in source came from, under port/.
+-    file(RELATIVE_PATH relative "${PROJECT_SOURCE_DIR}" "${file}")
+-    string(APPEND registrations "\n    + openrac::stats::embedded_shader(\"${relative}\", ${namespace}::shaders::${symbol})")
+-    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${file}")
+-  endforeach()
+-  set(banner "// Generated by port/cmake/Window.cmake from GLSL sources; do not edit.\n")
+-  file(CONFIGURE OUTPUT "${dir}/${name}_shaders.h"
+-    CONTENT "${banner}#pragma once\n\nnamespace ${namespace}::shaders {\n${declarations}}\n"
+-    @ONLY)
+-  file(CONFIGURE OUTPUT "${dir}/${name}_shaders.cpp"
+-    CONTENT "${banner}#include \"${name}_shaders.h\"\n\n#include \"common/stats.h\"\n\nnamespace ${namespace}::shaders {\n${definitions}}\n\nnamespace {\n[[maybe_unused]] const int registered = openrac::stats::embedded_shader_root(\"${PROJECT_SOURCE_DIR}\")${registrations};\n}\n"
+-    @ONLY)
+-  add_library(openrac_${name}_shader_text STATIC "${dir}/${name}_shaders.cpp")
+-  target_include_directories(openrac_${name}_shader_text PUBLIC "${dir}")
+-  target_link_libraries(openrac_${name}_shader_text PUBLIC openrac_common)
+-  openrac_warnings(openrac_${name}_shader_text)
+-  target_link_libraries(${target} PRIVATE openrac_${name}_shader_text)
+-  set_property(GLOBAL APPEND PROPERTY OPENRAC_SHADER_TEXT_TARGETS openrac_${name}_shader_text)
+-  target_include_directories(${target} PRIVATE "${dir}")
+-endfunction()
++include(World)
++
++# A texture pack's KTX2 and SVG pictures (renderer/textures/pack_pictures.h): their own library, so
++# that the renderer links neither decoder and the test needs no window.
++add_library(openrac_pack_pictures STATIC renderer/textures/pack_pictures.cpp)
++target_include_directories(openrac_pack_pictures PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
++target_link_libraries(openrac_pack_pictures PUBLIC openrac_common PRIVATE openrac_basisu openrac_thorvg)
++openrac_warnings(openrac_pack_pictures)
+ 
+ # ---- platform ----
+ add_library(openrac_platform STATIC
+@@ -251,95 +228,6 @@ else()
+   target_sources(openrac_platform PRIVATE platform/raw_mouse.cpp)
  endif()
  
- # ---- renderer ----
+-# ---- renderer ----
 -add_library(openrac_renderer STATIC
+-  renderer/debug/debug_lines.cpp
+-  renderer/debug/debug_geometry.cpp
+-  renderer/direct/direct.cpp
+-  renderer/effects/effect_state.cpp
+-  renderer/effects/effects.cpp
+-  renderer/effects/effects_colour.cpp renderer/effects/effects_draw.cpp
+-  renderer/gl/framebuffer.cpp
+-  enhanced/renderer/agx.cpp
+-  enhanced/renderer/bloom.cpp
+-  enhanced/renderer/gtao.cpp
+-  enhanced/renderer/compute_graph.cpp
+-  enhanced/renderer/gtao_depth.cpp
+-  enhanced/renderer/gtao_passes.cpp
+-  enhanced/renderer/gtao_graph.cpp
+-  renderer/gl/gl.cpp
+-  renderer/gl/gl_stats.cpp
+-  renderer/effects/haze.cpp
+-  renderer/effects/photo_dof.cpp
+-  renderer/effects/strip_clip.cpp
+-  renderer/effects/screen_effect.cpp
+-  renderer/renderer.cpp
+-  renderer/frame/colour_graph.cpp
+-  renderer/frame/frame_record.cpp
+-  renderer/frame/colour_transfer.cpp
+-  renderer/frame/raster_pass.cpp
+-  renderer/frame/window_quads.cpp
+-  renderer/frame/colour_snapshot.cpp
+-  renderer/frame/surface_prepass.cpp
+-  renderer/frame/surface_chain.cpp
+-  renderer/frame/world_colour.cpp
+-  renderer/effects/shadow_volume.cpp
+-  renderer/effects/shadows.cpp
+-  renderer/gl/program_cache.cpp
+-  renderer/gl/gl_warmup.cpp
+-  renderer/gl/shader.cpp
+-  renderer/gl/shader_variants.cpp
+-  renderer/frame/subsystems.cpp
+-  renderer/textures/texture.cpp
+-  renderer/textures/masked_pictures.cpp
+-  renderer/textures/texture_pack.cpp
+-  renderer/textures/pcsx2_pack.cpp
+-  renderer/textures/pcsx2_dds.cpp
+-  renderer/textures/texture_pool.cpp
+-  renderer/textures/interface_run.cpp
+-)
+-
+-# A texture pack's KTX2 and SVG pictures (renderer/textures/pack_pictures.h): their own library, so
+-# that the renderer links neither decoder and the test needs no window.
+-add_library(openrac_pack_pictures STATIC renderer/textures/pack_pictures.cpp)
+-target_include_directories(openrac_pack_pictures PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
+-target_link_libraries(openrac_pack_pictures PUBLIC openrac_common PRIVATE openrac_basisu openrac_thorvg)
+-openrac_warnings(openrac_pack_pictures)
+-openrac_embed_shaders(openrac_renderer renderer openrac::renderer
+-  "${CMAKE_CURRENT_SOURCE_DIR}/renderer/shaders/debug_lines.vert"
+-  "${CMAKE_CURRENT_SOURCE_DIR}/renderer/shaders/debug_lines.frag"
+-  "${CMAKE_CURRENT_SOURCE_DIR}/renderer/shaders/shading_normal.glsl"
+-  "${CMAKE_CURRENT_SOURCE_DIR}/renderer/shaders/surface_normal.glsl"
+-  "${CMAKE_CURRENT_SOURCE_DIR}/renderer/shaders/upscaled_texture_colours.glsl"
+-  "${CMAKE_CURRENT_SOURCE_DIR}/enhanced/renderer/shaders/agx.frag"
+-  "${CMAKE_CURRENT_SOURCE_DIR}/enhanced/renderer/shaders/bloom_downsample.frag"
+-  "${CMAKE_CURRENT_SOURCE_DIR}/enhanced/renderer/shaders/bloom_upsample.frag"
+-  "${CMAKE_CURRENT_SOURCE_DIR}/enhanced/renderer/shaders/bloom_composite.frag"
+-  "${CMAKE_CURRENT_SOURCE_DIR}/enhanced/renderer/shaders/gtao.vert"
+-  "${CMAKE_CURRENT_SOURCE_DIR}/enhanced/renderer/shaders/gtao_common.glsl"
+-  "${CMAKE_CURRENT_SOURCE_DIR}/enhanced/renderer/shaders/gtao_evaluate.comp"
+-  "${CMAKE_CURRENT_SOURCE_DIR}/enhanced/renderer/shaders/gtao_depth.comp"
+-  "${CMAKE_CURRENT_SOURCE_DIR}/enhanced/renderer/shaders/gtao_composite.frag"
+-  "${CMAKE_CURRENT_SOURCE_DIR}/renderer/shaders/direct.vert"
+-  "${CMAKE_CURRENT_SOURCE_DIR}/renderer/shaders/direct.frag"
+-  "${CMAKE_CURRENT_SOURCE_DIR}/renderer/shaders/effect.vert"
+-  "${CMAKE_CURRENT_SOURCE_DIR}/renderer/shaders/effect_depth.frag"
+-  "${CMAKE_CURRENT_SOURCE_DIR}/renderer/shaders/shadow.vert"
+-  "${CMAKE_CURRENT_SOURCE_DIR}/renderer/shaders/shadow_composite.vert"
+-  "${CMAKE_CURRENT_SOURCE_DIR}/renderer/shaders/shadow.frag"
+-  "${CMAKE_CURRENT_SOURCE_DIR}/renderer/shaders/haze.vert"
+-  "${CMAKE_CURRENT_SOURCE_DIR}/renderer/shaders/haze.frag"
+-  "${CMAKE_CURRENT_SOURCE_DIR}/renderer/shaders/screen_effect.vert"
+-  "${CMAKE_CURRENT_SOURCE_DIR}/renderer/shaders/screen_effect.frag"
+-)
+-target_link_libraries(openrac_renderer PUBLIC openrac_common openrac_sharp_cells
+-                      PRIVATE openrac_renderer_graph)
+-target_include_directories(openrac_renderer SYSTEM PRIVATE "${openrac_xxhash_SOURCE_DIR}")
+-if(OPENRAC_VULKAN)
+-  target_link_libraries(openrac_renderer PRIVATE openrac_renderer_vulkan)
+-  target_compile_definitions(openrac_renderer PRIVATE OPENRAC_VULKAN=1)
+-endif()
+-openrac_warnings(openrac_renderer)
+ 
+ # ---- renderer/ui (renderer/README.md, "ui/") ----
+ # What the program draws over the game's picture with the renderer's GL: Dear ImGui's draw lists on
+@@ -377,136 +265,8 @@ endif()
+ openrac_warnings(openrac_enhanced_textures)
+ 
+ 
+-# ---- the world's renderers: renderer/world, shaders in renderer/shaders/world ----
+-file(GLOB world_sources CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/renderer/world/*.cpp")
+-if(world_sources)
+-  add_library(openrac_renderer_world STATIC ${world_sources})
+-  file(GLOB world_shaders CONFIGURE_DEPENDS
+-    "${CMAKE_CURRENT_SOURCE_DIR}/renderer/shaders/world/*.vert"
+-    "${CMAKE_CURRENT_SOURCE_DIR}/renderer/shaders/world/*.frag"
+-    "${CMAKE_CURRENT_SOURCE_DIR}/renderer/shaders/world/*.glsl")
+-  list(SORT world_shaders)
+-  openrac_embed_shaders(openrac_renderer_world world openrac::renderer::world ${world_shaders})
+-  target_link_libraries(openrac_renderer_world PUBLIC openrac_renderer openrac_assets_core)
+-  openrac_warnings(openrac_renderer_world)
+-  openrac_add_module_tests(world openrac_renderer_world openrac_platform)
+-endif()
+-
+-# ---- cgltf and stb ----
+-# Compiled once, as C, without the port's warnings: the scene reads its GLB meshes and PNG textures
+-# with them, and writes its screenshots.
+-add_library(openrac_viewer_third_party STATIC viewer/third_party.c)
+-target_link_libraries(openrac_viewer_third_party PUBLIC openrac_cgltf openrac_stb)
+-if(MSVC AND NOT CMAKE_C_COMPILER_ID MATCHES "Clang")
+-  target_compile_options(openrac_viewer_third_party PRIVATE /w)
+-else()
+-  target_compile_options(openrac_viewer_third_party PRIVATE -w)
+-endif()
+-
+-# ---- the scene (scene/README.md) ----
+-# A level from the editor's export, the live mobys' poses and shadows read from game memory, and the
+-# frames written to PNG: CPU work only, so the probe tools link it without a graphics context.
+-# Material authoring is CPU-only and shared by scene loading, bake preparation and the inspector.
+-add_library(openrac_materials STATIC
+-  materials/identity.cpp
+-  materials/schema.cpp
+-  materials/catalog_json.cpp
+-  materials/catalog_text.cpp
+-  materials/resolve.cpp)
+-target_link_libraries(openrac_materials PUBLIC openrac_common openrac_assets_disc)
+-openrac_warnings(openrac_materials)
+-# Metadata conversion must respect scoped rounding changes even in optimized gameplay builds.
+-target_compile_options(openrac_materials PRIVATE
+-  $<$<CXX_COMPILER_ID:Clang,AppleClang,GNU>:-frounding-math>
+-  $<$<CXX_COMPILER_ID:MSVC>:/fp:strict>)
+-openrac_add_test(material_catalog SOURCES tests/material_catalog_test.cpp LIBS openrac_materials)
+-
+-add_library(openrac_scene STATIC
+-  scene/hero_shadow.cpp
+-  scene/level.cpp
+-  scene/chrome_geometry.cpp
+-  scene/mesh_winding.cpp
+-  scene/tie_relight.cpp
+-  scene/material_overrides.cpp
+-  scene/material_resolve.cpp
+-  scene/legacy_materials.cpp
+-  scene/object_picker.cpp
+-  scene/object_preview_mesh.cpp
+-  scene/moby_pose.cpp
+-  scene/prop_rig.cpp
+-  scene/moby_skin.cpp
+-  scene/moby_shadow.cpp
+-  scene/screenshot.cpp
+-  scene/sun_shadow.cpp
+-  scene/fly_camera.cpp
+-  scene/camera_glide.cpp
+-  scene/camera_walls.cpp
+-  scene/camera_walls_load.cpp
+-  scene/shadow_draws.cpp
+-  scene/shadow_scroll.cpp
+-)
+-target_include_directories(openrac_scene PRIVATE runtime/include)
+-target_link_libraries(openrac_scene PUBLIC openrac_materials openrac_renderer openrac_viewer_third_party
+-  openrac_assets_geometry PRIVATE openrac_assets_world)
+-openrac_warnings(openrac_scene)
+-openrac_add_test(material_bindings SOURCES tests/material_bindings_test.cpp LIBS openrac_scene)
+-openrac_add_test(prop_rig LIBS openrac_scene)
+-openrac_add_test(moby_skin LIBS openrac_scene)
+ 
+-# Scene conversion/fingerprinting is shared by activation checks and the
+-# offline tool. It contains no Embree calls and is available in normal builds.
+-add_library(openrac_probe_scene STATIC
+-  enhanced/tools/baker/sources/level_scene.cpp
+-  enhanced/tools/baker/sources/probe_grid.cpp
+-  enhanced/tools/baker/sources/probe_fingerprint.cpp
+-  enhanced/tools/baker/sources/scene_geometry.cpp
+-  enhanced/tools/baker/sources/activation.cpp
+-  enhanced/tools/baker/sources/liquids.cpp
+-)
+-target_link_libraries(openrac_probe_scene PUBLIC openrac_lighting openrac_scene openrac_assets_disc)
+-openrac_warnings(openrac_probe_scene)
+-openrac_add_test(material_transport SOURCES enhanced/tests/material_transport_test.cpp LIBS openrac_probe_scene)
+ 
+-# The level renderer: the scene's GPU half, with the scene's embedded shaders (scene_shaders.h). It
+-# calls the lighting a program registers through scene/level_lighting.h, so it links nothing of
+-# enhanced/; the scene module's two libraries are its CPU half (openrac_scene, which the probe tools
+-# link without a graphics context) and this.
+-add_library(openrac_scene_renderer STATIC
+-  scene/culling_debug.cpp
+-  scene/level_renderer.cpp
+-  scene/level_transparency.cpp
+-  scene/object_preview.cpp
+-  scene/depth_prepass.cpp
+-  scene/level_instances.cpp
+-  scene/level_shadows.cpp
+-  scene/shadow_atlas_renderer.cpp
+-  scene/shadow_graph.cpp
+-  scene/shadow_cache_renderer.cpp
+-  scene/shadow_casters.cpp
+-  scene/sky_renderer.cpp
+-  scene/level_lighting_pass.cpp
+-  scene/shadow_scroll_renderer.cpp
+-  scene/motion.cpp
+-)
+-openrac_embed_shaders(openrac_scene_renderer scene openrac::scene
+-  "${CMAKE_CURRENT_SOURCE_DIR}/scene/shaders/object_preview.vert"
+-  "${CMAKE_CURRENT_SOURCE_DIR}/scene/shaders/object_preview.frag"
+-  "${CMAKE_CURRENT_SOURCE_DIR}/scene/shaders/glass_composite.glsl"
+-  "${CMAKE_CURRENT_SOURCE_DIR}/viewer/shaders/mesh.vert"
+-  "${CMAKE_CURRENT_SOURCE_DIR}/viewer/shaders/mesh.frag"
+-  "${CMAKE_CURRENT_SOURCE_DIR}/viewer/shaders/mesh_depth.vert"
+-  "${CMAKE_CURRENT_SOURCE_DIR}/viewer/shaders/mesh_depth.frag"
+-  "${CMAKE_CURRENT_SOURCE_DIR}/viewer/shaders/hero_shadow.frag"
+-  "${CMAKE_CURRENT_SOURCE_DIR}/viewer/shaders/shadow_depth.vert"
+-  "${CMAKE_CURRENT_SOURCE_DIR}/viewer/shaders/sky.vert"
+-  "${CMAKE_CURRENT_SOURCE_DIR}/viewer/shaders/sky.frag"
+-)
+-target_link_libraries(openrac_scene_renderer PUBLIC openrac_scene openrac_renderer openrac_renderer_world)
+-if(OPENRAC_VULKAN)
+-  target_link_libraries(openrac_scene_renderer PRIVATE openrac_renderer_vulkan)
+-  target_compile_definitions(openrac_scene_renderer PRIVATE OPENRAC_VULKAN=1)
+-endif()
+-openrac_warnings(openrac_scene_renderer)
+ 
+ # The enhanced renderer's lighting of a level (enhanced/viewer/): the probe lighting, the probe
+ # selection and the early lighting, registered with the scene's lighting hook (scene_lighting.h),
+new file mode 100644
+--- /dev/null
++++ b/port/cmake/World.cmake
+@@ -0,0 +1,267 @@
++# SPDX-License-Identifier: GPL-3.0-or-later
++# Copyright (c) 2026 the OpenRAC contributors
++#
++# The world's renderer chain, shared by the window build and the 360's GPU path: the port's
++# renderer, its world renderers, and the scene (the CPU half and its GPU half, the level
++# renderer). The window-only pieces (Dear ImGui's UI, the enhanced textures, the platform's window)
++# stay in Window.cmake, which includes this file.
++#
++# Included when OPENRAC_PORT_WINDOW or OPENRAC_WORLD_360 (the console draws the world through the
++# replay's Vulkan backend, vk_gl.cpp, which stands in for the GL entry points).
++
++include_guard(GLOBAL)
++
++function(openrac_embed_shaders target name namespace)
++  set(dir "${CMAKE_CURRENT_BINARY_DIR}/generated")
++  set(declarations "")
++  set(definitions "")
++  set(registrations "")
++  foreach(file IN LISTS ARGN)
++    get_filename_component(base "${file}" NAME)
++    string(REPLACE "." "_" symbol "${base}")
++    file(READ "${file}" text)
++    string(APPEND declarations "extern const char *const ${symbol};\n")
++    string(APPEND definitions "const char *const ${symbol} = R\"glsl(${text})glsl\";\n")
++    # For the debug tools (common/stats.h): the file each built-in source came from, under port/.
++    file(RELATIVE_PATH relative "${PROJECT_SOURCE_DIR}" "${file}")
++    string(APPEND registrations "\n    + openrac::stats::embedded_shader(\"${relative}\", ${namespace}::shaders::${symbol})")
++    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${file}")
++  endforeach()
++  set(banner "// Generated by port/cmake/Window.cmake from GLSL sources; do not edit.\n")
++  file(CONFIGURE OUTPUT "${dir}/${name}_shaders.h"
++    CONTENT "${banner}#pragma once\n\nnamespace ${namespace}::shaders {\n${declarations}}\n"
++    @ONLY)
++  file(CONFIGURE OUTPUT "${dir}/${name}_shaders.cpp"
++    CONTENT "${banner}#include \"${name}_shaders.h\"\n\n#include \"common/stats.h\"\n\nnamespace ${namespace}::shaders {\n${definitions}}\n\nnamespace {\n[[maybe_unused]] const int registered = openrac::stats::embedded_shader_root(\"${PROJECT_SOURCE_DIR}\")${registrations};\n}\n"
++    @ONLY)
++  add_library(openrac_${name}_shader_text STATIC "${dir}/${name}_shaders.cpp")
++  target_include_directories(openrac_${name}_shader_text PUBLIC "${dir}")
++  target_link_libraries(openrac_${name}_shader_text PUBLIC openrac_common)
++  openrac_warnings(openrac_${name}_shader_text)
++  target_link_libraries(${target} PRIVATE openrac_${name}_shader_text)
++  set_property(GLOBAL APPEND PROPERTY OPENRAC_SHADER_TEXT_TARGETS openrac_${name}_shader_text)
++  target_include_directories(${target} PRIVATE "${dir}")
++endfunction()
++# ---- renderer ----
 +set(openrac_renderer_sources
-   renderer/debug/debug_lines.cpp
-   renderer/debug/debug_geometry.cpp
-   renderer/direct/direct.cpp
-@@ -298,6 +298,12 @@ add_library(openrac_renderer STATIC
-   renderer/textures/texture_pool.cpp
-   renderer/textures/interface_run.cpp
- )
++  renderer/debug/debug_lines.cpp
++  renderer/debug/debug_geometry.cpp
++  renderer/direct/direct.cpp
++  renderer/effects/effect_state.cpp
++  renderer/effects/effects.cpp
++  renderer/effects/effects_colour.cpp renderer/effects/effects_draw.cpp
++  renderer/gl/framebuffer.cpp
++  enhanced/renderer/agx.cpp
++  enhanced/renderer/bloom.cpp
++  enhanced/renderer/gtao.cpp
++  enhanced/renderer/compute_graph.cpp
++  enhanced/renderer/gtao_depth.cpp
++  enhanced/renderer/gtao_passes.cpp
++  enhanced/renderer/gtao_graph.cpp
++  renderer/gl/gl.cpp
++  renderer/gl/gl_stats.cpp
++  renderer/effects/haze.cpp
++  renderer/effects/photo_dof.cpp
++  renderer/effects/strip_clip.cpp
++  renderer/effects/screen_effect.cpp
++  renderer/renderer.cpp
++  renderer/frame/colour_graph.cpp
++  renderer/frame/frame_record.cpp
++  renderer/frame/colour_transfer.cpp
++  renderer/frame/raster_pass.cpp
++  renderer/frame/window_quads.cpp
++  renderer/frame/colour_snapshot.cpp
++  renderer/frame/surface_prepass.cpp
++  renderer/frame/surface_chain.cpp
++  renderer/frame/world_colour.cpp
++  renderer/effects/shadow_volume.cpp
++  renderer/effects/shadows.cpp
++  renderer/gl/program_cache.cpp
++  renderer/gl/gl_warmup.cpp
++  renderer/gl/shader.cpp
++  renderer/gl/shader_variants.cpp
++  renderer/frame/subsystems.cpp
++  renderer/textures/texture.cpp
++  renderer/textures/masked_pictures.cpp
++  renderer/textures/texture_pack.cpp
++  renderer/textures/pcsx2_pack.cpp
++  renderer/textures/pcsx2_dds.cpp
++  renderer/textures/texture_pool.cpp
++  renderer/textures/interface_run.cpp
++)
 +# The software GL of the 360 replay replaces the real GL entry points and the Shader class when
 +# the window frontend is drawn through it (OPENRAC_SOFT_GL, tools/port-build/src/gl360).
-+if(OPENRAC_SOFT_GL)
++if(OPENRAC_SOFT_GL OR OPENRAC_VK_GL)
 +  list(REMOVE_ITEM openrac_renderer_sources renderer/gl/gl.cpp renderer/gl/shader.cpp)
 +endif()
 +add_library(openrac_renderer STATIC ${openrac_renderer_sources})
- 
- # A texture pack's KTX2 and SVG pictures (renderer/textures/pack_pictures.h): their own library, so
- # that the renderer links neither decoder and the test needs no window.
++
++
++openrac_embed_shaders(openrac_renderer renderer openrac::renderer
++  "${CMAKE_CURRENT_SOURCE_DIR}/renderer/shaders/debug_lines.vert"
++  "${CMAKE_CURRENT_SOURCE_DIR}/renderer/shaders/debug_lines.frag"
++  "${CMAKE_CURRENT_SOURCE_DIR}/renderer/shaders/shading_normal.glsl"
++  "${CMAKE_CURRENT_SOURCE_DIR}/renderer/shaders/surface_normal.glsl"
++  "${CMAKE_CURRENT_SOURCE_DIR}/renderer/shaders/upscaled_texture_colours.glsl"
++  "${CMAKE_CURRENT_SOURCE_DIR}/enhanced/renderer/shaders/agx.frag"
++  "${CMAKE_CURRENT_SOURCE_DIR}/enhanced/renderer/shaders/bloom_downsample.frag"
++  "${CMAKE_CURRENT_SOURCE_DIR}/enhanced/renderer/shaders/bloom_upsample.frag"
++  "${CMAKE_CURRENT_SOURCE_DIR}/enhanced/renderer/shaders/bloom_composite.frag"
++  "${CMAKE_CURRENT_SOURCE_DIR}/enhanced/renderer/shaders/gtao.vert"
++  "${CMAKE_CURRENT_SOURCE_DIR}/enhanced/renderer/shaders/gtao_common.glsl"
++  "${CMAKE_CURRENT_SOURCE_DIR}/enhanced/renderer/shaders/gtao_evaluate.comp"
++  "${CMAKE_CURRENT_SOURCE_DIR}/enhanced/renderer/shaders/gtao_depth.comp"
++  "${CMAKE_CURRENT_SOURCE_DIR}/enhanced/renderer/shaders/gtao_composite.frag"
++  "${CMAKE_CURRENT_SOURCE_DIR}/renderer/shaders/direct.vert"
++  "${CMAKE_CURRENT_SOURCE_DIR}/renderer/shaders/direct.frag"
++  "${CMAKE_CURRENT_SOURCE_DIR}/renderer/shaders/effect.vert"
++  "${CMAKE_CURRENT_SOURCE_DIR}/renderer/shaders/effect_depth.frag"
++  "${CMAKE_CURRENT_SOURCE_DIR}/renderer/shaders/shadow.vert"
++  "${CMAKE_CURRENT_SOURCE_DIR}/renderer/shaders/shadow_composite.vert"
++  "${CMAKE_CURRENT_SOURCE_DIR}/renderer/shaders/shadow.frag"
++  "${CMAKE_CURRENT_SOURCE_DIR}/renderer/shaders/haze.vert"
++  "${CMAKE_CURRENT_SOURCE_DIR}/renderer/shaders/haze.frag"
++  "${CMAKE_CURRENT_SOURCE_DIR}/renderer/shaders/screen_effect.vert"
++  "${CMAKE_CURRENT_SOURCE_DIR}/renderer/shaders/screen_effect.frag"
++)
++target_link_libraries(openrac_renderer PUBLIC openrac_common openrac_sharp_cells
++                      PRIVATE openrac_renderer_graph)
++if(TARGET xxhash)
++  target_include_directories(openrac_renderer SYSTEM PRIVATE "${openrac_xxhash_SOURCE_DIR}")
++else()
++  # The console build's xxHash is the shim (tools/port-build/shim).
++  target_include_directories(openrac_renderer PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../tools/port-build/shim")
++endif()
++if(OPENRAC_VULKAN)
++  target_link_libraries(openrac_renderer PRIVATE openrac_renderer_vulkan)
++  target_compile_definitions(openrac_renderer PRIVATE OPENRAC_VULKAN=1)
++endif()
++openrac_warnings(openrac_renderer)
++# ---- the world's renderers: renderer/world, shaders in renderer/shaders/world ----
++file(GLOB world_sources CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/renderer/world/*.cpp")
++if(world_sources)
++  add_library(openrac_renderer_world STATIC ${world_sources})
++  file(GLOB world_shaders CONFIGURE_DEPENDS
++    "${CMAKE_CURRENT_SOURCE_DIR}/renderer/shaders/world/*.vert"
++    "${CMAKE_CURRENT_SOURCE_DIR}/renderer/shaders/world/*.frag"
++    "${CMAKE_CURRENT_SOURCE_DIR}/renderer/shaders/world/*.glsl")
++  list(SORT world_shaders)
++  openrac_embed_shaders(openrac_renderer_world world openrac::renderer::world ${world_shaders})
++  target_link_libraries(openrac_renderer_world PUBLIC openrac_renderer openrac_assets_core)
++  openrac_warnings(openrac_renderer_world)
++  openrac_add_module_tests(world openrac_renderer_world openrac_platform)
++endif()
++# ---- cgltf and stb ----
++# Compiled once, as C, without the port's warnings: the scene reads its GLB meshes and PNG textures
++# with them, and writes its screenshots.
++add_library(openrac_viewer_third_party STATIC viewer/third_party.c)
++target_link_libraries(openrac_viewer_third_party PUBLIC openrac_cgltf openrac_stb)
++if(MSVC AND NOT CMAKE_C_COMPILER_ID MATCHES "Clang")
++  target_compile_options(openrac_viewer_third_party PRIVATE /w)
++else()
++  target_compile_options(openrac_viewer_third_party PRIVATE -w)
++endif()
++# ---- the scene (scene/README.md) ----
++# A level from the editor's export, the live mobys' poses and shadows read from game memory, and the
++# frames written to PNG: CPU work only, so the probe tools link it without a graphics context.
++# Material authoring is CPU-only and shared by scene loading, bake preparation and the inspector.
++add_library(openrac_materials STATIC
++  materials/identity.cpp
++  materials/schema.cpp
++  materials/catalog_json.cpp
++  materials/catalog_text.cpp
++  materials/resolve.cpp)
++target_link_libraries(openrac_materials PUBLIC openrac_common openrac_assets_disc)
++openrac_warnings(openrac_materials)
++# Metadata conversion must respect scoped rounding changes even in optimized gameplay builds.
++target_compile_options(openrac_materials PRIVATE
++  $<$<CXX_COMPILER_ID:Clang,AppleClang,GNU>:-frounding-math>
++  $<$<CXX_COMPILER_ID:MSVC>:/fp:strict>)
++openrac_add_test(material_catalog SOURCES tests/material_catalog_test.cpp LIBS openrac_materials)
++
++add_library(openrac_scene STATIC
++  scene/hero_shadow.cpp
++  scene/level.cpp
++  scene/chrome_geometry.cpp
++  scene/mesh_winding.cpp
++  scene/tie_relight.cpp
++  scene/material_overrides.cpp
++  scene/material_resolve.cpp
++  scene/legacy_materials.cpp
++  scene/object_picker.cpp
++  scene/object_preview_mesh.cpp
++  scene/moby_pose.cpp
++  scene/prop_rig.cpp
++  scene/moby_skin.cpp
++  scene/moby_shadow.cpp
++  scene/screenshot.cpp
++  scene/sun_shadow.cpp
++  scene/fly_camera.cpp
++  scene/camera_glide.cpp
++  scene/camera_walls.cpp
++  scene/camera_walls_load.cpp
++  scene/shadow_draws.cpp
++  scene/shadow_scroll.cpp
++)
++target_include_directories(openrac_scene PRIVATE runtime/include)
++target_link_libraries(openrac_scene PUBLIC openrac_materials openrac_renderer openrac_viewer_third_party
++  openrac_assets_geometry PRIVATE openrac_assets_world)
++openrac_warnings(openrac_scene)
++openrac_add_test(material_bindings SOURCES tests/material_bindings_test.cpp LIBS openrac_scene)
++openrac_add_test(prop_rig LIBS openrac_scene)
++openrac_add_test(moby_skin LIBS openrac_scene)
++
++# Scene conversion/fingerprinting is shared by activation checks and the
++# offline tool. It contains no Embree calls and is available in normal builds.
++add_library(openrac_probe_scene STATIC
++  enhanced/tools/baker/sources/level_scene.cpp
++  enhanced/tools/baker/sources/probe_grid.cpp
++  enhanced/tools/baker/sources/probe_fingerprint.cpp
++  enhanced/tools/baker/sources/scene_geometry.cpp
++  enhanced/tools/baker/sources/activation.cpp
++  enhanced/tools/baker/sources/liquids.cpp
++)
++target_link_libraries(openrac_probe_scene PUBLIC openrac_lighting openrac_scene openrac_assets_disc)
++openrac_warnings(openrac_probe_scene)
++openrac_add_test(material_transport SOURCES enhanced/tests/material_transport_test.cpp LIBS openrac_probe_scene)
++
++# The level renderer: the scene's GPU half, with the scene's embedded shaders (scene_shaders.h). It
++# calls the lighting a program registers through scene/level_lighting.h, so it links nothing of
++# enhanced/; the scene module's two libraries are its CPU half (openrac_scene, which the probe tools
++# link without a graphics context) and this.
++add_library(openrac_scene_renderer STATIC
++  scene/culling_debug.cpp
++  scene/level_renderer.cpp
++  scene/level_transparency.cpp
++  scene/object_preview.cpp
++  scene/depth_prepass.cpp
++  scene/level_instances.cpp
++  scene/level_shadows.cpp
++  scene/shadow_atlas_renderer.cpp
++  scene/shadow_graph.cpp
++  scene/shadow_cache_renderer.cpp
++  scene/shadow_casters.cpp
++  scene/sky_renderer.cpp
++  scene/level_lighting_pass.cpp
++  scene/shadow_scroll_renderer.cpp
++  scene/motion.cpp
++)
++openrac_embed_shaders(openrac_scene_renderer scene openrac::scene
++  "${CMAKE_CURRENT_SOURCE_DIR}/scene/shaders/object_preview.vert"
++  "${CMAKE_CURRENT_SOURCE_DIR}/scene/shaders/object_preview.frag"
++  "${CMAKE_CURRENT_SOURCE_DIR}/scene/shaders/glass_composite.glsl"
++  "${CMAKE_CURRENT_SOURCE_DIR}/viewer/shaders/mesh.vert"
++  "${CMAKE_CURRENT_SOURCE_DIR}/viewer/shaders/mesh.frag"
++  "${CMAKE_CURRENT_SOURCE_DIR}/viewer/shaders/mesh_depth.vert"
++  "${CMAKE_CURRENT_SOURCE_DIR}/viewer/shaders/mesh_depth.frag"
++  "${CMAKE_CURRENT_SOURCE_DIR}/viewer/shaders/hero_shadow.frag"
++  "${CMAKE_CURRENT_SOURCE_DIR}/viewer/shaders/shadow_depth.vert"
++  "${CMAKE_CURRENT_SOURCE_DIR}/viewer/shaders/sky.vert"
++  "${CMAKE_CURRENT_SOURCE_DIR}/viewer/shaders/sky.frag"
++)
++target_link_libraries(openrac_scene_renderer PUBLIC openrac_scene openrac_renderer openrac_renderer_world)
++if(OPENRAC_VULKAN)
++  target_link_libraries(openrac_scene_renderer PRIVATE openrac_renderer_vulkan)
++  target_compile_definitions(openrac_scene_renderer PRIVATE OPENRAC_VULKAN=1)
++endif()
++openrac_warnings(openrac_scene_renderer)
 --- a/port/common/crash.cpp
 +++ b/port/common/crash.cpp
 @@ -1033,7 +1033,7 @@ void configure(
