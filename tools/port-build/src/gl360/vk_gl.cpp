@@ -180,6 +180,9 @@ struct UniformSlot {
     bool sampler = false;
     std::uint32_t binding = 0;
     std::uint32_t offset = 0;
+    // Declared as float in the shader: glUniform1i's value goes as the float it means (the
+    // Xenos compiler has no int in a block, so the 360's shader declares them float).
+    bool as_float = false;
 };
 
 struct ShaderObject {
@@ -200,6 +203,9 @@ struct ProgramObject {
     VkDescriptorSet set = VK_NULL_HANDLE;
     std::vector<UniformSlot> uniforms;
     std::array<float, kPushBytes / 4> push{};
+    // The push constant bytes the program's uniforms use: the range the pipeline layout asks
+    // for (the Xenos takes 128 at most).
+    std::uint32_t push_bytes = 0;
     // The texture unit each sampler binding reads.
     std::array<int, kMaxTextureUnits> sampler_units{};
 };
@@ -322,28 +328,6 @@ std::vector<Declared> declarations(const std::string& source) {
     return found;
 }
 
-// A value uniform's type as the shader declares it: the Xenos compiler has no int in a block, so
-// an int is a float there (the backend writes glUniform1i's value as a float, and GLSL converts an
-// int literal in a comparison).
-std::string value_type(const std::string& type) {
-    if (type == "int") {
-        return "float";
-    }
-    if (type == "ivec2") {
-        return "vec2";
-    }
-    if (type == "ivec3") {
-        return "vec3";
-    }
-    if (type == "ivec4") {
-        return "vec4";
-    }
-    if (type == "uint") {
-        return "float";
-    }
-    return type;
-}
-
 // Links the two stages' uniforms - a name used by both is one uniform - into what the program
 // reads: a sampler's binding, or a value's push constant offset, the same in both stages.
 std::map<std::string, Declared> link_uniforms(
@@ -427,7 +411,7 @@ std::string vulkan_source(const std::string& source, const std::map<std::string,
             + (vertex ? "Vertex {\n" : "Fragment {\n");
         for (const Declared* const declared : values) {
             prologue += "    layout(offset = " + std::to_string(declared->offset) + ") "
-                + value_type(declared->type) + " " + declared->name + declared->array + ";\n";
+                + declared->type + " " + declared->name + declared->array + ";\n";
         }
         prologue += "};\n";
     }
@@ -2296,8 +2280,23 @@ void glLinkProgram(GLuint program_name) {
     if (compiler() != nullptr) {
         const std::map<std::string, Declared> linked =
             link_uniforms(declarations(vertex_glsl), declarations(fragment_glsl));
+        std::uint32_t needed = 0;
         for (const auto& [name, declared] : linked) {
-            uniforms.push_back({name, declared.sampler, declared.binding, declared.offset});
+            uniforms.push_back({name, declared.sampler, declared.binding, declared.offset,
+                                 declared.type == "float"});
+            if (!declared.sampler) {
+                needed = std::max(needed, declared.offset + declared.size);
+            }
+        }
+        // The pipeline layout's push constant range: what the uniforms use, 16 bytes at a time,
+        // and no more than the Xenos takes.
+        program->push_bytes = (needed + 15) / 16 * 16;
+        if (program->push_bytes > 128) {
+            openrac::log::warn(
+                "vk gl: the uniforms need {} bytes of push constants, past the Xenos's 128",
+                program->push_bytes
+            );
+            return;
         }
         const std::string vertex_source = vulkan_source(vertex_glsl, linked, true);
         const std::string fragment_source = vulkan_source(fragment_glsl, linked, false);
@@ -2348,6 +2347,7 @@ void glLinkProgram(GLuint program_name) {
         uniforms = found->uniforms;
         vertex_spirv = found->vertex;
         fragment_spirv = found->fragment;
+        program->push_bytes = 128;
     }
     if (!flush() || !begin()) {
         return;
@@ -2395,13 +2395,13 @@ void glLinkProgram(GLuint program_name) {
         return;
     }
     const VkPushConstantRange push = {
-        VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, kPushBytes
+        VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, program->push_bytes
     };
     const VkPipelineLayoutCreateInfo layout_info = {
         .sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO,
         .setLayoutCount = 1,
         .pSetLayouts = &program->set_layout,
-        .pushConstantRangeCount = 1,
+        .pushConstantRangeCount = program->push_bytes != 0 ? 1u : 0u,
         .pPushConstantRanges = &push,
     };
     if (!ok(
@@ -2510,11 +2510,11 @@ void glUniform1i(GLint location, GLint value) {
     const UniformSlot& slot = program->uniforms[static_cast<std::size_t>(location)];
     if (slot.sampler) {
         program->sampler_units[slot.binding % kMaxTextureUnits] = value;
-    } else if (slot.offset + sizeof(float) <= sizeof program->push) {
-        // An int uniform is a float in the shader (the Xenos compiler has no int in a block):
-        // its value goes as the float it means.
+    } else if (slot.as_float && slot.offset + sizeof(float) <= sizeof program->push) {
         const float as_float = static_cast<float>(value);
         std::memcpy(reinterpret_cast<std::uint8_t*>(program->push.data()) + slot.offset, &as_float, sizeof as_float);
+    } else if (slot.offset + sizeof value <= sizeof program->push) {
+        std::memcpy(reinterpret_cast<std::uint8_t*>(program->push.data()) + slot.offset, &value, sizeof value);
     }
 }
 
@@ -2650,10 +2650,12 @@ void glDrawArrays(GLenum mode, GLint first, GLsizei count) {
             );
         }
     }
-    vkCmdPushConstants(
-        screen().commands, program->layout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, kPushBytes,
-        program->push.data()
-    );
+    if (program->push_bytes != 0) {
+        vkCmdPushConstants(
+            screen().commands, program->layout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
+            0, program->push_bytes, program->push.data()
+        );
+    }
 
     vkCmdDraw(screen().commands, static_cast<std::uint32_t>(count), 1, static_cast<std::uint32_t>(first), 0);
 }

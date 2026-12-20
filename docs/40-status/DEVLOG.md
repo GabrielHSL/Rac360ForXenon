@@ -2636,3 +2636,12 @@ Sequência para o fragment passar na xost, cada passo medido com o `xsc` do host
   `ok (4134 words, 3 resources, 25 needs)` - **o par inteiro passa na xost**. O `direct_vk`
   do PC segue PASS.
 - XEX reempacotado: `default.xex` (30.588.928 bytes).
+
+Console 2026-12-20 (novo `default.xex`): o presente assumiu (`gpu present: 1280x720 through
+vulkan4xenon, 3 swapchain images`), o glslang-xenon compilou o vertex (1304 us) e o fragment
+(666 ms, a primeira compilação), a xost compilou o vertex, e parou em
+`not supported: push constants past 128 bytes` (`vkCreatePipelineLayout` -8) - a Xenos aceita
+128 bytes de push constants, e o pipeline layout pedia 256. O range passou a ser o tamanho real
+dos uniforms do programa (arredondado a 16, com aviso se passar de 128). Com isso o par
+inteiro compila na xost do host (vertex `ok`, fragment `ok` 3 recursos 25 needs), `vk_gl` e
+`direct_vk` do PC seguem PASS, e o `default.xex` foi reempacotado (30.588.928 bytes).

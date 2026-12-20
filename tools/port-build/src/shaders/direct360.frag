@@ -13,19 +13,19 @@
 uniform sampler2D tex_T0;
 uniform sampler2D tex_T1;
 uniform vec2 tex_T0_size;      /* tex_T0's size */
-uniform int textured;         /* 0: no texture (the placeholder is bound) */
-uniform int tcc;              /* take alpha from the texture */
-uniform int tfx;              /* 0 modulate, 1 decal, 2 highlight, 3 highlight2 */
+uniform float textured;         /* 0: no texture (the placeholder is bound) */
+uniform float tcc;              /* take alpha from the texture */
+uniform float tfx;              /* 0 modulate, 1 decal, 2 highlight, 3 highlight2 */
 uniform float tex_alpha_scale;
-uniform int fog_enable;
+uniform float fog_enable;
 uniform vec3 fog_colour;      /* 0..255 */
-uniform int alpha_test;       /* 0 off, else TEST.ATST */
+uniform float alpha_test;       /* 0 off, else TEST.ATST */
 uniform float alpha_ref;      /* TEST.AREF */
-uniform int alpha_keep_failing;
-uniform int distance_field;
-uniform int sharp_scale;
-uniform int sharpen_alpha;
-uniform int source_scale;
+uniform float alpha_keep_failing;
+uniform float distance_field;
+uniform float sharp_scale;
+uniform float sharpen_alpha;
+uniform float source_scale;
 uniform float source_fix;
 
 in vec3 v_stq;
@@ -38,7 +38,7 @@ layout(location = 0) out vec4 out_colour;
 /* The chip's alpha test (TEST.ATST), as a float that is 1 when the pixel passes. */
 float alpha_passes(float a) {
     float value = floor(a + 0.5);
-    const float mode = float(alpha_test);
+    const float mode = alpha_test;
     float passing = 1.0;
     passing = mix(passing, float(value < alpha_ref), step(1.5, mode));
     passing = mix(passing, float(value <= alpha_ref), step(2.5, mode));
@@ -83,23 +83,23 @@ void main() {
        Every sample is unconditional (a sample in a branch is what the xsc cannot lower). */
     const vec4 plain = texture(tex_T0, uv);
     const vec4 cubic = sample_scaled_picture(uv);
-    const vec4 sampled = mix(plain, cubic, clamp(float(sharp_scale), 0.0, 1.0)) * 255.0;
+    const vec4 sampled = mix(plain, cubic, clamp(sharp_scale, 0.0, 1.0)) * 255.0;
 
     /* The distance field's edge, or the plain alpha; then a pack's soft font made crisp. */
     const vec4 f = texture(tex_T1, uv);
     const float field_w = max(fwidth(f.a) * 0.75, 1e-4);
     const float field_alpha = smoothstep(0.5 - field_w, 0.5 + field_w, f.a) * f.r * 128.0;
     const float plain_alpha = sampled.a * tex_alpha_scale;
-    const float fielded = mix(plain_alpha, field_alpha, clamp(float(distance_field), 0.0, 1.0));
+    const float fielded = mix(plain_alpha, field_alpha, clamp(distance_field, 0.0, 1.0));
     const float soft = fielded * (1.0 / 128.0);
     const float sharpen = float(sharpen_alpha == 2);
     const float sharp_w = max(fwidth(soft) * 0.75, 1e-4) * mix(1.0, 0.35, sharpen);
     const float sharp_edge = mix(0.5, 0.44, sharpen);
     const float sharp_alpha = smoothstep(sharp_edge - sharp_w, sharp_edge + sharp_w, soft) * 128.0;
-    const float alpha = mix(fielded, sharp_alpha, clamp(float(sharpen_alpha), 0.0, 1.0));
+    const float alpha = mix(fielded, sharp_alpha, clamp(sharpen_alpha, 0.0, 1.0));
 
     /* The chip's functions, in its units (0x80 = 1.0): each picked by step() and mix(). */
-    const float tfx_f = float(tfx);
+    const float tfx_f = tfx;
     const float takes_alpha = float(tcc != 0);
     const vec3 modulated = c.rgb * sampled.rgb / 128.0;
     const vec3 highlighted = modulated + c.a;
@@ -116,24 +116,24 @@ void main() {
         + highlight_alpha * at_two + decal_alpha * at_three;
 
     /* Untextured: the vertex's colour and alpha as they are. */
-    const float textured_weight = clamp(float(textured), 0.0, 1.0);
+    const float textured_weight = clamp(textured, 0.0, 1.0);
     vec3 colour = mix(c.rgb, chip_rgb, textured_weight);
     float out_alpha = mix(c.a, chip_alpha, textured_weight);
 
     /* COLCLAMP, then the fog mix. */
     colour = clamp(colour, 0.0, 255.0);
     out_alpha = clamp(out_alpha, 0.0, 255.0);
-    colour = mix(colour, mix(fog_colour, colour, v_fog), clamp(float(fog_enable), 0.0, 1.0));
+    colour = mix(colour, mix(fog_colour, colour, v_fog), clamp(fog_enable, 0.0, 1.0));
 
     /* The alpha test: the shader's only branch, ended by the discard. */
     const float fails = float(alpha_passes(out_alpha) != float(alpha_keep_failing != 0));
-    const bool failed = clamp(float(alpha_test), 0.0, 1.0) * fails != 0.0;
+    const bool failed = clamp(alpha_test, 0.0, 1.0) * fails != 0.0;
     if (failed) {
         discard;
     }
 
     /* The weight the blend cannot apply, cut as the chip cuts it: a step/mix chain. */
-    const float scale = float(source_scale);
+    const float scale = source_scale;
     vec3 rgb_s = colour;
     rgb_s = mix(rgb_s, min(floor(colour * floor(out_alpha + 0.01) / 128.0 + 0.001), 255.0), step(0.5, scale));
     rgb_s = mix(rgb_s, min(floor(colour * source_fix + 0.001), 255.0), step(1.5, scale));
