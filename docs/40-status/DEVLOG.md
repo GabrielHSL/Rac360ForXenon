@@ -2718,3 +2718,13 @@ Continuando a fatia (c), com o build do 360 em `OPENRAC_WORLD_360=ON`:
 - Próximos passos: levar o driver do mundo (o `frontend/world.cpp`, hoje só no build da
   janela) ao 360 sem SDL/imgui, ligá-lo ao `openrac_game_world_view`, e compilar os shaders da
   cena no subconjunto da xost.
+
+### O driver do mundo no 360: o que o build mostrou (sessão 92)
+
+O `frontend/world.cpp` (2979 linhas, o driver do mundo) foi tentado no build do 360 com a
+toolchain do console: ele só usa SDL em dois pontos (um include e um `SDL_IsMainThread` dentro
+do caminho `OPENRAC_VULKAN`, que o backend do replay não toma) e o overlay de debug em dois
+(todos guardados por `__XSDK__` agora). O que trava é a cadeia de includes do frontend da
+janela: `frontend.h` → `openrac/game_host.h` → ... → `platform/bindings.h`, que inclui
+`SDL3/SDL.h`. Levar o driver ao console é separar o frontend (janela) do mundo, um refactor
+próprio; a cena em si (`openrac_scene`, `openrac_scene_renderer`) já compila para o 360.

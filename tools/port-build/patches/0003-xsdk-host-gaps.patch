@@ -2527,6 +2527,57 @@ new file mode 100644
      }
  }
  
+--- a/port/game/common/frontend/world.cpp
++++ b/port/game/common/frontend/world.cpp
+@@ -30,7 +30,11 @@
+ #include <utility>
+ #include <vector>
+ 
++// The console has no SDL: its only use here is in the Vulkan renderer's path, which the
++// replay's backend does not take.
++#if !defined(__XSDK__)
+ #include <SDL3/SDL_init.h>
++#endif
+ 
+ #include "assets/disc/disc.h"
+ #include "assets/disc/level.h"
+@@ -46,7 +50,10 @@
+ #include "common/env.h"
+ #include "common/log.h"
+ #include "common/stats.h"
++// The debug overlay is the window's (Dear ImGui); the console has no use for it.
++#if !defined(__XSDK__)
+ #include "debug_overlay.h"
++#endif
+ #include "enhanced/renderer/atmosphere.h"
+ #include "enhanced/renderer/gtao.h"
+ #include "enhanced/renderer/texture_upscale.h"
+@@ -598,7 +605,9 @@ void use_level(int number) {
+     const LevelSources sources = level_sources(wanted);
+     const auto& dir = sources.dir;
+ 
++#if !defined(__XSDK__)
+     debug_overlay::dismiss("level");
++#endif
+     // A game whose levels are extracted for the port says so in its profile. The others (Deadlocked
+     // at its menus), and the title of a game whose boot program draws no world (Up Your Arsenal's,
+     // has_title_world), have no scenery to read: their whole picture is the 2D path, both its parts,
+@@ -638,6 +647,7 @@ void use_level(int number) {
+         log::warn("level {}: {} (extract it with extractor/extract.py port)", wanted, error);
+         // Said in the picture: the game goes on, its HUD over a black world, and a player takes
+         // that for the game being broken.
++#if !defined(__XSDK__)
+         debug_overlay::notify({
+             .id = "level",
+             .title = "This level's scenery could not be read, so the world is black",
+@@ -649,6 +659,7 @@ void use_level(int number) {
+             .tone = debug_overlay::Tone::Error,
+             .seconds = 0.0,
+         });
++#endif
+         run_graphics([&] {
+             g->render.renderer->add(
+                 std::make_unique<renderer::DirectRenderer>(
 --- a/port/game/common/include/openrac/frame.h
 +++ b/port/game/common/include/openrac/frame.h
 @@ -136,7 +136,7 @@ static inline void openrac_frame_anchor_at(gaddr cursor) {
