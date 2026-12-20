@@ -18,6 +18,8 @@ typedef union SDL_Event {
 } SDL_Event;
 
 typedef struct SDL_Haptic SDL_Haptic;
+typedef struct SDL_Window SDL_Window;
+typedef struct SDL_Renderer SDL_Renderer;
 
 // No keyboard on the console: every key reads up.
 static inline const unsigned char* SDL_GetKeyboardState(int* count) {

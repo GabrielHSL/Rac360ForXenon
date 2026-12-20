@@ -2737,3 +2737,12 @@ tipos que os headers compartilhados nomeiam - nada no 360 passa pelo SDL) e os g
 mundo) compila para `powerpc-xsdk-elf` com `-fsyntax-only`. O que falta para desenhá-lo no
 console é a sequência mínima da cena (carregar o nível, `LevelScene::upload`, camadas,
 câmera) ligada ao `openrac_game_world_view`.
+
+### A gravação do frame do mundo compila para o 360 (sessão 92)
+
+Com o stub do SDL ampliado (SDL_Window, SDL_Renderer), o `frontend/scene_frame.cpp` (1171
+linhas: a montagem do frame do mundo - câmera, buckets, gravação das camadas no renderer da
+cena) compila para `powerpc-xsdk-elf`, como o `world.cpp`. Os que ainda faltam no stub são
+os do laço da janela e do input (`frame.cpp`, `interpolation.cpp` pedem SDL_GetTicks e
+SDL_EVENT_QUIT; `input.cpp` pede a API de gamepad) - não o desenho do mundo, que no console
+lê o pad pelo xsdk.
