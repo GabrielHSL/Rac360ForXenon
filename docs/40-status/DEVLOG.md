@@ -2806,3 +2806,12 @@ Seguindo a fila dos shaders da cena: o `int` de bloco só existe no caminho HLSL
 no bloco (com o valor do `glUniform1i` gravado como float). O vertex do programa 1 passou do
 erro de int para `OpImageFetch` (`texelFetch` da paleta de joints), que a xsc deste xsdk não
 lê - o próximo caso. `vk_gl` e `direct_vk` do PC seguem PASS.
+
+O `texelFetch` saiu do `mesh.vert`: a paleta e a textura de luzes são lidas com `textureLod`
+no centro do texel, com os tamanhos em uniforms (`palette_size`, `light_size`) que o
+`level_renderer.cpp` põe onde liga as texturas (a paleta é 1024 x `m_palette_rows`, as luzes
+1024 x `m_light_texels / 1024`). O `bind_prepass_uniforms` deixou de ser estático para ler os
+membros. A xsc então recusou `CompositeConstruct` de inteiros (o `ivec2` da paleta, agora dois
+ints), depois `Bitcast` (`int(uvec)` dos joints - virou `int(float(...))`) e agora para em
+`OpConvertUToF`, que a xost também não lê. Cada limite é um caso; o do `uvec` dos joints
+provavelmente pede o renderer declarar o atributo como float.
