@@ -49,7 +49,7 @@
  if(OPENRAC_PORT_WINDOW)
    include(Window)
  endif()
-@@ -739,6 +767,174 @@ openrac_configure_gpu_tests(${openrac_parallel_gpu_tests})
+@@ -739,6 +767,183 @@ openrac_configure_gpu_tests(${openrac_parallel_gpu_tests})
  add_test(NAME gpu_test_config
           COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/tools/test_gpu_tests.py")
  
@@ -61,9 +61,9 @@
 +  set(openrac_gl360_dir "${CMAKE_CURRENT_SOURCE_DIR}/../tools/port-build/src/gl360")
 +  # Its own folder: the window build embeds its renderer shaders under generated/renderer_shaders.h.
 +  set(openrac_360_generated "${CMAKE_CURRENT_BINARY_DIR}/generated-replay")
-+  # The window build already embeds the renderer's shaders (Window.cmake), direct pair included;
++  # The window build and the world chain embed the renderer's shaders themselves (World.cmake);
 +  # the replay-only builds generate the direct text alone.
-+  if(NOT OPENRAC_SOFT_GL)
++  if(NOT OPENRAC_SOFT_GL AND NOT OPENRAC_WORLD_360)
 +  file(READ "${CMAKE_CURRENT_SOURCE_DIR}/renderer/shaders/direct.vert" openrac_direct_vert)
 +  file(READ "${CMAKE_CURRENT_SOURCE_DIR}/renderer/shaders/direct.frag" openrac_direct_frag)
 +  # The 360's own fragment shader, in the Xenos compiler's subset (vulkan4xenon's xost).
@@ -145,6 +145,15 @@
 +  endif()
 +  # The Vulkan raster (vk_gl.cpp) on the console: its GLSL compiler is glslang-xenon, and the
 +  # Vulkan is vulkan4xenon's.
++  # The 3D world drawn by the replay (tools/port-build/src/gl360/world_draw.cpp): the scene's
++  # renderer, which the world chain builds (World.cmake).
++  if(OPENRAC_WORLD_360)
++    target_sources(openrac_renderer_360 PRIVATE "${openrac_gl360_dir}/world_draw.cpp")
++    target_compile_definitions(openrac_renderer_360 PRIVATE OPENRAC_WORLD_360=1)
++    if(TARGET openrac_scene_renderer)
++      target_link_libraries(openrac_renderer_360 PRIVATE openrac_scene_renderer)
++    endif()
++  endif()
 +  if(OPENRAC_VK_GL AND XSDK)
 +    target_compile_definitions(openrac_renderer_360 PRIVATE OPENRAC_VK_GL=1)
 +    if(GLSLANG_XENON_DIR)
@@ -164,7 +173,7 @@
 +    openrac_common openrac_runtime openrac_sharp_cells openrac_renderer_graph)
 +  # The window build embeds the renderer's shaders itself (World.cmake); only the replay-only
 +  # build takes this small text.
-+  if(NOT OPENRAC_SOFT_GL AND NOT OPENRAC_PORT_WINDOW)
++  if(NOT OPENRAC_SOFT_GL AND NOT OPENRAC_PORT_WINDOW AND NOT OPENRAC_WORLD_360)
 +    target_link_libraries(openrac_renderer_360 PRIVATE openrac_renderer_360_shader_text)
 +  endif()
 +  openrac_warnings(openrac_renderer_360)
@@ -1362,7 +1371,7 @@
  // Reads the header of the SBlk block `block`. Throws when its version is not 1 to 3.
 --- a/port/cmake/Games.cmake
 +++ b/port/cmake/Games.cmake
-@@ -563,6 +563,23 @@ function(openrac_add_game config)
+@@ -563,6 +563,27 @@ function(openrac_add_game config)
        endif()
      endif()
      target_link_libraries(${target} PRIVATE openrac_${target_id}_game openrac_runtime openrac_mods)
@@ -1382,11 +1391,15 @@
 +      if(OPENRAC_GPU_PRESENT AND OPENRAC_VK_GL AND VULKAN4XENON_DIR)
 +        target_compile_definitions(${target} PRIVATE OPENRAC_GPU_PRESENT=1)
 +      endif()
++      # The world drawn through the replay at the game's world view (world_draw.h).
++      if(OPENRAC_WORLD_360)
++        target_compile_definitions(${target} PRIVATE OPENRAC_WORLD_360=1)
++      endif()
 +    endif()
      target_sources(${target} PRIVATE "${OPENRAC_GAME_DIR}/common/fixes.cpp" "${fixes_cpp}"
                                       ${program_sources} "${OPENRAC_GAME_DIR}/common/lib/kernel.c")
      target_include_directories(${target} PRIVATE "${OPENRAC_GAME_DIR}/common")
-@@ -650,6 +667,12 @@ function(openrac_add_game config)
+@@ -650,6 +671,12 @@ function(openrac_add_game config)
          target_compile_definitions(${target} PRIVATE OPENRAC_MOVIES=1)
        endif()
      endif()
@@ -1806,7 +1819,7 @@
 new file mode 100644
 --- /dev/null
 +++ b/port/cmake/World.cmake
-@@ -0,0 +1,452 @@
+@@ -0,0 +1,457 @@
 +# SPDX-License-Identifier: GPL-3.0-or-later
 +# Copyright (c) 2026 the OpenRAC contributors
 +#
@@ -1929,6 +1942,7 @@ new file mode 100644
 +  "${CMAKE_CURRENT_SOURCE_DIR}/enhanced/renderer/shaders/gtao_composite.frag"
 +  "${CMAKE_CURRENT_SOURCE_DIR}/renderer/shaders/direct.vert"
 +  "${CMAKE_CURRENT_SOURCE_DIR}/renderer/shaders/direct.frag"
++  "${CMAKE_CURRENT_SOURCE_DIR}/../tools/port-build/src/shaders/direct360.frag"
 +  "${CMAKE_CURRENT_SOURCE_DIR}/renderer/shaders/effect.vert"
 +  "${CMAKE_CURRENT_SOURCE_DIR}/renderer/shaders/effect_depth.frag"
 +  "${CMAKE_CURRENT_SOURCE_DIR}/renderer/shaders/shadow.vert"
@@ -2225,7 +2239,9 @@ new file mode 100644
 +# the tests): the console's entry point, developed where it can run and be seen.
 +# glslang compiles the GLSL at run time (the console's glslang-xenon); a window build declares it
 +# already (Dependencies.cmake), and here it is fetched when it isn't.
-+if(OPENRAC_VK_GL AND NOT TARGET glslang)
++# The window build fetches glslang later (Dependencies.cmake), which also makes
++# openrac_glslang: only a build without a window does it here.
++if(OPENRAC_VK_GL AND NOT OPENRAC_PORT_WINDOW AND NOT TARGET glslang)
 +  include(FetchContent)
 +  FetchContent_Declare(glslang
 +    GIT_REPOSITORY https://github.com/KhronosGroup/glslang.git
@@ -2257,8 +2273,10 @@ new file mode 100644
 +endif()
 +
 +# The shared shader source assembly (renderer, world and enhanced sources), which the renderers
-+# and the shader compiler link.
-+include(ShaderSources)
++# and the shader compiler link. The window build includes it itself, later (Window.cmake).
++if(NOT OPENRAC_PORT_WINDOW)
++  include(ShaderSources)
++endif()
 --- a/port/common/crash.cpp
 +++ b/port/common/crash.cpp
 @@ -1033,7 +1033,7 @@ void configure(
@@ -4222,7 +4240,7 @@ new file mode 100644
  
 --- a/port/game/common/program/game_host.cpp
 +++ b/port/game/common/program/game_host.cpp
-@@ -57,6 +57,12 @@
+@@ -57,6 +57,17 @@
  #include "scene/moby_pose.h"
  #include "settings.h"
  #endif
@@ -4231,11 +4249,16 @@ new file mode 100644
 +#endif
 +#if defined(OPENRAC_SOFT_REPLAY) || defined(OPENRAC_SOFT_GL)
 +#include "soft_present.h"
++#if defined(OPENRAC_WORLD_360)
++#include "world_draw.h"
++// The level program loaded (the frontend's own declaration): its number is the level's.
++extern "C" int openrac_game_loaded_overlay(void);
++#endif
 +#endif
  
  #ifndef OPENRAC_FRONTEND
  // A headless game has no enhanced simulation to replace the original water.
-@@ -100,7 +106,7 @@ namespace {
+@@ -100,7 +111,7 @@ namespace {
  // The game memory at `address` as a `T`, the address G (openrac/guest.h) gives, typed.
  template <typename T>
  T* guest_at(gaddr address) {
@@ -4244,7 +4267,28 @@ new file mode 100644
  }
  
  #ifdef OPENRAC_FRONTEND
-@@ -327,6 +333,10 @@ void openrac_game_dma_send(gaddr channel, gaddr tag) {
+@@ -281,6 +292,20 @@ void openrac_game_world_view(void) {
+                 std::span<const std::uint8_t>(ram, runtime::Memory::get().ram_size())
+             );
+         }
++#endif
++#if defined(OPENRAC_WORLD_360)
++        // The console draws the level's world through the replay's Vulkan backend, in the frame
++        // being drawn, from the game's camera towards the hero (world_draw.h).
++        float eye[3] = {0.0f, 0.0f, 0.0f};
++        float hero[3] = {0.0f, 0.0f, 0.0f};
++        if (openrac_game_camera_position != nullptr && openrac_game_camera_position(eye)
++            && openrac_game_hero_position != nullptr && openrac_game_hero_position(hero)) {
++            const char* error = nullptr;
++            if (!openrac::world::draw(openrac_game_loaded_overlay(), eye, hero, 384, 336, &error)
++                && error != nullptr) {
++                log::warn("world: {}", error);
++            }
++        }
+ #endif
+     });
+ }
+@@ -327,6 +352,10 @@ void openrac_game_dma_send(gaddr channel, gaddr tag) {
              // the middle of a frame) is not one.
              g_chain = tag;
              g_vsync_since_kick = false;
@@ -4255,7 +4299,7 @@ new file mode 100644
          }
  
          log::debug("frame {}: DMA chain at {:#010x} to channel {:#010x}", g_frame, tag, channel);
-@@ -360,6 +370,17 @@ void openrac_game_set_display(const openrac_game_display* d) {
+@@ -360,6 +389,17 @@ void openrac_game_set_display(const openrac_game_display* d) {
              // the game's copy of the draw buffer into the display was drawn from an empty texture over
              // the picture (the PAL game in its 60 Hz mode showed its menus over black), and the frame
              // the pause menu reads back came out 32 lines short (a black band at the bottom).
@@ -4273,7 +4317,7 @@ new file mode 100644
  #ifdef OPENRAC_FRONTEND
              // Display changes replace globals read by the pending snapshot, so drain it first.
              if (d->frame_width > 0 && d->height > 0 && frontend::finish_render()) {
-@@ -801,7 +822,14 @@ float openrac_game_picture_wider(void) {
+@@ -801,7 +841,14 @@ float openrac_game_picture_wider(void) {
              return frontend::picture_wider();
          }
  #endif
@@ -4288,7 +4332,7 @@ new file mode 100644
      });
  }
  
-@@ -901,7 +929,7 @@ void openrac_game_moby_chain(gaddr moby, gaddr marks) {
+@@ -901,7 +948,7 @@ void openrac_game_moby_chain(gaddr moby, gaddr marks) {
          for (std::size_t j = 0; j < count; ++j) {
              // A joint not marked keeps what the game wrote.
              if (mark[j] != 0) {
@@ -4297,7 +4341,7 @@ new file mode 100644
              }
          }
  #else
-@@ -1134,6 +1162,54 @@ void openrac_game_set_motors(int port, int small_motor, int large_motor) {
+@@ -1134,6 +1181,54 @@ void openrac_game_set_motors(int port, int small_motor, int large_motor) {
  
  int openrac_game_pad(int port, uint16_t* buttons, uint8_t analog[4]) {
      return c_boundary::call("openrac_game_pad", 0, [&]() -> int {
@@ -4352,7 +4396,7 @@ new file mode 100644
  #ifdef OPENRAC_FRONTEND
          // A window with the pad connected gives its state; anything else reads as no pad.
          if (g_window && frontend::pad(port, buttons, analog)) {
-@@ -1361,6 +1437,10 @@ void openrac_frame_picture_image(
+@@ -1361,6 +1456,10 @@ void openrac_frame_picture_image(
          (void)rect;
          (void)rgba;
          (void)blend;
@@ -14058,7 +14102,16 @@ new file mode 100644
          out = self.run_program({"a.c": """
 --- a/port/viewer/shaders/mesh.frag
 +++ b/port/viewer/shaders/mesh.frag
-@@ -114,30 +114,23 @@ bool platinum_surface() {
+@@ -26,6 +26,8 @@ in vec3 v_emission_colour;
+ in vec2 v_fog_w;
+ float v_fog;
+ 
++// Declared here as well as in the fur snippet: a variant may use it without that one.
++uniform int hero_fur_debug;
+ uniform sampler2D tex_T0;
+ uniform vec4 material_colour;
+ uniform int cutout;
+@@ -114,30 +116,23 @@ bool platinum_surface() {
      return platinum() && v_glow == 0;
  }
  
@@ -14093,7 +14146,7 @@ new file mode 100644
      vec3 eye_position = (view * vec4(v_world_position, 1.0)).xyz;
      vec3 to_eye = normalize(-eye_position);
      vec3 n = normalize(mat3(view) * v_normal);
-@@ -147,7 +140,8 @@ vec3 platinum_shine(vec3 rgb) {
+@@ -147,7 +142,8 @@ vec3 platinum_shine(vec3 rgb) {
      float highlight = pow(max(dot(n, half_way), 0.0), kPlatinumGloss);
      float rim = pow(1.0 - max(dot(n, to_eye), 0.0), 3.0);
      vec3 shine = kPlatinumShine * (kPlatinumHighlight * highlight + kPlatinumRim * rim);
@@ -14103,7 +14156,7 @@ new file mode 100644
  }
  
  // A mod's obsidian (OPENRAC_MOBY_MATERIAL_OBSIDIAN, interface 1.24): render-only, glossy black
-@@ -186,30 +180,21 @@ vec3 obsidian_glow() {
+@@ -186,30 +182,21 @@ vec3 obsidian_glow() {
  }
  
  vec4 obsidian_texel(vec4 texel) {
@@ -14139,7 +14192,7 @@ new file mode 100644
      vec3 eye_position = (view * vec4(v_world_position, 1.0)).xyz;
      vec3 to_eye = normalize(-eye_position);
      vec3 n = normalize(mat3(view) * v_normal);
-@@ -220,7 +205,11 @@ vec3 obsidian_shine(vec3 rgb) {
+@@ -220,7 +207,11 @@ vec3 obsidian_shine(vec3 rgb) {
      float highlight = pow(max(dot(n, half_way), 0.0), kObsidianGloss);
      vec3 inner = obsidian_glow() * (kObsidianInner * pow(facing, kObsidianInnerFalloff));
      vec3 rim = kObsidianEmber * (kObsidianRim * pow(1.0 - facing, 3.0));
@@ -14152,7 +14205,7 @@ new file mode 100644
  }
  
  // A mod's energy (OPENRAC_MOBY_MATERIAL_ENERGY, interface 1.25): render-only, the moby charged
-@@ -245,26 +234,26 @@ vec3 energy_rgb() {
+@@ -245,26 +236,26 @@ vec3 energy_rgb() {
  }
  
  vec4 energy_colour(vec4 c) {
@@ -14187,7 +14240,7 @@ new file mode 100644
  }
  
  // A mod's paint (OPENRAC_MOBY_MATERIAL_PAINT, interface 1.34): render-only, the moby repainted in
-@@ -325,37 +314,27 @@ vec3 paint_accent_rgb() {
+@@ -325,37 +316,27 @@ vec3 paint_accent_rgb() {
  }
  
  vec4 paint_texel(vec4 texel) {
@@ -14234,7 +14287,7 @@ new file mode 100644
      vec3 eye_position = (view * vec4(v_world_position, 1.0)).xyz;
      vec3 to_eye = normalize(-eye_position);
      vec3 n = normalize(mat3(view) * v_normal);
-@@ -365,7 +344,13 @@ vec3 paint_shine(vec3 rgb) {
+@@ -365,7 +346,13 @@ vec3 paint_shine(vec3 rgb) {
      float highlight = pow(max(dot(n, half_way), 0.0), kPaintGloss);
      float rim = pow(1.0 - max(dot(n, to_eye), 0.0), kPaintRimFalloff);
      vec3 glow = v_mod_rgb * (kPaintRim * paint_level() * rim);
@@ -14249,7 +14302,7 @@ new file mode 100644
  }
  
  // A mod's material on the texel, the colour and the lit colour: platinum's, obsidian's, energy's
-@@ -521,10 +506,7 @@ vec3 retail_ambient_floor(vec3 indirect, vec3 ambient) {
+@@ -521,10 +508,7 @@ vec3 retail_ambient_floor(vec3 indirect, vec3 ambient) {
      const vec3 luma = vec3(0.2126, 0.7152, 0.0722);
      float wanted = dot(floor_linear, luma);
      float deficit = wanted - dot(indirect, luma) / 3.14159265359;
@@ -14261,7 +14314,7 @@ new file mode 100644
  }
  
  vec3 standard_surface(vec3 diffuse, vec3 albedo, vec3 indirect, vec3 n, vec3 toward_camera,
-@@ -542,9 +524,6 @@ vec3 standard_surface(vec3 diffuse, vec3 albedo, vec3 indirect, vec3 n, vec3 tow
+@@ -542,9 +526,6 @@ vec3 standard_surface(vec3 diffuse, vec3 albedo, vec3 indirect, vec3 n, vec3 tow
      float roughness = optics.x;
      float nv = dot(n, eye);
      vec3 base = diffuse * (1. - metallic) * (vec3(1.) - surface_fresnel(nv, f0));
@@ -14271,7 +14324,7 @@ new file mode 100644
      vec3 broad = max(indirect, vec3(0.)) / 3.14159265359 * surface_fresnel(nv, f0);
      vec3 specular = environment_specular_surface_frame(v_world_position, v_world_position + receiver_normal * .5, receiver_normal, n, eye, nv, roughness, f0, broad)
          + surface_specular_direct(v_world_position, n, eye, selector, visibility,
-@@ -553,7 +532,7 @@ vec3 standard_surface(vec3 diffuse, vec3 albedo, vec3 indirect, vec3 n, vec3 tow
+@@ -553,7 +534,7 @@ vec3 standard_surface(vec3 diffuse, vec3 albedo, vec3 indirect, vec3 n, vec3 tow
          * smoothstep(.35, .65, roughness) * (1. - metallic);
      vec3 reflection_colour = mix(vec3(1.), clamp(albedo, 0., 1.), grazing_tint);
      vec3 tint = metal_packet ? object_reflection_tint.rgb : material_dielectric_tint;
@@ -14280,7 +14333,7 @@ new file mode 100644
  }
  
  vec3 probe_surface(vec4 texel, vec3 original) {
-@@ -561,9 +540,6 @@ vec3 probe_surface(vec4 texel, vec3 original) {
+@@ -561,9 +542,6 @@ vec3 probe_surface(vec4 texel, vec3 original) {
      cloud_sun_attenuation = 1.0;
  #endif
  #ifdef OPENRAC_HERO_FUR
@@ -14290,7 +14343,7 @@ new file mode 100644
  #endif
      if (v_glow != 0 || probe_effect != 0
          || (probe_receiver == 2 && v_probe_selector.w > 1.5)) {
-@@ -822,7 +798,7 @@ vec3 probe_surface(vec4 texel, vec3 original) {
+@@ -822,7 +800,7 @@ vec3 probe_surface(vec4 texel, vec3 original) {
              fur_surface, v_world_position, fallback ? vec3(0.) : indirect, albedo);
      }
  #endif
@@ -14299,7 +14352,7 @@ new file mode 100644
  }
  
  #else
-@@ -947,13 +923,13 @@ void main() {
+@@ -947,13 +925,13 @@ void main() {
          // FP32 inputs and only two multiplies: narrowing adds packing cost on the measured GPU.
          vec4 c = mod_colour(texel * v_colour * material_colour);
  #ifndef OPENRAC_COLOUR_SPECIALISED
@@ -14315,7 +14368,7 @@ new file mode 100644
                  discard;
              }
              rgb = min(c.rgb, vec3(1.0));
-@@ -964,7 +940,7 @@ void main() {
+@@ -964,7 +942,7 @@ void main() {
          {
  #ifndef OPENRAC_COLOUR_SPECIALISED
              // Glow blends every texel at its alpha; the solid pass omits part-transparent texels.
@@ -14500,23 +14553,24 @@ new file mode 100644
          // MobyProc's pull toward the camera (GS Z + 1000 Q): a little nearer, so the shine is not
 --- a/port/viewer/shaders/mesh_depth.frag
 +++ b/port/viewer/shaders/mesh_depth.frag
-@@ -18,6 +18,10 @@ uniform int opacity_split;
+@@ -18,6 +18,11 @@ uniform int opacity_split;
  in vec3 v_surface_normal;
  in vec3 v_surface_position;
  layout(location = 0) out vec4 surface_normal;
 +#else
 +// The pass writes depth alone, but the Xenos compiler fails on a fragment shader with no colour
-+// output at all: this one writes a cleared colour (the target's colour is not read).
-+layout(location = 0) out vec4 depth_colour;
++// output at all: this one writes a cleared colour (the target's colour is not read). It keeps the
++// normals variant's name, which the shader variants look for.
++layout(location = 0) out vec4 surface_normal;
  #endif
  void main() {
  #ifdef OPENRAC_DEPTH_NORMALS
-@@ -46,5 +50,7 @@ void main() {
+@@ -46,5 +51,7 @@ void main() {
          vec3 normal = orient_shading_normal(v_surface_normal, geometric, -v_surface_position);
          surface_normal = vec4(normal * 0.5 + 0.5, 1);
      }
 +#else
-+    depth_colour = vec4(0.0);
++    surface_normal = vec4(0.0);
  #endif
  }
 --- a/port/viewer/shaders/mesh_depth.vert

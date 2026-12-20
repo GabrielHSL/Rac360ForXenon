@@ -2875,3 +2875,15 @@ Console 2026-12-20 (XEX sem o readback no presente): o desenho por frame caiu de
 para 0,5-7,2 ms (25 medições, pior caso 7,2 ms), sem crash e sem falta de memória. O presente
 na GPU amostra a imagem do raster direto, então o tick não sincroniza mais com a GPU para
 trazer o quadro de volta.
+
+### O mundo 3D no jogo do 360: o gancho e o XEX (sessão 92)
+
+O driver do mundo virou biblioteca (`world_draw.{h,cpp}`: carrega o nível uma vez, desenha as
+camadas a cada frame) e o `openrac_game_world_view` o chama no build do 360 com
+`OPENRAC_WORLD_360`, com a câmera e a posição do herói que o jogo expõe e o nível carregado
+(`openrac_game_loaded_overlay`). O CMake liga `world_draw.cpp` ao `openrac_renderer_360` e a
+cadeia da cena ao jogo. O `default.xex` foi reempacotado com o mundo dentro (32.186.368 bytes).
+Pelo caminho: o `mesh_depth.frag` sem normais escreve `surface_normal` (o nome que as variantes
+do port procuram), e o `hero_fur_debug` é declarado no `mesh.frag` (uma variante o usava sem o
+trecho da fur). O build do PC com janela linka com `OPENRAC_VULKAN=OFF` (o pacote de shaders
+Vulkan do port tem problemas latentes que o cache escondia; não é o caminho do 360).
