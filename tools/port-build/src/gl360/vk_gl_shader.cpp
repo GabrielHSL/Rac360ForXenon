@@ -15,6 +15,7 @@
 #include "renderer/gl/gl.h"
 #include "renderer/gl/shader.h"
 #include "renderer/gl/shader_precision.h"
+#include "renderer/gl/shader_sources.h"
 
 namespace openrac::renderer {
 
@@ -45,9 +46,13 @@ bool Shader::build(
     const GLuint vertex_shader = glCreateShader(GL_VERTEX_SHADER);
     const GLuint fragment_shader = glCreateShader(GL_FRAGMENT_SHADER);
     // The renderer's shaders use the precision aliases (mp_*): the Xenos has no FP16 arithmetic,
-    // so they are the float ones.
+    // so they are the float ones. The fragment's helper marker is swapped as the port does
+    // (shader_sources.h), and an enhanced build gets its define.
+    const bool enhanced = enhanced_rendering_available();
     const std::string vertex_text = shader_precision_source(vertex, false);
-    const std::string fragment_text = shader_precision_source(fragment, false);
+    const std::string fragment_text = shader_precision_source(
+        shader_fragment_source(shader_enhanced_source(fragment, enhanced), enhanced), false
+    );
     const char* const vertex_source = vertex_text.c_str();
     const char* const fragment_source = fragment_text.c_str();
     glShaderSource(vertex_shader, 1, &vertex_source, nullptr);

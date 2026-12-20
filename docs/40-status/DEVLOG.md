@@ -2761,3 +2761,14 @@ lê o pad pelo xsdk.
   vez; `vk_gl` e `direct_vk` do PC seguem PASS.
 - Próximo bloqueio: a composição do texto dos shaders da cena (o renderer injeta helpers como o
   `upscaled_texture_colours.glsl`), que o driver ainda passa cru.
+
+### O mundo 3D desenhado pelo vk_gl (sessão 92)
+
+O driver `world_vk` desenhou o nível pelo backend Vulkan no host (lavapipe):
+- nível 99: 118294 pixels acesos de 229376;
+- nível 0 (Metropolis): 68808 acesos, com as texturas e a geometria do nível visíveis
+  (`/tmp/opencode/world00.png`).
+A composição que faltava era a da classe Shader: o marcador do `upscaled_texture_colours` é
+trocado pelo helper (`shader_sources.h`), como o `shader.cpp` do port faz, e o dump de GLSL
+passou a sair também quando a compilação falha. A câmera do driver é uma heurística pelos
+limites do nível: a vista correta (a câmera do jogo) é o próximo ajuste.
