@@ -26,6 +26,12 @@ Atualizado em: **2026-12-19**
      jogo para o teste. Falta compartilhar o dispositivo Vulkan com o `vk_present` (o quadro
      fica na GPU de ponta a ponta, sem o readback) e depois (c) o renderer da cena no mesmo
      backend.
+  1b. **A próxima run: terminar as etapas 2 e 3 do mundo.** Etapa 2 (em andamento): o driver
+     do mundo (`frontend/world.cpp` e `frontend/scene_frame.cpp`) já compila para o 360 com o
+     stub do SDL (`tools/port-build/src/sdl360`); falta o ponto de entrada que chama a
+     gravação do frame da cena a partir do `openrac_game_world_view` com um estado mínimo.
+     Etapa 3: os shaders da cena (mesh, céu, sombras, paleta) no subconjunto da xost, pelo
+     mesmo ciclo de depuração do par direto (`OPENRAC_VK_GL_DUMP` + `xsc` do host).
   2. **P32**: os números do console estão no log - desenho 0,2-0,5 ms na maioria dos frames,
      picos de 50/103/152 ms nos frames de muita rasterização (28k-110k fragmentos). O alvo é
      tirar o desenho do PPE (a fatia (b)).
