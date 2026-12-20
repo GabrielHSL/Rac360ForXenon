@@ -2645,3 +2645,14 @@ vulkan4xenon, 3 swapchain images`), o glslang-xenon compilou o vertex (1304 us) 
 dos uniforms do programa (arredondado a 16, com aviso se passar de 128). Com isso o par
 inteiro compila na xost do host (vertex `ok`, fragment `ok` 3 recursos 25 needs), `vk_gl` e
 `direct_vk` do PC seguem PASS, e o `default.xex` foi reempacotado (30.588.928 bytes).
+
+Console 2026-12-20 (XEX com o par no subconjunto): o par linkou e o presente assumiu, mas a
+imagem era uma cor só (rosa na tela; o mapa de cor todo R, checksum constante, 129024 pixels
+"lit" em todo frame) - a imagem da tela nunca era escrita. Causa achada na fonte da
+vulkan4xenon (`src/queue.c`, `apply_viewport`): com altura de viewport negativa (o meu jeito de
+emular o NDC y-up do GL) ela cruza o viewport com o scissor supondo altura positiva e o
+scissor sai vazio (`top` 448, `bottom` 0) - nada rasteriza. Correção: o viewport volta a ser
+positivo (coordenadas do Vulkan) e a inversão do y foi para o vertex shader, com o front face
+invertido em compensação (a inversão troca o winding) e o culling do GL honrado no pipeline.
+`vk_gl` e `direct_vk` do PC seguem PASS (o sprite cai no mesmo lugar), e o `default.xex` foi
+reempacotado (30.588.928 bytes).

@@ -429,8 +429,9 @@ std::string vulkan_source(const std::string& source, const std::map<std::string,
         prologue += "vec4 openrac_position;\n";
         text = std::regex_replace(text, position, "openrac_position");
         text = std::regex_replace(text, entry, "void openrac_main()");
-        text += "\nvoid main() {\n    openrac_main();\n    gl_Position = vec4(openrac_position.xy, "
-                "(openrac_position.z + openrac_position.w) * 0.5, openrac_position.w);\n}\n";
+        text += "\nvoid main() {\n    openrac_main();\n    gl_Position = vec4(openrac_position.x, "
+                "-openrac_position.y, (openrac_position.z + openrac_position.w) * 0.5, "
+                "openrac_position.w);\n}\n";
     }
 
     const std::size_t line = text.find('\n');
@@ -965,6 +966,9 @@ struct PipelineKey {
     bool depth_test = false;
     bool depth_write = false;
     unsigned colour_mask = 0;
+    bool cull_face = false;
+    unsigned cull_mode = 0;
+    unsigned front_face = 0;
 
     bool operator<(const PipelineKey& other) const {
         const auto rank = [](const PipelineKey& key) {
@@ -981,7 +985,10 @@ struct PipelineKey {
                 key.depth_func,
                 key.depth_test,
                 key.depth_write,
-                key.colour_mask
+                key.colour_mask,
+                key.cull_face,
+                key.cull_mode,
+                key.front_face
             };
         };
         return rank(*this) < rank(other);
@@ -1021,6 +1028,9 @@ VkPipeline pipeline_for(VkRenderPass pass, VkPrimitiveTopology topology) {
     key.depth_write = st.depth_mask;
     key.colour_mask = static_cast<unsigned>(st.colour_mask[0]) | static_cast<unsigned>(st.colour_mask[1]) << 1
         | static_cast<unsigned>(st.colour_mask[2]) << 2 | static_cast<unsigned>(st.colour_mask[3]) << 3;
+    key.cull_face = st.cull_face_on;
+    key.cull_mode = st.cull_face;
+    key.front_face = st.front_face;
     if (const auto found = pipelines().find(key); found != pipelines().end()) {
         return found->second;
     }
@@ -1059,8 +1069,13 @@ VkPipeline pipeline_for(VkRenderPass pass, VkPrimitiveTopology topology) {
     const VkPipelineRasterizationStateCreateInfo raster = {
         .sType = VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO,
         .polygonMode = VK_POLYGON_MODE_FILL,
-        .cullMode = st.cull_face_on ? VK_CULL_MODE_BACK_BIT : VK_CULL_MODE_NONE,
-        .frontFace = VK_FRONT_FACE_COUNTER_CLOCKWISE,
+        .cullMode = !st.cull_face_on ? VK_CULL_MODE_NONE
+            : st.cull_face == GL_FRONT     ? VK_CULL_MODE_FRONT_BIT
+                                          : VK_CULL_MODE_BACK_BIT,
+        // The vertex shader flips y, which reverses a triangle's winding: GL's front face is
+        // seen as the other.
+        .frontFace = st.front_face == GL_CCW ? VK_FRONT_FACE_CLOCKWISE
+                                            : VK_FRONT_FACE_COUNTER_CLOCKWISE,
         .lineWidth = 1.0f,
     };
     const VkPipelineMultisampleStateCreateInfo multisample = {
@@ -2575,13 +2590,13 @@ void glDrawArrays(GLenum mode, GLint first, GLsizei count) {
         return;
     }
 
-    // The viewport and scissor as GL set them. The negative height turns Vulkan's y down back
-    // into GL's y up (the port's shaders are written for GL), inside the same rectangle.
+    // The viewport and scissor as GL set them, in Vulkan's coordinates (the y flip of GL's NDC is
+    // in the vertex shader: vulkan4xenon's scissor takes no negative viewport height).
     const VkViewport viewport = {
         static_cast<float>(st.viewport[0]),
-        static_cast<float>(st.height - st.viewport[1]),
+        static_cast<float>(st.height - st.viewport[1] - st.viewport[3]),
         static_cast<float>(st.viewport[2]),
-        -static_cast<float>(st.viewport[3]),
+        static_cast<float>(st.viewport[3]),
         0.0f,
         1.0f,
     };
