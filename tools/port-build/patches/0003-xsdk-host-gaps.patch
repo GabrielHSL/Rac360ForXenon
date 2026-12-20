@@ -1543,10 +1543,22 @@
  
  # ---- renderer/ui (renderer/README.md, "ui/") ----
  # What the program draws over the game's picture with the renderer's GL: Dear ImGui's draw lists on
-@@ -377,136 +265,8 @@ endif()
- openrac_warnings(openrac_enhanced_textures)
+@@ -365,259 +253,14 @@ target_link_libraries(openrac_renderer_ui PUBLIC openrac_renderer openrac_platfo
+   openrac_overlay_images PRIVATE openrac_imgui openrac_nanosvg)
+ openrac_warnings(openrac_renderer_ui)
  
- 
+-# Optional upscaled texture colours: the normal renderer only owns the provider interface.
+-add_library(openrac_enhanced_textures STATIC enhanced/renderer/texture_upscale.cpp)
+-openrac_embed_shaders(openrac_enhanced_textures enhanced_texture openrac::enhanced
+-  "${CMAKE_CURRENT_SOURCE_DIR}/enhanced/renderer/shaders/texture_upscale.comp")
+-target_link_libraries(openrac_enhanced_textures PUBLIC openrac_renderer)
+-if(OPENRAC_VULKAN AND OPENRAC_ENHANCED_RENDERING)
+-  target_compile_definitions(openrac_enhanced_textures PRIVATE OPENRAC_VULKAN=1)
+-  target_link_libraries(openrac_enhanced_textures PRIVATE openrac_renderer_vulkan)
+-endif()
+-openrac_warnings(openrac_enhanced_textures)
+-
+-
 -# ---- the world's renderers: renderer/world, shaders in renderer/shaders/world ----
 -file(GLOB world_sources CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/renderer/world/*.cpp")
 -if(world_sources)
@@ -1572,7 +1584,7 @@
 -else()
 -  target_compile_options(openrac_viewer_third_party PRIVATE -w)
 -endif()
--
+ 
 -# ---- the scene (scene/README.md) ----
 -# A level from the editor's export, the live mobys' poses and shadows read from game memory, and the
 -# frames written to PNG: CPU work only, so the probe tools link it without a graphics context.
@@ -1590,7 +1602,7 @@
 -  $<$<CXX_COMPILER_ID:Clang,AppleClang,GNU>:-frounding-math>
 -  $<$<CXX_COMPILER_ID:MSVC>:/fp:strict>)
 -openrac_add_test(material_catalog SOURCES tests/material_catalog_test.cpp LIBS openrac_materials)
--
+ 
 -add_library(openrac_scene STATIC
 -  scene/hero_shadow.cpp
 -  scene/level.cpp
@@ -1622,7 +1634,7 @@
 -openrac_add_test(material_bindings SOURCES tests/material_bindings_test.cpp LIBS openrac_scene)
 -openrac_add_test(prop_rig LIBS openrac_scene)
 -openrac_add_test(moby_skin LIBS openrac_scene)
- 
+-
 -# Scene conversion/fingerprinting is shared by activation checks and the
 -# offline tool. It contains no Embree calls and is available in normal builds.
 -add_library(openrac_probe_scene STATIC
@@ -1680,10 +1692,121 @@
  
  # The enhanced renderer's lighting of a level (enhanced/viewer/): the probe lighting, the probe
  # selection and the early lighting, registered with the scene's lighting hook (scene_lighting.h),
+ # with their embedded shaders (enhanced_viewer_shaders.h). Above the scene: it links the scene
+ # renderer, never the other way round.
+-add_library(openrac_enhanced_viewer STATIC
+-  enhanced/viewer/area_light_overlay.cpp
+-  enhanced/viewer/medial_axis_overlay.cpp
+-  enhanced/viewer/probe_volume_overlay.cpp
+-  enhanced/renderer/atmosphere.cpp
+-  enhanced/renderer/water.cpp
+-  enhanced/renderer/water_float.cpp
+-  enhanced/renderer/water_asset.cpp
+-  enhanced/renderer/water_resources.cpp
+-  enhanced/renderer/water_simulation.cpp
+-  enhanced/renderer/water_dispatch.cpp
+-  enhanced/renderer/water_graph.cpp
+-  enhanced/renderer/water_simulation_graph.cpp
+-  enhanced/renderer/wetness.cpp
+-    enhanced/renderer/material_runtime.cpp
+-    enhanced/renderer/material_response.cpp
+-    enhanced/renderer/foliage.cpp
+-  enhanced/renderer/fur.cpp
+-  enhanced/renderer/fur_profile.cpp
+-  enhanced/renderer/fur_map.cpp
+-  enhanced/renderer/fur_detail.cpp
+-  enhanced/renderer/water_mesh.cpp
+-  enhanced/renderer/water_mesh_gpu.cpp
+-  enhanced/viewer/early_lighting.cpp
+-  enhanced/viewer/probe_lighting.cpp
+-  enhanced/viewer/environment_lighting.cpp
+-  enhanced/viewer/environment_overlay.cpp
+-  enhanced/viewer/environment_selection.cpp
+-  enhanced/renderer/reflection_material.cpp
+-  enhanced/viewer/probe_selection.cpp
+-  enhanced/viewer/probe_selection_graph.cpp
+-  enhanced/viewer/probe_sphere_culling.cpp
+-  enhanced/viewer/probe_sphere_instances.cpp
+-  enhanced/renderer/local_lights.cpp
+-  enhanced/viewer/scene_lighting.cpp
+-)
+-if(OPENRAC_LIGHT_AUTHORING)
+-  target_sources(openrac_enhanced_viewer PRIVATE
+-    enhanced/lighting/object_lights.cpp
+-    enhanced/lighting/object_lights_io.cpp
+-    enhanced/lighting/object_lights_runtime.cpp
+-    enhanced/viewer/object_preview_lighting.cpp
+-  )
+-endif()
+-openrac_embed_shaders(openrac_enhanced_viewer enhanced_viewer openrac::lighting
+-  "${CMAKE_CURRENT_SOURCE_DIR}/enhanced/viewer/shaders/environment_preview.vert"
+-  "${CMAKE_CURRENT_SOURCE_DIR}/enhanced/viewer/shaders/environment_preview.frag"
+-  "${CMAKE_CURRENT_SOURCE_DIR}/enhanced/viewer/shaders/environment_selection.comp"
+-  "${CMAKE_CURRENT_SOURCE_DIR}/enhanced/viewer/shaders/thin_glass.glsl"
+-  "${CMAKE_CURRENT_SOURCE_DIR}/scene/shaders/glass_composite.glsl"
+-  "${CMAKE_CURRENT_SOURCE_DIR}/enhanced/renderer/shaders/water.comp"
+-  "${CMAKE_CURRENT_SOURCE_DIR}/enhanced/renderer/shaders/wetness.comp"
+-  "${CMAKE_CURRENT_SOURCE_DIR}/enhanced/renderer/shaders/foliage.glsl"
+-  "${CMAKE_CURRENT_SOURCE_DIR}/enhanced/renderer/shaders/fur.glsl"
+-  "${CMAKE_CURRENT_SOURCE_DIR}/enhanced/renderer/shaders/fur_vertex.glsl"
+-  "${CMAKE_CURRENT_SOURCE_DIR}/enhanced/renderer/shaders/fur_shell.glsl"
+-  "${CMAKE_CURRENT_SOURCE_DIR}/enhanced/renderer/shaders/fur_detail.glsl"
+-  "${CMAKE_CURRENT_SOURCE_DIR}/enhanced/renderer/shaders/fur_lighting.glsl"
+-  "${CMAKE_CURRENT_SOURCE_DIR}/enhanced/renderer/shaders/fur_environment.glsl"
+-  "${CMAKE_CURRENT_SOURCE_DIR}/enhanced/renderer/shaders/water_lighting.comp"
+-  "${CMAKE_CURRENT_SOURCE_DIR}/enhanced/renderer/shaders/shading_brdf.glsl"
+-  "${CMAKE_CURRENT_SOURCE_DIR}/enhanced/renderer/shaders/local_lights.glsl"
+-  "${CMAKE_CURRENT_SOURCE_DIR}/enhanced/renderer/shaders/local_lights.comp"
+-  "${CMAKE_CURRENT_SOURCE_DIR}/enhanced/renderer/shaders/water.glsl"
+-  "${CMAKE_CURRENT_SOURCE_DIR}/enhanced/renderer/shaders/water_transmission.glsl"
+-  "${CMAKE_CURRENT_SOURCE_DIR}/enhanced/renderer/shaders/environment.glsl"
+-  "${CMAKE_CURRENT_SOURCE_DIR}/enhanced/renderer/shaders/atmosphere_transport.glsl"
+-  "${CMAKE_CURRENT_SOURCE_DIR}/enhanced/renderer/shaders/atmosphere_sample.glsl"
+-  "${CMAKE_CURRENT_SOURCE_DIR}/enhanced/renderer/shaders/atmosphere_lighting.glsl"
+-  "${CMAKE_CURRENT_SOURCE_DIR}/enhanced/renderer/shaders/atmosphere.comp"
+-  "${CMAKE_CURRENT_SOURCE_DIR}/enhanced/renderer/shaders/atmosphere_sky.frag"
+-  "${CMAKE_CURRENT_SOURCE_DIR}/enhanced/renderer/shaders/water_vertex.glsl"
+-  "${CMAKE_CURRENT_SOURCE_DIR}/enhanced/renderer/shaders/water_displacement.glsl"
+-  "${CMAKE_CURRENT_SOURCE_DIR}/enhanced/renderer/shaders/water_float.glsl"
+-  "${CMAKE_CURRENT_SOURCE_DIR}/enhanced/renderer/shaders/water_float.comp"
+-  "${CMAKE_CURRENT_SOURCE_DIR}/enhanced/renderer/shaders/water_uv.glsl"
+-  "${CMAKE_CURRENT_SOURCE_DIR}/enhanced/renderer/shaders/water_mesh.glsl"
+-  "${CMAKE_CURRENT_SOURCE_DIR}/enhanced/renderer/shaders/water_uv.comp"
+-  "${CMAKE_CURRENT_SOURCE_DIR}/enhanced/renderer/shaders/water_swell.glsl"
+-  "${CMAKE_CURRENT_SOURCE_DIR}/enhanced/renderer/shaders/ocean_fft.comp"
+-  "${CMAKE_CURRENT_SOURCE_DIR}/enhanced/renderer/shaders/water_window.glsl"
+-  "${CMAKE_CURRENT_SOURCE_DIR}/enhanced/renderer/shaders/water_window.comp"
+-  "${CMAKE_CURRENT_SOURCE_DIR}/enhanced/viewer/shaders/early_lighting.comp"
+-  "${CMAKE_CURRENT_SOURCE_DIR}/enhanced/viewer/shaders/cloud_shadows.glsl"
+-  "${CMAKE_CURRENT_SOURCE_DIR}/enhanced/viewer/shaders/probe_selection.comp"
+-  "${CMAKE_CURRENT_SOURCE_DIR}/enhanced/viewer/shaders/early_lighting.glsl"
+-  "${CMAKE_CURRENT_SOURCE_DIR}/enhanced/lighting/probes.glsl"
+-  "${CMAKE_CURRENT_SOURCE_DIR}/enhanced/viewer/shaders/probe_spheres.vert"
+-  "${CMAKE_CURRENT_SOURCE_DIR}/enhanced/viewer/shaders/probe_spheres.comp"
+-  "${CMAKE_CURRENT_SOURCE_DIR}/enhanced/viewer/shaders/probe_spheres.frag"
+-)
+-target_link_libraries(openrac_enhanced_viewer PUBLIC openrac_scene_renderer openrac_probe_scene)
+-# Authored UV regions contain no retail texture pixels; the maps are generated at level load.
+-# One profile a game: Ratchet & Clank's and Going Commando's bodies.
+-set(fur_profile "${CMAKE_CURRENT_SOURCE_DIR}/enhanced/lighting/profiles/rac1/fur.json")
+-set(fur_profile_rac2 "${CMAKE_CURRENT_SOURCE_DIR}/enhanced/lighting/profiles/rac2/fur.json")
+-file(READ "${fur_profile}" fur_profile_text)
+-file(READ "${fur_profile_rac2}" fur_profile_rac2_text)
+-set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${fur_profile}" "${fur_profile_rac2}")
+-file(CONFIGURE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/generated/fur_profile_data.h"
+-  CONTENT "#pragma once\nnamespace openrac::enhanced { inline constexpr char kRac1FurProfile[] = R\"json(${fur_profile_text})json\"; inline constexpr char kRac2FurProfile[] = R\"json(${fur_profile_rac2_text})json\"; }\n" @ONLY)
+-if(OPENRAC_VULKAN)
+-  target_link_libraries(openrac_enhanced_viewer PRIVATE openrac_renderer_vulkan)
+-  target_compile_definitions(openrac_enhanced_viewer PRIVATE OPENRAC_VULKAN=1)
+-endif()
+-openrac_warnings(openrac_enhanced_viewer)
+ 
+ if(OPENRAC_VULKAN AND OPENRAC_ENHANCED_RENDERING)
+   if(OPENRAC_LIGHT_AUTHORING)
 new file mode 100644
 --- /dev/null
 +++ b/port/cmake/World.cmake
-@@ -0,0 +1,267 @@
+@@ -0,0 +1,407 @@
 +# SPDX-License-Identifier: GPL-3.0-or-later
 +# Copyright (c) 2026 the OpenRAC contributors
 +#
@@ -1837,6 +1960,27 @@ new file mode 100644
 +  openrac_warnings(openrac_renderer_world)
 +  openrac_add_module_tests(world openrac_renderer_world openrac_platform)
 +endif()
++# cgltf and stb: the viewer's mesh and PNG readers, fetched here when the window build's
++# Dependencies.cmake did not (a console build).
++if(NOT TARGET openrac_cgltf)
++  include(FetchContent)
++  FetchContent_Declare(cgltf
++    GIT_REPOSITORY https://github.com/jkuhlmann/cgltf.git
++    GIT_TAG v1.15
++    GIT_SHALLOW TRUE
++  )
++  # stb has no releases; a commit is pinned (2026-08-01, stb_image 2.30).
++  FetchContent_Declare(stb
++    GIT_REPOSITORY https://github.com/nothings/stb.git
++    GIT_TAG 2c980bb59875b0d32144a71867fbdebb2f77cd20
++  )
++  FetchContent_MakeAvailable(cgltf stb)
++  add_library(openrac_cgltf INTERFACE)
++  target_include_directories(openrac_cgltf SYSTEM INTERFACE "${cgltf_SOURCE_DIR}")
++  add_library(openrac_stb INTERFACE)
++  target_include_directories(openrac_stb SYSTEM INTERFACE "${stb_SOURCE_DIR}")
++endif()
++
 +# ---- cgltf and stb ----
 +# Compiled once, as C, without the port's warnings: the scene reads its GLB meshes and PNG textures
 +# with them, and writes its screenshots.
@@ -1951,6 +2095,125 @@ new file mode 100644
 +  target_compile_definitions(openrac_scene_renderer PRIVATE OPENRAC_VULKAN=1)
 +endif()
 +openrac_warnings(openrac_scene_renderer)
++
++# Optional upscaled texture colours: the normal renderer only owns the provider interface.
++add_library(openrac_enhanced_textures STATIC enhanced/renderer/texture_upscale.cpp)
++openrac_embed_shaders(openrac_enhanced_textures enhanced_texture openrac::enhanced
++  "${CMAKE_CURRENT_SOURCE_DIR}/enhanced/renderer/shaders/texture_upscale.comp")
++target_link_libraries(openrac_enhanced_textures PUBLIC openrac_renderer)
++if(OPENRAC_VULKAN AND OPENRAC_ENHANCED_RENDERING)
++  target_compile_definitions(openrac_enhanced_textures PRIVATE OPENRAC_VULKAN=1)
++  target_link_libraries(openrac_enhanced_textures PRIVATE openrac_renderer_vulkan)
++endif()
++openrac_warnings(openrac_enhanced_textures)
++
++
++add_library(openrac_enhanced_viewer STATIC
++  enhanced/viewer/area_light_overlay.cpp
++  enhanced/viewer/medial_axis_overlay.cpp
++  enhanced/viewer/probe_volume_overlay.cpp
++  enhanced/renderer/atmosphere.cpp
++  enhanced/renderer/water.cpp
++  enhanced/renderer/water_float.cpp
++  enhanced/renderer/water_asset.cpp
++  enhanced/renderer/water_resources.cpp
++  enhanced/renderer/water_simulation.cpp
++  enhanced/renderer/water_dispatch.cpp
++  enhanced/renderer/water_graph.cpp
++  enhanced/renderer/water_simulation_graph.cpp
++  enhanced/renderer/wetness.cpp
++    enhanced/renderer/material_runtime.cpp
++    enhanced/renderer/material_response.cpp
++    enhanced/renderer/foliage.cpp
++  enhanced/renderer/fur.cpp
++  enhanced/renderer/fur_profile.cpp
++  enhanced/renderer/fur_map.cpp
++  enhanced/renderer/fur_detail.cpp
++  enhanced/renderer/water_mesh.cpp
++  enhanced/renderer/water_mesh_gpu.cpp
++  enhanced/viewer/early_lighting.cpp
++  enhanced/viewer/probe_lighting.cpp
++  enhanced/viewer/environment_lighting.cpp
++  enhanced/viewer/environment_overlay.cpp
++  enhanced/viewer/environment_selection.cpp
++  enhanced/renderer/reflection_material.cpp
++  enhanced/viewer/probe_selection.cpp
++  enhanced/viewer/probe_selection_graph.cpp
++  enhanced/viewer/probe_sphere_culling.cpp
++  enhanced/viewer/probe_sphere_instances.cpp
++  enhanced/renderer/local_lights.cpp
++  enhanced/viewer/scene_lighting.cpp
++)
++if(OPENRAC_LIGHT_AUTHORING)
++  target_sources(openrac_enhanced_viewer PRIVATE
++    enhanced/lighting/object_lights.cpp
++    enhanced/lighting/object_lights_io.cpp
++    enhanced/lighting/object_lights_runtime.cpp
++    enhanced/viewer/object_preview_lighting.cpp
++  )
++endif()
++openrac_embed_shaders(openrac_enhanced_viewer enhanced_viewer openrac::lighting
++  "${CMAKE_CURRENT_SOURCE_DIR}/enhanced/viewer/shaders/environment_preview.vert"
++  "${CMAKE_CURRENT_SOURCE_DIR}/enhanced/viewer/shaders/environment_preview.frag"
++  "${CMAKE_CURRENT_SOURCE_DIR}/enhanced/viewer/shaders/environment_selection.comp"
++  "${CMAKE_CURRENT_SOURCE_DIR}/enhanced/viewer/shaders/thin_glass.glsl"
++  "${CMAKE_CURRENT_SOURCE_DIR}/scene/shaders/glass_composite.glsl"
++  "${CMAKE_CURRENT_SOURCE_DIR}/enhanced/renderer/shaders/water.comp"
++  "${CMAKE_CURRENT_SOURCE_DIR}/enhanced/renderer/shaders/wetness.comp"
++  "${CMAKE_CURRENT_SOURCE_DIR}/enhanced/renderer/shaders/foliage.glsl"
++  "${CMAKE_CURRENT_SOURCE_DIR}/enhanced/renderer/shaders/fur.glsl"
++  "${CMAKE_CURRENT_SOURCE_DIR}/enhanced/renderer/shaders/fur_vertex.glsl"
++  "${CMAKE_CURRENT_SOURCE_DIR}/enhanced/renderer/shaders/fur_shell.glsl"
++  "${CMAKE_CURRENT_SOURCE_DIR}/enhanced/renderer/shaders/fur_detail.glsl"
++  "${CMAKE_CURRENT_SOURCE_DIR}/enhanced/renderer/shaders/fur_lighting.glsl"
++  "${CMAKE_CURRENT_SOURCE_DIR}/enhanced/renderer/shaders/fur_environment.glsl"
++  "${CMAKE_CURRENT_SOURCE_DIR}/enhanced/renderer/shaders/water_lighting.comp"
++  "${CMAKE_CURRENT_SOURCE_DIR}/enhanced/renderer/shaders/shading_brdf.glsl"
++  "${CMAKE_CURRENT_SOURCE_DIR}/enhanced/renderer/shaders/local_lights.glsl"
++  "${CMAKE_CURRENT_SOURCE_DIR}/enhanced/renderer/shaders/local_lights.comp"
++  "${CMAKE_CURRENT_SOURCE_DIR}/enhanced/renderer/shaders/water.glsl"
++  "${CMAKE_CURRENT_SOURCE_DIR}/enhanced/renderer/shaders/water_transmission.glsl"
++  "${CMAKE_CURRENT_SOURCE_DIR}/enhanced/renderer/shaders/environment.glsl"
++  "${CMAKE_CURRENT_SOURCE_DIR}/enhanced/renderer/shaders/atmosphere_transport.glsl"
++  "${CMAKE_CURRENT_SOURCE_DIR}/enhanced/renderer/shaders/atmosphere_sample.glsl"
++  "${CMAKE_CURRENT_SOURCE_DIR}/enhanced/renderer/shaders/atmosphere_lighting.glsl"
++  "${CMAKE_CURRENT_SOURCE_DIR}/enhanced/renderer/shaders/atmosphere.comp"
++  "${CMAKE_CURRENT_SOURCE_DIR}/enhanced/renderer/shaders/atmosphere_sky.frag"
++  "${CMAKE_CURRENT_SOURCE_DIR}/enhanced/renderer/shaders/water_vertex.glsl"
++  "${CMAKE_CURRENT_SOURCE_DIR}/enhanced/renderer/shaders/water_displacement.glsl"
++  "${CMAKE_CURRENT_SOURCE_DIR}/enhanced/renderer/shaders/water_float.glsl"
++  "${CMAKE_CURRENT_SOURCE_DIR}/enhanced/renderer/shaders/water_float.comp"
++  "${CMAKE_CURRENT_SOURCE_DIR}/enhanced/renderer/shaders/water_uv.glsl"
++  "${CMAKE_CURRENT_SOURCE_DIR}/enhanced/renderer/shaders/water_mesh.glsl"
++  "${CMAKE_CURRENT_SOURCE_DIR}/enhanced/renderer/shaders/water_uv.comp"
++  "${CMAKE_CURRENT_SOURCE_DIR}/enhanced/renderer/shaders/water_swell.glsl"
++  "${CMAKE_CURRENT_SOURCE_DIR}/enhanced/renderer/shaders/ocean_fft.comp"
++  "${CMAKE_CURRENT_SOURCE_DIR}/enhanced/renderer/shaders/water_window.glsl"
++  "${CMAKE_CURRENT_SOURCE_DIR}/enhanced/renderer/shaders/water_window.comp"
++  "${CMAKE_CURRENT_SOURCE_DIR}/enhanced/viewer/shaders/early_lighting.comp"
++  "${CMAKE_CURRENT_SOURCE_DIR}/enhanced/viewer/shaders/cloud_shadows.glsl"
++  "${CMAKE_CURRENT_SOURCE_DIR}/enhanced/viewer/shaders/probe_selection.comp"
++  "${CMAKE_CURRENT_SOURCE_DIR}/enhanced/viewer/shaders/early_lighting.glsl"
++  "${CMAKE_CURRENT_SOURCE_DIR}/enhanced/lighting/probes.glsl"
++  "${CMAKE_CURRENT_SOURCE_DIR}/enhanced/viewer/shaders/probe_spheres.vert"
++  "${CMAKE_CURRENT_SOURCE_DIR}/enhanced/viewer/shaders/probe_spheres.comp"
++  "${CMAKE_CURRENT_SOURCE_DIR}/enhanced/viewer/shaders/probe_spheres.frag"
++)
++target_link_libraries(openrac_enhanced_viewer PUBLIC openrac_scene_renderer openrac_probe_scene)
++# Authored UV regions contain no retail texture pixels; the maps are generated at level load.
++# One profile a game: Ratchet & Clank's and Going Commando's bodies.
++set(fur_profile "${CMAKE_CURRENT_SOURCE_DIR}/enhanced/lighting/profiles/rac1/fur.json")
++set(fur_profile_rac2 "${CMAKE_CURRENT_SOURCE_DIR}/enhanced/lighting/profiles/rac2/fur.json")
++file(READ "${fur_profile}" fur_profile_text)
++file(READ "${fur_profile_rac2}" fur_profile_rac2_text)
++set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${fur_profile}" "${fur_profile_rac2}")
++file(CONFIGURE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/generated/fur_profile_data.h"
++  CONTENT "#pragma once\nnamespace openrac::enhanced { inline constexpr char kRac1FurProfile[] = R\"json(${fur_profile_text})json\"; inline constexpr char kRac2FurProfile[] = R\"json(${fur_profile_rac2_text})json\"; }\n" @ONLY)
++if(OPENRAC_VULKAN)
++  target_link_libraries(openrac_enhanced_viewer PRIVATE openrac_renderer_vulkan)
++  target_compile_definitions(openrac_enhanced_viewer PRIVATE OPENRAC_VULKAN=1)
++endif()
++openrac_warnings(openrac_enhanced_viewer)
 --- a/port/common/crash.cpp
 +++ b/port/common/crash.cpp
 @@ -1033,7 +1033,7 @@ void configure(

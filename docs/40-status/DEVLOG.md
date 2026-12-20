@@ -2702,3 +2702,19 @@ openrac_scene, openrac_scene_renderer e o `openrac_embed_shaders`), que vivia s�
 O build do PC com janela linkou de novo (`openrac-rac1-pal`), e o do 360 continua igual com a
 opção desligada. O próximo passo é configurar um build do 360 com `OPENRAC_WORLD_360=ON` e
 resolver o que faltar (cgltf/stb e o resto da cadeia) para a cena compilar no console.
+
+### O mundo no 360: a cena compila para o console (sessão 92)
+
+Continuando a fatia (c), com o build do 360 em `OPENRAC_WORLD_360=ON`:
+- `openrac_viewer_third_party` precisava do cgltf e do stb, que só eram baixados pelas
+  dependências da janela: o `World.cmake` os busca quando não há (configurado aqui com
+  `FETCHCONTENT_SOURCE_DIR_*` para os clones já baixados).
+- O `openrac_renderer` compila `enhanced/renderer/*`, que inclui os headers gerados
+  `enhanced_texture_shaders.h` e `enhanced_viewer_shaders.h`: os blocos
+  `openrac_enhanced_textures` e `openrac_enhanced_viewer` foram movidos do `Window.cmake` para
+  o `World.cmake` também.
+- Resultado: **`libopenrac_scene.a` e `libopenrac_scene_renderer.a` compilam para
+  `powerpc-xsdk-elf`** no build do 360. O build do PC com janela segue linkando.
+- Próximos passos: levar o driver do mundo (o `frontend/world.cpp`, hoje só no build da
+  janela) ao 360 sem SDL/imgui, ligá-lo ao `openrac_game_world_view`, e compilar os shaders da
+  cena no subconjunto da xost.
