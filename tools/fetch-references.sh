@@ -23,6 +23,8 @@ SOURCES=(
   "rac1-decomp|https://github.com/OpenRAC/rac1-decomp.git|f911d6e4b9711071f0daaad95b4a04c2c8aa3c61"
   "rac2-decomp|https://github.com/OpenRAC/rac2-decomp.git|c1fb081688751afe993a2d6053631d5cc4573e1b"
   "rac3-decomp|https://git.openrac.dev/OpenRAC/rac3-decomp.git|d1b82739587f031717e8d2fe4e0f32014ff07bab"
+  "vulkan4xenon|https://github.com/xenosworks/vulkan4xenon.git|077b5e2a6e1d2944922e1402c712b5e50bcc3740"
+  "glslang-xenon|https://github.com/xenosworks/glslang-xenon.git|d2f00185cf5feaa449f6e15c1894fb232b2b6bcd"
 )
 
 for entry in "${SOURCES[@]}"; do

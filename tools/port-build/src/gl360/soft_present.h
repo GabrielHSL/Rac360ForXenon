@@ -67,6 +67,17 @@ bool write_display(const char* path, const std::uint32_t* pixels, int width, int
 // Xenos tiled).
 void present(std::uint32_t* pixels, int width, int height, int pitch);
 
+// The frame presented through the GPU present (ADR-013, vk_present.h) instead of the display's
+// front buffer: the picture is a texture the Xenos draws on the swapchain. True when the GPU
+// present owns the display (the caller then leaves the platform's display alone); false when it
+// is not up, and the software path runs.
+bool present_gpu();
+
+// A movie's RGBA picture through the GPU present, as present_gpu shows the replay's frame. True
+// when it drew (or when the GPU present owns the display but the picture was empty); false when
+// the GPU present is not up.
+bool show_movie_gpu(const std::uint8_t* rgba, int width, int height);
+
 // Frees what the replay made; the next submit makes it again.
 void shutdown();
 

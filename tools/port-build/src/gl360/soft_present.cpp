@@ -29,6 +29,13 @@
 #include "soft_scale.h"
 #include "soft_vmx.h"
 #include "soft_vif.h"
+#if defined(OPENRAC_GPU_PRESENT)
+#include "vk_present.h"
+#endif
+#if defined(OPENRAC_VK_GL)
+#include "renderer/gl/gl.h"
+#include "vk_gl.h"
+#endif
 
 namespace openrac::replay {
 namespace {
@@ -207,6 +214,11 @@ bool start() {
     r.started = true;
     // The off-screen panels at the chip's resolution, not the GPU's sharper double.
     renderer::g_offscreen_least_scale = 1;
+#if defined(OPENRAC_VK_GL)
+    // The Vulkan raster draws into its own images; the picture comes back to the host for the
+    // display copy (present).
+    vk_gl::set_screen(kWidth, kHeight);
+#else
     // The vector kernels' switch (soft_vmx.h): OPENRAC_VMX=0 draws the scalar path too, so the
     // two frames can be compared by the checksum the report logs.
     if (const char* const vmx_env = std::getenv("OPENRAC_VMX")) {
@@ -217,6 +229,7 @@ bool start() {
     );
     // The chip clears depth to its far value 0, tested with GEQUAL.
     std::fill(r.depth.begin(), r.depth.end(), 0.0f);
+#endif
 
     r.direct = std::make_unique<renderer::DirectRenderer>(
         "hud",
@@ -574,6 +587,28 @@ void submit(std::uint32_t chain) {
 
 namespace {
 
+#if defined(OPENRAC_VK_GL)
+// The Vulkan raster's picture, read back to the host's frame: GL reads bottom-up, the frame is
+// top-down, and a colour texel is R, G, B, A in memory whatever the host's byte order.
+void read_back(Replay& r) {
+    static std::vector<std::uint8_t> bytes;
+    bytes.resize(static_cast<std::size_t>(kWidth) * kHeight * 4);
+    openrac::gl::glReadPixels(
+        0, 0, kWidth, kHeight, openrac::gl::GL_RGBA, openrac::gl::GL_UNSIGNED_BYTE, bytes.data()
+    );
+    for (int y = 0; y < kHeight; ++y) {
+        const int source = kHeight - 1 - y;
+        for (int x = 0; x < kWidth; ++x) {
+            const std::uint8_t* const texel =
+                &bytes[(static_cast<std::size_t>(source) * kWidth + x) * 4];
+            r.frame[static_cast<std::size_t>(y) * kWidth + x] =
+                static_cast<std::uint32_t>(texel[3]) << 24 | static_cast<std::uint32_t>(texel[0]) << 16
+                | static_cast<std::uint32_t>(texel[1]) << 8 | texel[2];
+        }
+    }
+}
+#endif
+
 // Draws the frame: what the lists left, then the pictures, with the time it took. Returns false
 // when the tick was the same as the last and nothing was drawn again. Logs the drawing time, the
 // frame's numbers, its colour map and the first draws, every 120 frames.
@@ -622,7 +657,9 @@ bool draw_into_frame(Replay& r) {
     }
 
     const auto began = std::chrono::steady_clock::now();
+#if !defined(OPENRAC_VK_GL)
     soft::reset_raster_timer();
+#endif
 
     // Decode the tick's stream.
     if (!r.pending.empty() && !r.direct->submit(r.pending)) {
@@ -652,8 +689,15 @@ bool draw_into_frame(Replay& r) {
         draw_pictures(r);
     }
 
+#if defined(OPENRAC_VK_GL)
+    // The picture the Vulkan raster made, for the report and the display copy.
+    read_back(r);
+    const double raster = 0.0;
+    const double fragments = 0.0;
+#else
     const double raster = soft::raster_seconds();
     const double fragments = soft::raster_fragments();
+#endif
     const auto ended = std::chrono::steady_clock::now();
     ++r.frames;
 
@@ -673,8 +717,13 @@ bool draw_into_frame(Replay& r) {
             "replay: frame {} checksum {:016x} (vmx {})",
             r.frames,
             frame_hash,
+#if defined(OPENRAC_VK_GL)
+            0
+#else
             soft::vmx::use_vmx() ? 1 : 0
+#endif
         );
+#if !defined(OPENRAC_VK_GL)
         log::info(
             "replay: general-path fragments: blend {} alpha {} scale {} filter {} wrap {} tfx {} "
             "persp {} other {} noconst {} fog {} w {} atest {} sscale {}",
@@ -700,12 +749,17 @@ bool draw_into_frame(Replay& r) {
                 soft::g_raster_blend_seen[2]
             );
         }
+#endif
         log::info(
             "replay: {} us drawing ({} us rasterising {} fragments, {} fast, {} us the rest)",
             std::chrono::duration_cast<std::chrono::microseconds>(ended - began).count(),
             static_cast<long long>(raster * 1000000.0),
             static_cast<long long>(fragments),
+#if defined(OPENRAC_VK_GL)
+            0,
+#else
             static_cast<long long>(soft::g_raster_fragments_fast),
+#endif
             std::chrono::duration_cast<std::chrono::microseconds>(ended - began).count()
                 - static_cast<long long>(raster * 1000000.0)
         );
@@ -784,6 +838,26 @@ void copy_to_display(std::uint32_t* pixels, const std::uint32_t* from, std::size
     }
 }
 
+// The words of a tiled 32-bit surface: the height rounded up to whole macro tiles, as the GPU's
+// own allocation of it rounds (xsdk_gpu_resolve_bytes). A buffer of exactly pitch * height is
+// written past its end by the tiles' padding.
+std::size_t tiled_words(int pitch, int height) {
+    return static_cast<std::size_t>(pitch) * static_cast<std::size_t>((height + 31) & ~31);
+}
+
+// The movie's RGBA bytes as the frame's 0xAARRGGBB, kept for the next frame of the same size.
+const std::vector<std::uint32_t>& movie_picture(const std::uint8_t* rgba, int width, int height) {
+    static std::vector<std::uint32_t> picture;
+    picture.resize(static_cast<std::size_t>(width) * static_cast<std::size_t>(height));
+    for (std::size_t i = 0; i < picture.size(); ++i) {
+        picture[i] = static_cast<std::uint32_t>(rgba[i * 4 + 3]) << 24
+            | static_cast<std::uint32_t>(rgba[i * 4 + 0]) << 16
+            | static_cast<std::uint32_t>(rgba[i * 4 + 1]) << 8
+            | static_cast<std::uint32_t>(rgba[i * 4 + 2]);
+    }
+    return picture;
+}
+
 }  // namespace
 
 void show_movie(
@@ -799,19 +873,11 @@ void show_movie(
         return;
     }
 
-    // The movie's RGBA bytes as the frame's 0xAARRGGBB.
-    static std::vector<std::uint32_t> picture;
-    picture.resize(static_cast<std::size_t>(width) * height);
-    for (std::size_t i = 0; i < picture.size(); ++i) {
-        picture[i] = static_cast<std::uint32_t>(rgba[i * 4 + 3]) << 24
-            | static_cast<std::uint32_t>(rgba[i * 4 + 0]) << 16
-            | static_cast<std::uint32_t>(rgba[i * 4 + 1]) << 8
-            | static_cast<std::uint32_t>(rgba[i * 4 + 2]);
-    }
-
-    // Scaled in cached memory, then copied into the display's write-combined one.
+    // The movie's picture, scaled in cached memory, then copied into the display's write-combined
+    // one.
+    const std::vector<std::uint32_t>& picture = movie_picture(rgba, width, height);
     static std::vector<std::uint32_t> staging;
-    staging.resize(static_cast<std::size_t>(pitch) * static_cast<std::size_t>(display_height));
+    staging.resize(tiled_words(pitch, display_height));
     scale_into(picture.data(), width, height, staging.data(), display_width, display_height, pitch, 4.0f / 3.0f);
     copy_to_display(pixels, staging.data(), staging.size());
 }
@@ -897,7 +963,7 @@ void present(std::uint32_t* pixels, int width, int height, int pitch) {
 
     Replay& r = replay();
     const bool drawn = draw_into_frame(r);
-    const auto pitch_words = static_cast<std::size_t>(pitch) * static_cast<std::size_t>(height);
+    const std::size_t pitch_words = tiled_words(pitch, height);
 
     // The display's memory is write-combined (xsdk_gpu_alloc): scattered stores there are what it
     // takes worst, while a sequential pass runs at gigabytes a second. So the picture is kept in
@@ -944,6 +1010,68 @@ void present(std::uint32_t* pixels, int width, int height, int pitch) {
             std::chrono::duration_cast<std::chrono::microseconds>(ended - scaled).count()
         );
     }
+}
+
+bool present_gpu() {
+#if defined(OPENRAC_GPU_PRESENT) && defined(OPENRAC_VK_GL)
+    // The Vulkan raster makes the device before anything else, and the present draws on it:
+    // once the raster is up, the platform display must never open the GPU too
+    // (xsdk_gpu_open asserts it), so the GPU path is taken even if the present failed.
+    vk_gl::Vulkan vulkan;
+    if (!vk_gl::vulkan(&vulkan)) {
+        return false;
+    }
+    (void)gpu_present_start(
+        vulkan.instance, vulkan.physical, vulkan.device, vulkan.queue, vulkan.queue_family
+    );
+    if (!start()) {
+        return true;
+    }
+
+    Replay& r = replay();
+    (void)draw_into_frame(r);
+    if (!vk_gl::screen_sample(true)) {
+        return true;
+    }
+    unsigned long long image = 0;
+    unsigned long long view = 0;
+    int layout = 0;
+    int width = 0;
+    int height = 0;
+    if (vk_gl::screen_picture(&image, &view, &layout, &width, &height)) {
+        (void)gpu_present_image(image, view, layout, width, height, r.picture_aspect);
+    }
+    (void)vk_gl::screen_sample(false);
+    return true;
+#else
+    return false;
+#endif
+}
+
+bool show_movie_gpu(const std::uint8_t* rgba, int width, int height) {
+#if defined(OPENRAC_GPU_PRESENT) && defined(OPENRAC_VK_GL)
+    vk_gl::Vulkan vulkan;
+    if (!vk_gl::vulkan(&vulkan)) {
+        return false;
+    }
+    if (!gpu_present_start(
+            vulkan.instance, vulkan.physical, vulkan.device, vulkan.queue, vulkan.queue_family
+        )) {
+        return true;
+    }
+
+    // An empty picture leaves the display as it is; the GPU present still owns it.
+    if (rgba != nullptr && width > 0 && height > 0) {
+        const std::vector<std::uint32_t>& picture = movie_picture(rgba, width, height);
+        (void)gpu_present_picture(picture.data(), width, height, 4.0f / 3.0f);
+    }
+    return true;
+#else
+    (void)rgba;
+    (void)width;
+    (void)height;
+    return false;
+#endif
 }
 
 void shutdown() {

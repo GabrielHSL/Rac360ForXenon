@@ -2411,3 +2411,228 @@ corrompia o heap e abortava no `free`.
   está definido; o build linka.
 - O próximo passo é ligar o replay ao presente: o replay passa a ser dono do display
   (`RENDERER-360.md`) e o quadro vira textura desenhada na swapchain.
+
+## 2026-12-19 · Sessão 92 — P33/ADR-013: o replay dono do display, o quadro como textura na swapchain
+
+### Objetivo
+Fatia (a) do caminho GPU: ligar o `vk_present` ao replay. O replay passa a ser dono do
+display (a swapchain da vulkan4xenon é feita dos front buffers do `xsdk_present`) e o quadro
+do replay vira uma textura desenhada pela Xenos na swapchain, no lugar da escala em software.
+
+### O que foi feito
+- `tools/port-build/src/gl360/vk_present.{h,cpp}`: de "limpa a imagem" para "desenha o quadro".
+  A swapchain continua a mesma; entram a pipeline do quad (viewport dinâmico), a textura do
+  quadro (`R8G8B8A8_UNORM`, `SAMPLED | TRANSFER_DST`), um buffer de staging mapeado onde cada
+  quadro é escrito como bytes R,G,B,A, um sampler linear com clamp, o conjunto de descritores
+  e o desenho por frame (barreira de layout, `vkCmdCopyBufferToImage`, render pass que limpa
+  de preto e desenha o quad, submit, espera do fence e present).
+- A imagem fica no meio do display com a forma de `picture_aspect`: o retângulo é o
+  `shown_rect` do `soft_scale` (o mesmo da escala em software), aplicado como viewport e
+  scissor dinâmicos - a escala agora é da GPU.
+- `tools/port-build/src/shaders/present.vert/.frag` (GLSL) e `present_shaders.h` (SPIR-V
+  embutido, gerado): `tools/build_shader_header.py` compila com o glslang do host. A
+  vulkan4xenon compila o SPIR-V para microcódigo Xenos no console (xost) e guarda no cache
+  (`v4x_set_shader_cache(".")`, a pasta do jogo).
+- `soft_present.cpp`: `present_gpu()` (desenha o frame do replay e apresenta pela GPU) e
+  `show_movie_gpu()` (o filme como quadro da GPU, 4:3); a conversão RGBA do filme virou o
+  `movie_picture`, usado pelos dois caminhos.
+- `vsync.cpp`: `present_blank` e `present_movie_frame` tentam a GPU primeiro; a `Display` da
+  plataforma só é aberta quando ela falha, então nunca há dois donos do `xsdk_present`.
+- CMake: opção `OPENRAC_GPU_PRESENT` (ON; exige `XSDK` e `VULKAN4XENON_DIR`), que define
+  `OPENRAC_GPU_PRESENT` no `openrac_renderer_360` e no jogo.
+- `tools/fetch-references.sh` e `SOURCES.md`: vulkan4xenon (`077b5e2`) e glslang-xenon
+  (`d2f0018`) registrados e restauráveis.
+- `0003-xsdk-host-gaps.patch` regenerado da árvore e verificado (aplica sobre HEAD + 0001 +
+  0002 e reproduz a árvore exatamente; os `__pycache__` que a versão antiga carregava ficaram
+  fora).
+
+### Descobertas
+- A swapchain da vulkan4xenon chama o `xsdk_present_open` dentro do `vkCreateSwapchainKHR`, e
+  o `vkCreateDevice` chama o `xsdk_gpu_open`: no modo GPU a `Display` da plataforma não pode
+  ser aberta, senão os dois disputam o display.
+- No subconjunto da vulkan4xenon o `vkAcquireNextImageKHR` ignora o semáforo e o present
+  ignora os de espera: como o replay já espera o fence antes de apresentar, sem semáforos é
+  o desenho correto (o antigo código passava um semáforo que nunca seria sinalizado).
+- O `xsc` do host aceita os dois shaders do presente (vertex sem recursos, fragment com 1
+  sampler): o SPIR-V é o que a xost do console vai receber.
+
+### Validação
+- PC: `openrac-rac1-pal` linka; o harness do replay roda 600 frames sem crash (58/s).
+- 360: `openrac-rac1-pal` compila e linka com o caminho GPU (`vk_present.cpp.obj` no build).
+- `xsc` do host: `present.vert.spv` e `present.frag.spv` OK.
+- Console: **pendente** — o XEX com o presente na GPU precisa rodar no 360.
+
+### Pendências
+- P33: o teste no console desta fatia; depois (b) o raster do replay por Vulkan e (c) o
+  renderer da cena no mesmo backend.
+
+### Console (os dois XEX): P31 confirmado e o presente na GPU (sessão 92)
+
+- **XEX de 17:28 (sem GPU)**, `out/work/console-logs/openrac-rac1-pal.log`: a linha
+  `level program 0: 789 functions and 1523 global addresses relocated` (a mesma do PC) e a
+  corrida inteira sem fault - o crash do P31 não volta. A escala do display mediu
+  **43,7 ms** por frame (8,1 ms deles a cópia sequencial para o display), abaixo dos ~89 ms
+  da rodada anterior. O desenho ficou em 0,2-0,5 ms na maioria dos frames, com picos de
+  **50, 103 e 152 ms** nos frames que rasterizam muito (28k-110k fragmentos) - são esses
+  picos a maior parcela restante do P32.
+- **XEX com GPU (`default-gpu.xex`)**, `out/work/console-logs/default-gpu.log`: o presente
+  assumiu o display - `gpu present: 1280x720 through vulkan4xenon, 3 swapchain images`, com
+  a xost compilando os dois shaders no próprio console (298 e 178 us). Nenhuma linha
+  `scaling to` nem `showing the kept picture` (a escala em software saiu do caminho), nenhum
+  fault, e a tela seguiu a mesma do XEX anterior (relato do mantenedor). A fatia (a) do P33
+  está validada no console; o desenho do replay continua no PPE (picos de 146 ms).
+
+### Fatia (b), primeiro passo: o backend Vulkan de `openrac::gl` (sessão 92)
+
+- Investigação: o backend Vulkan do port (`port/renderer/vulkan`, ~36 mil linhas) pede
+  Vulkan 1.3, volk e SDL - não roda sobre a vulkan4xenon (Vulkan 1.0). O backend do replay
+  é escrito de novo, só com o que o `direct.cpp` usa.
+- `tools/port-build/src/gl360/vk_gl.{h,cpp}`: os entry points de `gl.h` do caminho direto
+  como comandos Vulkan (um command buffer, submetido em cópias/readbacks), com objetos,
+  estado fixo, pipeline (viewport/scissor dinâmicos, blend, profundidade, máscara), texturas
+  com staging, samplers, buffers, VAOs, framebuffers, renderbuffers, desenho e leitura.
+- Camada de shader por registro de SPIR-V (`register_shaders`, chaveado pelo texto GLSL):
+  `tools/build_shader_header.py` (generalizado do antigo `build_present_shaders.py`)
+  compila o GLSL com o glslang do host e embute as palavras.
+- `test_vk_gl.cpp` no lavapipe: quad texturizado com a orientação certa, tint por push
+  constant e scissor - **PASS** (`ctest -R vk_gl`). O `vk_gl.cpp` compila para
+  `powerpc-xsdk-elf` contra os headers da vulkan4xenon.
+- Falta: o GLSL em runtime no console (glslang-xenon), reflexão de uniforms, stencil,
+  leitura de profundidade, instâncias, draws por índice, mais formatos, e ligar o replay ao
+  backend.
+
+### Fatia (b): o GLSL em runtime e o par direto pelo backend (sessão 92)
+
+- `vk_gl` ganhou o caminho de compilação: o GLSL do renderer (com os aliases de precisão) é
+  transformado para GLSL de Vulkan - samplers com binding, os outros uniforms num bloco de
+  push constants com offsets explícitos, iguais nas duas etapas - e compilado pelo
+  `set_glsl_compiler`. No PC o compilador é o glslang que o build já traz
+  (`vk_gl_glslang.cpp`, duas etapas num programa com `mapIO` para os varyings); no console
+  será o glslang-xenon.
+- O teste agora compila o GLSL em runtime: o quad texturizado (tint por uniform, scissor) e o
+  **par direto real do replay**, composto como o renderer o compõe (`shader_precision_source`),
+  que linka pelo backend e tem os uniforms achados nas duas etapas - `vk_gl` PASS.
+- O `vk_gl.cpp` compila para `powerpc-xsdk-elf` contra a vulkan4xenon (o compilador de GLSL do
+  console é o que falta para o mesmo caminho lá).
+
+### Fatia (b): o renderer direto desenhando pela GPU (sessão 92)
+
+- Teste `direct_vk` (novo): o `DirectRenderer` real sobre o `vk_gl` - os mesmos display lists do
+  `test_direct_soft` (sprite, sprite texturizado com textura do chip, transferência de picture),
+  com o quadro lido de volta da GPU: **todos os checks de pixel PASS**, iguais aos do caminho em
+  software.
+- O que a GPU exigiu do backend, além do que o quad já provava:
+  - o viewport de altura negativa, porque os shaders do port são escritos para o NDC do GL (y
+    para cima), não o do Vulkan;
+  - o deslocamento de profundidade no vertex shader (GL -1..1 → Vulkan 0..1), senão o z=-1 do chip
+    é cortado pelo depth clip;
+  - os blocos de push constants por etapa com nome próprio (dois estágios com o mesmo nome de
+    bloco e membros diferentes são recusados no link);
+  - a conversão do upload por formato (RGBA/RGB/RG, e os formatos float com o texel do tamanho do
+    formato Vulkan).
+- `vk_gl` e `direct_vk` PASS no lavapipe; o `vk_gl.cpp` compila para `powerpc-xsdk-elf`.
+
+### A fila da sessão 92: o raster Vulkan no build do 360 e um XEX para o console
+
+Fila: (1) glslang-xenon no build do 360, (2) um dispositivo Vulkan só, (3) ligar o replay ao
+`vk_gl`, (4) build, (5) XEX. Feitos 1, 4 e 5 nesta rodada (2 e 3 em parte):
+- **glslang-xenon no 360**: o fork (S31) configurou e compilou com a toolchain do xsdk
+  (`libglslang.a`, `libglslang-default-resource-limits.a`); o `port/CMakeLists.txt` o recebe por
+  `GLSLANG_XENON_DIR` (`add_subdirectory`) e o liga ao `openrac_renderer_360` quando
+  `OPENRAC_VK_GL` está ligado. É o compilador de GLSL do console.
+- **O replay com o raster Vulkan**: com `OPENRAC_VK_GL=ON` no build do 360, a biblioteca do
+  replay troca `soft_gl.cpp`/`soft_raster.cpp`/`soft_shader.cpp` por `vk_gl.cpp` +
+  `vk_gl_shader.cpp`; o `soft_present.cpp` ganhou o desvio por backend (tela, estatísticas do
+  raster e VMX só no software) e lê o quadro de volta da GPU (`glReadPixels`) para a cópia ao
+  display da CPU. O display segue da plataforma (o `vk_present` fica de fora deste XEX:
+  `OPENRAC_GPU_PRESENT=OFF`), então há um dono só do `xsdk_present`.
+- **XEX**: `default-vkgl.xex` (27.529.216 bytes) empacotado na pasta do jogo, para o teste no
+  console (o `default-gpu.xex` anterior é o do presente na GPU com o raster em software).
+- O que falta da fila: compartilhar o dispositivo Vulkan entre `vk_gl` e `vk_present` (o
+  `xsdk_gpu_open` declara `assert(!ring)` - dois dispositivos não podem existir) para o quadro
+  ficar na GPU de ponta a ponta, sem o readback.
+
+### Console: o XEX do raster Vulkan booota, mas o programa direto não linkava (sessão 92)
+
+O `default-vkgl.xex` rodou no console (`out/work/console-logs/openrac-rac1-pal.log`): sem
+crash, filmes e nível 0 carregados (1523 globais), mas o log tinha
+`vk gl: no compiler and no SPIR-V registered for this program's GLSL; it draws nothing` e
+`replay: direct: the program did not link on the Vulkan backend` - o replay seguia sem
+desenhar. A causa: só os testes chamavam `use_glslang()`; no jogo ninguém registrava o
+compilador. Correção: o `make_context` do `vk_gl` registra o compilador do build
+(`OPENRAC_VK_GL_GLSLANG`) quando nenhum outro foi posto, e configura o cache de shaders da
+vulkan4xenon na pasta do jogo (`v4x_set_shader_cache(".")`, no 360).
+O XEX reempacotado cresceu para 30.556.160 bytes porque o glslang agora é realmente ligado
+(antes o linker o descartava, sem referência). Falta o reteste no console.
+
+O log de 00:35 (sessão 01:25 no relógio do console) ainda mostra o mesmo aviso: era o XEX
+anterior. O `vk_gl` passou a registrar uma linha no início do contexto - `vk gl: GLSL compiled
+at run time` ou `vk gl: no GLSL compiler, registered SPIR-V only` - para o próximo log dizer
+de imediato qual build rodou. O `default.xex` foi reempacotado com ela (30.556.160 bytes).
+
+O log seguinte ainda não tinha a linha do compilador, e a razão é a ordem: o primeiro
+`glLinkProgram` acontece antes de qualquer comando Vulkan, então o contexto (e o registro que
+eu pus nele) nem existia. O registro do compilador e o cache de shaders da vulkan4xenon
+passaram para a primeira chamada de `glLinkProgram` (um `static` que roda uma vez). O
+`default.xex` foi reempacotado (30.556.160 bytes, conferido com a string `GLSL compiled at run
+time` dentro do XEX). A tela preta do console era o programa direto sem linkar: nada do replay
+era desenhado.
+
+### Um dono só da GPU: o vk_present sobre o dispositivo do vk_gl (sessão 92)
+
+O XEX seguinte caiu no launch com `assertion "!ring" failed` em `xsdk_gpu_open`: o display da
+plataforma abria a GPU e o vk_gl abria de novo. O xsdk declara um dono só (`assert(!ring)`),
+então o `vk_present` deixou de fazer a sua própria instância/dispositivo: ele recebe os
+handles do raster (`vk_gl::vulkan`), faz a superfície e a swapchain neles, e amostra
+diretamente a imagem do raster (`vk_gl::screen_picture`, com `screen_sample` movendo o layout
+antes e depois) - o quadro não volta mais pela CPU nesse caminho. O `vk_gl` passou a habilitar
+as extensões de display/swapchain na instância e no dispositivo do console, e o
+`OPENRAC_GPU_PRESENT` agora exige o `OPENRAC_VK_GL`. A `Display` da plataforma nunca é aberta
+nesse modo. XEX empacotado como `default.xex` (30.580.736 bytes).
+
+### Console: a xost recusa o SPIR-V do par direto - o caminho para o subconjunto (sessão 92)
+
+O XEX com GPU + raster Vulkan mostrou o logo Vulkan e a mesma imagem de antes, travando no
+fim (reinício do console). O log (`out/work/console-logs/default.log`) tem o diagnóstico:
+`gpu present: 1280x720 through vulkan4xenon, 3 swapchain images`, `vk gl: GLSL compiled at run
+time` (o glslang-xenon compilou o GLSL no console) e
+`xost failed on SPIR-V AA9F0B5C39A204FE, 1944 bytes, refused: cannot resolve scalar %58`.
+- O SPIR-V de 1944 bytes é o **vertex** do par direto, e o `%58` era o load de
+  `gl_Position.w` que o meu deslocamento de profundidade fazia: a xost não resolve um load de
+  uma saída. Correção no transform: `gl_Position` vira uma local (`openrac_position`), e o
+  wrapper escreve `gl_Position` uma vez com o z deslocado.
+- Reproduzido no host com a mesma `libxsc` (o `try_xsc` sobre os SPIR-V dumpados por
+  `OPENRAC_VK_GL_DUMP`): depois da correção o vertex passa (`ok`, 1 resource, 3 needs) e o
+  fragment vai sendo afinado:
+  - helpers com mais de um `return` (`sample_scaled_picture`, `alpha_passes`) reescritos com
+    saída única (ternários), sem mudar o resultado (o `direct_vk` do PC segue PASS);
+  - o próximo limite: `OpImageQuerySizeLod` (`textureSize`) não é suportado pela xost.
+- A fila restante: tirar o `textureSize` do shader (um uniforme de tamanho, ou outra expressão),
+  seguir a lista da `xsc.md` até o par compilar, e investigar o travamento (o log termina na
+  recusa do módulo; o present espera o fence).
+
+Opção 1 do limite do `textureSize` (a que eu tinha proposto antes de desviar): o
+`direct.frag` lê o tamanho da textura por um uniforme `tex_T0_size`, que o `direct.cpp`
+preenche em `bind_sampled` a partir de `m_sampled_width/height` que o `sampled_texture` guarda
+por fonte (snapshot, picture mantida, alvo off-screen, cópia do frame e o pool - cujo
+`texture_size` foi acrescentado ao `TexturePool`). Resultado no `xsc` do host: o vertex
+continua `ok` e o fragment passou do `textureSize` para o limite estrutural seguinte
+(`if/else arm does not assign ...; indexed access into a local or output not supported`) - o
+que pede um shader escrito para o subconjunto da Xenos (o caminho do `direct360`), não o par
+completo do port. `vk_gl` e `direct_vk` do PC seguem PASS e o build do 360 linka.
+
+### O par de shaders do replay dentro do subconjunto da Xenos (sessão 92)
+
+Sequência para o fragment passar na xost, cada passo medido com o `xsc` do host:
+- O `direct360.frag` (nosso fragment do 360) foi reescrito para o subconjunto: sem ternário (o
+  glslang transforma um ternário com expressão num braço em if/else, que a xsc recusa ao lado
+  do discard), tudo por `mix`/`step`; sem escrita em parte de uma local (valores inteiros);
+  helpers com uma saída; o discard como único ramo.
+- O `vk_gl` passou a declarar os uniforms `int` como `float` no bloco (a xsc não baixa int de
+  bloco) e o `glUniform1i` grava o valor como float.
+- O `direct.cpp` usa o `direct360.frag` quando `OPENRAC_VK_GL`; o texto entra pelo
+  `renderer_shaders.h` gerado.
+- Resultado: vertex `ok (534 words, 1 resources, 3 needs)` e fragment
+  `ok (4134 words, 3 resources, 25 needs)` - **o par inteiro passa na xost**. O `direct_vk`
+  do PC segue PASS.
+- XEX reempacotado: `default.xex` (30.588.928 bytes).

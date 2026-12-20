@@ -291,3 +291,61 @@ caminho GPU só um dos dois pode ser dono da apresentação: o replay (Vulkan)
 assume o display e a plataforma deixa de abri-lo nesse modo. O desenho em si
 passa a ser um quad texturizado por frame (escala em hardware) e, depois, os
 draws do `DirectRenderer` por Vulkan.
+
+### Primeira fatia: o presente do quadro (2026-12-19, sessão 92)
+
+- `tools/port-build/src/gl360/vk_present.{h,cpp}` desenha o quadro do replay:
+  a textura `R8G8B8A8_UNORM` recebe o frame (bytes R,G,B,A por texel, de
+  staging mapeado + `vkCmdCopyBufferToImage`) e um quad a amostra num sampler
+  linear; o viewport e o scissor dinâmicos são o `shown_rect` do `soft_scale`
+  (a forma de `picture_aspect`, centrada, lados pretos pelo clear do render
+  pass).
+- `present_gpu()`/`show_movie_gpu()` (`soft_present.cpp`) escolhem o caminho;
+  `present_blank`/`present_movie_frame` (`vsync.cpp`) tentam a GPU primeiro e
+  só abrem a `Display` da plataforma quando ela falha - nunca os dois.
+- Os shaders são `present.vert/.frag` compilados para SPIR-V no host
+  (`tools/build_shader_header.py`, header `present_shaders.h`); no console a
+  vulkan4xenon compila o SPIR-V com a xost e o guarda no cache (pasta do jogo).
+- O 360 liga isso com `OPENRAC_GPU_PRESENT` (padrão ON quando há
+  `VULKAN4XENON_DIR`).
+- Validado: o build do 360 linka, o harness do PC roda, o `xsc` do host aceita os
+  dois shaders e, no console, o presente assumiu o display
+  (`gpu present: 1280x720 through vulkan4xenon, 3 swapchain images`, com a xost
+  compilando os shaders ali mesmo) sem fault e com a tela igual à anterior -
+  a escala em software saiu do caminho. O raster do replay por Vulkan é o próximo
+  passo.
+
+### Fatia (b): o backend Vulkan de `openrac::gl` (2026-12-19, sessão 92)
+
+O raster do replay na GPU exige uma implementação de `openrac::gl` sobre Vulkan,
+como o `soft_gl.cpp` é a de software. O backend do próprio port
+(`port/renderer/vulkan`, ~36 mil linhas) **não** serve para o 360: ele pede
+Vulkan 1.3 (`apiVersion`, e recusa um dispositivo abaixo), volk e SDL, enquanto a
+vulkan4xenon é Vulkan 1.0. Então o backend do replay é escrito de novo, só com o
+que o caminho direto usa, e testado no PC sobre o Vulkan do host (lavapipe).
+
+- `tools/port-build/src/gl360/vk_gl.{h,cpp}`: os entry points de `gl.h` que o
+  `direct.cpp` chama, gravados como comandos Vulkan num único command buffer,
+  submetido quando algo precisa do resultado (uma cópia, um readback, o fim do
+  alvo). Objetos, estado fixo, pipeline (viewport/scissor dinâmicos, blend,
+  profundidade, máscara), texturas com staging, samplers, buffers, VAOs,
+  framebuffers e renderbuffers.
+- A camada de shader pega o GLSL que o renderer monta (com os aliases de precisão) e o
+  converte para GLSL de Vulkan: cada sampler ganha um binding, cada outro uniform vira um
+  membro de um bloco de push constants com offset explícito (o mesmo nas duas etapas), e o
+  corpo do shader fica intacto. O SPIR-V vem do compilador que o build fornecer
+  (`set_glsl_compiler`): no PC o glslang do port (`vk_gl_glslang.cpp`); no console, o
+  glslang-xenon (próximo passo). Sem compilador, um par registrado (`register_shaders`) serve.
+- Teste `vk_gl` (`test_vk_gl.cpp`, opção `OPENRAC_VK_GL`): quad texturizado com a
+  orientação certa, tint por uniform e scissor - **PASS** no lavapipe - e o **par direto do
+  replay** (composto como o renderer o compõe) compila e linka pelo backend, com os seus
+  uniforms achados nas duas etapas; o `vk_gl.cpp` também compila para `powerpc-xsdk-elf`
+  contra os headers da vulkan4xenon.
+- Teste `direct_vk`: o `DirectRenderer` real sobre o `vk_gl`, com os mesmos display lists do
+  `test_direct_soft` (sprite, sprite texturizado, transferência de picture) e o quadro lido de
+  volta da GPU - **todos os checks de pixel PASS**, iguais ao caminho em software. A GPU pediu
+  o viewport de altura negativa (NDC do GL, y para cima), o deslocamento de profundidade
+  (GL -1..1 → Vulkan 0..1) e blocos de push constants por etapa.
+- Ainda falta: o compilador de GLSL no console (glslang-xenon), stencil, leitura de
+  profundidade, instâncias/divisores, draws por índice, variantes de formato de framebuffer e
+  de textura, e ligar o replay a este backend no lugar do `soft_gl`.

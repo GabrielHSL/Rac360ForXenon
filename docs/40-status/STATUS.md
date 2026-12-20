@@ -4,32 +4,35 @@ Atualizado em: **2026-12-19**
 
 ## Handoff (retomar daqui)
 
-- **Última sessão:** 2026-12-19 · Sessão 91 (P31: byte order do código de nível e slots de
-  frame do hostgen, confirmados no console; P29; P32; ADR-013 - o desenho do 360 vai para a GPU
-  pela vulkan4xenon, pilha validada no console com 570 de 570 checagens).
+- **Última sessão:** 2026-12-19 · Sessão 92 (P33/ADR-013: fatia (a) - o `vk_present` ligado
+  ao replay, dono do display, desenhando o quadro como textura na swapchain; validada no
+  console. P31 fechado no console. Patch 0003 regenerado).
 - **Estado:** o port **roda no console** (memória de 32 bits, disco, nível, display,
   áudio, input) e o M8.2 (endianness) está no modelo A. No console, o replay desenha o 2D,
-  os **filmes tocam** (agora com som, P29, a validar) e o XEX responde ao pad. O crash do P31
-  foi rastreado a dois bugs só do host big-endian: as palavras do código de nível lidas por
-  `memcpy` cru (agora `openrac_ld_u32`) e os slots de frame gravados nativamente pelo
-  `hostgen` (agora pelo helper). O desempenho do replay (P32) está longe do alvo de 16 ms / piso
-  de 33 ms; a escala caiu 4,7x. A GPU foi validada no console (vulkan4xenon) e o caminho GPU do
-  desenho está decidido e começando (ADR-013/P33).
+  os **filmes tocam** (agora com som, P29, a validar) e o XEX responde ao pad. O P31 (crash ao
+  carregar o programa de nível) está **fechado**: o log do console mostra 1523 endereços
+  globais relocados (o mesmo do PC) e nenhum fault. O desempenho do replay (P32) ainda não
+  fecha o alvo de 16 ms / piso de 33 ms: a escala, que era a maior parcela fixa (43,7 ms no
+  console), agora é feita pela GPU, e resta o desenho do PPE (picos de 50-152 ms). O presente
+  na GPU (vulkan4xenon) rodou no console: o replay é dono do display.
 - **Próximo passo exato:**
-  1. **P33/ADR-013, prioridade**: continuar o backend GPU fatia por fatia, na ordem - (a) ligar
-     o `vk_present` ao replay (o replay vira dono do display; o quadro vira textura desenhada na
-     swapchain); (b) raster do replay por Vulkan (o `openrac::gl` ganha a implementação Vulkan no
-     360, com GLSL em runtime pelo `glslang-xenon` e cache de shaders); (c) o renderer da cena no
-     mesmo backend. Só depois um XEX único para testar.
-  2. **P31/P32 no console**: rodar o XEX empacotado de 2026-12-19 17:10 (26.972.160 bytes) e
-     comparar as linhas `scaling ... into the display` e `drawing` do log com a rodada anterior
-     (escala 89 ms, desenho 36-241 ms). O relatório de crash traz endereço acessado e
-     registradores (r1, r3, r4, r9, r10, r23-r26, r28, r31) e o caminho lento das janelas loga o
-     endereço recusado.
-  3. O que o console mostrou na última rodada: filmes de abertura OK (4:3), telas de UI só com
-     texto sobre fundo preto (o replay funde display e draw buffer: a picture aparece num frame
-     só), distorções de alinhamento no 2D esticado (P30) e o mundo não desenhado (o replay 2D não
-     processa a VU1/XGKICK; M11).
+  1. **P33/ADR-013, prioridade**: a fatia (a) está feita e validada no console. A fatia (b)
+     está em andamento: `tools/port-build/src/gl360/vk_gl.{h,cpp}` é o backend Vulkan de
+     `openrac::gl`, com o GLSL compilado em runtime no PC (glslang) e o **DirectRenderer real
+     desenhando por ele** (testes `vk_gl` e `direct_vk` PASS no host, `-DOPENRAC_VK_GL=ON`).
+     No 360 o replay já rasteriza pelo `vk_gl`, com o glslang-xenon como compilador de GLSL
+     do console, e o par de shaders do replay foi trazido ao subconjunto da xost (vertex e
+     fragment passam no `xsc` do host): o `default.xex` (30.588.928 bytes) está na pasta do
+     jogo para o teste. Falta compartilhar o dispositivo Vulkan com o `vk_present` (o quadro
+     fica na GPU de ponta a ponta, sem o readback) e depois (c) o renderer da cena no mesmo
+     backend.
+  2. **P32**: os números do console estão no log - desenho 0,2-0,5 ms na maioria dos frames,
+     picos de 50/103/152 ms nos frames de muita rasterização (28k-110k fragmentos). O alvo é
+     tirar o desenho do PPE (a fatia (b)).
+  3. O que o console mostrou: filmes de abertura OK (4:3), telas de UI só com texto sobre fundo
+     preto (o replay funde display e draw buffer: a picture aparece num frame só), distorções
+     de alinhamento no 2D esticado (P30) e o mundo não desenhado (o replay 2D não processa a
+     VU1/XGKICK; M11). Com o presente na GPU a tela seguiu a mesma.
   4. Simbolizar qualquer fault do console com
      `~/xsdk-gcc/bin/powerpc-xsdk-elf-addr2line -f -C -e /tmp/opencode/port-build-360b/openrac-rac1-pal 0x....`
   5. M11 (P26) no PC: falta a validação visual em nível (nível 2 carrega com
@@ -70,7 +73,11 @@ Atualizado em: **2026-12-19**
   de ambiente e já falhavam antes desta sessão (`rac2_save`/`rac3_save` sem os dados dos jogos,
   `xcheck_tool` e o hostgen de `rac1-ntsc`/`rac1-jp` pelo decomp ausente - os symlinks apontam
   para o decomp PAL -, `env` com o DEBUGGING.md defasado, `mod_binding` com o hook_ids.json do
-  launcher defasado, `editor_runtime_cutscenes`).
+  launcher defasado, `editor_runtime_cutscenes`). Sessão 92: `openrac-rac1-pal` linka no PC e no
+  360 com o presente na GPU; o harness do replay roda 600 frames (58/s); o `xsc` do host aceita
+  os dois shaders do presente; o teste `vk_gl` (backend Vulkan de `openrac::gl`, `-DOPENRAC_VK_GL=ON`)
+  PASS no lavapipe, o `direct_vk` (o DirectRenderer real sobre ele) PASS, e o `vk_gl.cpp` compila
+  para `powerpc-xsdk-elf` contra a vulkan4xenon.
 - **Bloqueio:** nenhum de build; os de semântica estão em P13/P21. O ganho do VMX no console
   segue sem medição (precisa de uma corrida com `OPENRAC_VMX=0`).
 - **Ambiente:** Linux Mint 22.2 (Ubuntu 24.04), `remux-server`, 4 núcleos.
@@ -98,8 +105,8 @@ Atualizado em: **2026-12-19**
   `0002-allow-32bit-build.patch` e `0003-xsdk-host-gaps.patch`
   (`patch -R -p1 < ...`).
 - **Referências:** clones em `/tmp/opencode/refs` (efêmeros): os do projeto e, para o caminho GPU,
-  `vulkan4xenon` e `glslang-xenon` (2026-12-19). Restaurar com `tools/fetch-references.sh`
-  (os dois novos ainda não estão no script).
+  `vulkan4xenon` (`077b5e2`) e `glslang-xenon` (`d2f0018`), agora também no
+  `tools/fetch-references.sh`.
 
 ## Resumo
 
@@ -125,7 +132,7 @@ falta. As decisões vão do ADR-001 ao ADR-012.
 | M7 · Contrato de plataforma e runtime 360 | Concluído (contrato + PC/360 + teste no console) |
 | M8 · Endianness e conversores | Em andamento (M8.1 e M8.2 implementados: memória do guest e conversores por formato; falta validar um nível no console, P13) |
 | M9 · Float do PS2 | Em andamento (camada `ps2float` com testes x86; modelos documentados em `FLOAT-PS2.md`, comportamento do EE TBD; uso no port pendente) |
-| M10 · Spike de renderização | Em andamento (caminho C escolhido; replay em software integrado ao build 360, filmes no display, sonda Xenos provada) |
+| M10 · Spike de renderização | Em andamento (caminho C escolhido; replay em software integrado ao build 360, filmes no display, sonda Xenos provada, presente na GPU pela vulkan4xenon validado no console) |
 | M11 · Renderer do mundo | Em andamento (caminho fixado no ADR-012; dados de nível exportados e validados; harness `OPENRAC_SOFT_GL` montado; shaders da cena no soft GL são o que falta, P26) |
 | M12–M20 | Não iniciados |
 
