@@ -41,7 +41,6 @@ namespace vk_gl_detail {
 
 using namespace openrac::gl;
 
-constexpr std::uint32_t kPushBytes = 256;
 constexpr std::uint32_t kMaxAttributes = 16;
 constexpr std::uint32_t kMaxTextureUnits = 8;
 
@@ -257,10 +256,14 @@ struct ProgramObject {
     VkDescriptorPool pool = VK_NULL_HANDLE;
     VkDescriptorSet set = VK_NULL_HANDLE;
     std::vector<UniformSlot> uniforms;
-    std::array<float, kPushBytes / 4> push{};
-    // The push constant bytes the program's uniforms use: the range the pipeline layout asks
-    // for (the Xenos takes 128 at most).
-    std::uint32_t push_bytes = 0;
+    // The uniforms' values, the size of their block, the buffer the shader reads them from and
+    // the binding it is at.
+    std::vector<std::uint8_t> values;
+    std::uint32_t values_bytes = 0;
+    std::uint32_t values_binding = 0;
+    VkBuffer values_buffer = VK_NULL_HANDLE;
+    VkDeviceMemory values_memory = VK_NULL_HANDLE;
+    void* values_mapped = nullptr;
     // The texture unit each sampler binding reads.
     std::array<int, kMaxTextureUnits> sampler_units{};
 };
@@ -450,26 +453,20 @@ std::string vulkan_source(const std::string& source, const std::map<std::string,
                 + declared.type + " " + declared.name + ";\n";
         }
     }
-    std::vector<const Declared*> values;
-    for (const Declared& declared : mine) {
+    // The values: one block, the same in both stages (a name both stages use must match), read
+    // as a uniform buffer at the binding after the samplers.
+    std::uint32_t samplers = 0;
+    for (const auto& [name, declared] : linked) {
+        samplers += declared.sampler ? 1u : 0u;
+    }
+    prologue += "layout(set = 0, binding = " + std::to_string(samplers) + ") uniform OpenracValues {\n";
+    for (const auto& [name, declared] : linked) {
         if (!declared.sampler) {
-            values.push_back(&declared);
+            prologue += "    layout(offset = " + std::to_string(declared.offset) + ") " + declared.type
+                + " " + declared.name + declared.array + ";\n";
         }
     }
-    std::sort(values.begin(), values.end(), [](const Declared* a, const Declared* b) {
-        return a->offset < b->offset;
-    });
-    if (!values.empty()) {
-        // A stage's own block name: two stages' blocks of one name must hold the same members,
-        // and each stage declares only what it reads (their offsets are still distinct).
-        prologue += std::string("layout(push_constant) uniform OpenracValues")
-            + (vertex ? "Vertex {\n" : "Fragment {\n");
-        for (const Declared* const declared : values) {
-            prologue += "    layout(offset = " + std::to_string(declared->offset) + ") "
-                + declared->type + " " + declared->name + declared->array + ";\n";
-        }
-        prologue += "};\n";
-    }
+    prologue += "};\n";
 
     // The declarations out, the prologue after the version line.
     std::string text = std::regex_replace(source, declaration, "");
@@ -482,6 +479,12 @@ std::string vulkan_source(const std::string& source, const std::map<std::string,
         static const std::regex position(R"(\bgl_Position\b)");
         static const std::regex entry(R"(\bvoid\s+main\s*\(\s*(void)?\s*\))");
         prologue += "vec4 openrac_position;\n";
+        // The invariant qualifier is GL's, for matching between programs; it cannot apply to
+        // the local the position becomes.
+        static const std::regex invariant(
+            R"(^[ \t]*invariant[ \t]+gl_Position[ \t]*;[ \t]*$)", std::regex_constants::multiline
+        );
+        text = std::regex_replace(text, invariant, "");
         text = std::regex_replace(text, position, "openrac_position");
         text = std::regex_replace(text, entry, "void openrac_main()");
         text += "\nvoid main() {\n    openrac_main();\n    gl_Position = vec4(openrac_position.x, "
@@ -2314,16 +2317,20 @@ void glLinkProgram(GLuint program_name) {
         }
         // The pipeline layout's push constant range: what the uniforms use, 16 bytes at a time,
         // and no more than the Xenos takes.
-        program->push_bytes = (needed + 15) / 16 * 16;
-        if (program->push_bytes > 128) {
-            openrac::log::warn(
-                "vk gl: the uniforms need {} bytes of push constants, past the Xenos's 128",
-                program->push_bytes
-            );
-            return;
-        }
+        program->values_bytes = (needed + 15) / 16 * 16;
+        program->values.assign(program->values_bytes, 0);
         const std::string vertex_source = vulkan_source(vertex_glsl, linked, true);
         const std::string fragment_source = vulkan_source(fragment_glsl, linked, false);
+        if (const char* const dump = std::getenv("OPENRAC_VK_GL_DUMP")) {
+            if (std::FILE* const file = std::fopen((std::string(dump) + "-vertex.glsl").c_str(), "wb")) {
+                std::fwrite(vertex_source.data(), 1, vertex_source.size(), file);
+                std::fclose(file);
+            }
+            if (std::FILE* const file = std::fopen((std::string(dump) + "-fragment.glsl").c_str(), "wb")) {
+                std::fwrite(fragment_source.data(), 1, fragment_source.size(), file);
+                std::fclose(file);
+            }
+        }
         std::string log;
         if (!compiler()(
                 vertex_source.c_str(), fragment_source.c_str(), &vertex_spirv, &fragment_spirv,
@@ -2332,8 +2339,7 @@ void glLinkProgram(GLuint program_name) {
             openrac::log::warn("vk gl: the GLSL did not compile: {}", log);
             return;
         }
-
-        // OPENRAC_VK_GL_DUMP=NAME keeps both stages' SPIR-V in NAME-vertex.spv and
+        // OPENRAC_VK_GL_DUMP=NAME also keeps both stages' SPIR-V in NAME-vertex.spv and
         // NAME-fragment.spv, to check them with the xsdk's xsc (a refused one says which id).
         if (const char* const dump = std::getenv("OPENRAC_VK_GL_DUMP")) {
             const auto write = [](const std::string& path, const std::vector<std::uint32_t>& words) {
@@ -2345,15 +2351,8 @@ void glLinkProgram(GLuint program_name) {
             };
             write(std::string(dump) + "-vertex.spv", vertex_spirv);
             write(std::string(dump) + "-fragment.spv", fragment_spirv);
-            if (std::FILE* const file = std::fopen((std::string(dump) + "-vertex.glsl").c_str(), "wb")) {
-                std::fwrite(vertex_source.data(), 1, vertex_source.size(), file);
-                std::fclose(file);
-            }
-            if (std::FILE* const file = std::fopen((std::string(dump) + "-fragment.glsl").c_str(), "wb")) {
-                std::fwrite(fragment_source.data(), 1, fragment_source.size(), file);
-                std::fclose(file);
-            }
         }
+
     } else {
         const Registered* found = nullptr;
         for (const Registered& entry : registered()) {
@@ -2371,7 +2370,6 @@ void glLinkProgram(GLuint program_name) {
         uniforms = found->uniforms;
         vertex_spirv = found->vertex;
         fragment_spirv = found->fragment;
-        program->push_bytes = 128;
     }
     if (!flush() || !begin()) {
         return;
@@ -2407,6 +2405,11 @@ void glLinkProgram(GLuint program_name) {
         bindings.push_back({uniform.binding, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1,
                             VK_SHADER_STAGE_FRAGMENT_BIT, nullptr});
     }
+    // The values' uniform buffer, at the binding after the samplers.
+    program->values_binding = static_cast<std::uint32_t>(bindings.size());
+    bindings.push_back({program->values_binding,
+                        VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 1,
+                        VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, nullptr});
     const VkDescriptorSetLayoutCreateInfo set_info = {
         .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO,
         .bindingCount = static_cast<std::uint32_t>(bindings.size()),
@@ -2418,15 +2421,10 @@ void glLinkProgram(GLuint program_name) {
         )) {
         return;
     }
-    const VkPushConstantRange push = {
-        VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, program->push_bytes
-    };
     const VkPipelineLayoutCreateInfo layout_info = {
         .sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO,
         .setLayoutCount = 1,
         .pSetLayouts = &program->set_layout,
-        .pushConstantRangeCount = program->push_bytes != 0 ? 1u : 0u,
-        .pPushConstantRanges = &push,
     };
     if (!ok(
             "vkCreatePipelineLayout",
@@ -2435,15 +2433,47 @@ void glLinkProgram(GLuint program_name) {
         return;
     }
 
-    // The descriptor pool and set the samplers are written into at each draw.
+    // The values' buffer: host visible, written at each draw.
+    if (program->values_bytes != 0) {
+        const VkBufferCreateInfo buffer = {
+            .sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,
+            .size = program->values_bytes,
+            .usage = VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT,
+        };
+        if (!ok("vkCreateBuffer", vkCreateBuffer(screen().device, &buffer, nullptr, &program->values_buffer))) {
+            return;
+        }
+        VkMemoryRequirements requirements;
+        vkGetBufferMemoryRequirements(screen().device, program->values_buffer, &requirements);
+        const VkMemoryAllocateInfo allocate = {
+            .sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO,
+            .allocationSize = requirements.size,
+            .memoryTypeIndex = memory_type(
+                requirements.memoryTypeBits,
+                VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT
+            ),
+        };
+        if (!ok("vkAllocateMemory", vkAllocateMemory(screen().device, &allocate, nullptr, &program->values_memory))
+            || !ok("vkBindBufferMemory",
+                   vkBindBufferMemory(screen().device, program->values_buffer, program->values_memory, 0))
+            || !ok("vkMapMemory",
+                   vkMapMemory(screen().device, program->values_memory, 0, VK_WHOLE_SIZE, 0,
+                               &program->values_mapped))) {
+            return;
+        }
+    }
+
+    // The descriptor pool and set the samplers and the values are written into.
     if (!bindings.empty()) {
-        const VkDescriptorPoolSize size = {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
-                                           static_cast<std::uint32_t>(bindings.size())};
+        const VkDescriptorPoolSize sizes[2] = {
+            {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, static_cast<std::uint32_t>(bindings.size())},
+            {VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 1},
+        };
         const VkDescriptorPoolCreateInfo pool_info = {
             .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO,
             .maxSets = 1,
-            .poolSizeCount = 1,
-            .pPoolSizes = &size,
+            .poolSizeCount = 2,
+            .pPoolSizes = sizes,
         };
         if (!ok(
                 "vkCreateDescriptorPool",
@@ -2462,6 +2492,20 @@ void glLinkProgram(GLuint program_name) {
                 vkAllocateDescriptorSets(screen().device, &allocate, &program->set)
             )) {
             return;
+        }
+
+        // The values' buffer is the same every draw: it is described once.
+        if (program->values_buffer != VK_NULL_HANDLE) {
+            const VkDescriptorBufferInfo values = {program->values_buffer, 0, VK_WHOLE_SIZE};
+            const VkWriteDescriptorSet write = {
+                .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
+                .dstSet = program->set,
+                .dstBinding = program->values_binding,
+                .descriptorCount = 1,
+                .descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER,
+                .pBufferInfo = &values,
+            };
+            vkUpdateDescriptorSets(screen().device, 1, &write, 0, nullptr);
         }
     }
     program->uniforms = uniforms;
@@ -2520,10 +2564,10 @@ void write_uniform(GLint location, const float* value, std::size_t floats) {
         return;
     }
     const UniformSlot& slot = program->uniforms[static_cast<std::size_t>(location)];
-    if (slot.sampler || slot.offset + floats * sizeof(float) > sizeof program->push) {
+    if (slot.sampler || slot.offset + floats * sizeof(float) > program->values.size()) {
         return;
     }
-    std::memcpy(reinterpret_cast<std::uint8_t*>(program->push.data()) + slot.offset, value, floats * sizeof(float));
+    std::memcpy(program->values.data() + slot.offset, value, floats * sizeof(float));
 }
 
 void glUniform1i(GLint location, GLint value) {
@@ -2534,11 +2578,11 @@ void glUniform1i(GLint location, GLint value) {
     const UniformSlot& slot = program->uniforms[static_cast<std::size_t>(location)];
     if (slot.sampler) {
         program->sampler_units[slot.binding % kMaxTextureUnits] = value;
-    } else if (slot.as_float && slot.offset + sizeof(float) <= sizeof program->push) {
+    } else if (slot.as_float && slot.offset + sizeof(float) <= program->values.size()) {
         const float as_float = static_cast<float>(value);
-        std::memcpy(reinterpret_cast<std::uint8_t*>(program->push.data()) + slot.offset, &as_float, sizeof as_float);
-    } else if (slot.offset + sizeof value <= sizeof program->push) {
-        std::memcpy(reinterpret_cast<std::uint8_t*>(program->push.data()) + slot.offset, &value, sizeof value);
+        std::memcpy(program->values.data() + slot.offset, &as_float, sizeof as_float);
+    } else if (slot.offset + sizeof value <= program->values.size()) {
+        std::memcpy(program->values.data() + slot.offset, &value, sizeof value);
     }
 }
 
@@ -2677,11 +2721,9 @@ DrawSetup prepare_draw(GLenum mode) {
             );
         }
     }
-    if (program->push_bytes != 0) {
-        vkCmdPushConstants(
-            screen().commands, program->layout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
-            0, program->push_bytes, program->push.data()
-        );
+    // The values to the buffer the shader reads (host coherent: the submit drains the writes).
+    if (program->values_mapped != nullptr && !program->values.empty()) {
+        std::memcpy(program->values_mapped, program->values.data(), program->values.size());
     }
     return {pipeline};
 }

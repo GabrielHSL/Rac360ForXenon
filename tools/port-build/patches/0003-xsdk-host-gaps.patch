@@ -1806,7 +1806,7 @@
 new file mode 100644
 --- /dev/null
 +++ b/port/cmake/World.cmake
-@@ -0,0 +1,413 @@
+@@ -0,0 +1,452 @@
 +# SPDX-License-Identifier: GPL-3.0-or-later
 +# Copyright (c) 2026 the OpenRAC contributors
 +#
@@ -2220,6 +2220,45 @@ new file mode 100644
 +  target_compile_definitions(openrac_enhanced_viewer PRIVATE OPENRAC_VULKAN=1)
 +endif()
 +openrac_warnings(openrac_enhanced_viewer)
++
++# The world driven through the replay's Vulkan backend on the host's Vulkan driver (lavapipe in
++# the tests): the console's entry point, developed where it can run and be seen.
++# glslang compiles the GLSL at run time (the console's glslang-xenon); a window build declares it
++# already (Dependencies.cmake), and here it is fetched when it isn't.
++if(OPENRAC_VK_GL AND NOT TARGET glslang)
++  include(FetchContent)
++  FetchContent_Declare(glslang
++    GIT_REPOSITORY https://github.com/KhronosGroup/glslang.git
++    GIT_TAG vulkan-sdk-1.4.350.1
++    GIT_SHALLOW TRUE
++    PATCH_COMMAND "${CMAKE_COMMAND}" -DSOURCE_DIR=<SOURCE_DIR>
++      -P "${CMAKE_CURRENT_LIST_DIR}/PatchGlslang.cmake"
++  )
++  set(ENABLE_OPT OFF CACHE BOOL "" FORCE)
++  set(ENABLE_HLSL OFF CACHE BOOL "" FORCE)
++  set(ENABLE_GLSLANG_BINARIES OFF CACHE BOOL "" FORCE)
++  set(GLSLANG_TESTS OFF CACHE BOOL "" FORCE)
++  set(GLSLANG_ENABLE_INSTALL OFF CACHE BOOL "" FORCE)
++  set(BUILD_EXTERNAL OFF CACHE BOOL "" FORCE)
++  FetchContent_MakeAvailable(glslang)
++  add_library(openrac_glslang INTERFACE)
++  target_link_libraries(openrac_glslang INTERFACE glslang SPIRV glslang-default-resource-limits)
++endif()
++if(OPENRAC_WORLD_360 AND OPENRAC_VK_GL AND NOT XSDK AND TARGET openrac_glslang)
++  find_package(Vulkan REQUIRED)
++  openrac_add_test(world_vk NO_TEST
++    SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/../tools/port-build/src/gl360/world_vk.cpp"
++            "${CMAKE_CURRENT_SOURCE_DIR}/../tools/port-build/src/gl360/vk_gl.cpp"
++            "${CMAKE_CURRENT_SOURCE_DIR}/../tools/port-build/src/gl360/vk_gl_glslang.cpp"
++            "${CMAKE_CURRENT_SOURCE_DIR}/../tools/port-build/src/gl360/vk_gl_shader.cpp"
++    INCLUDES "${CMAKE_CURRENT_SOURCE_DIR}/../tools/port-build/src/gl360"
++    LIBS openrac_scene_renderer openrac_glslang Vulkan::Vulkan)
++  target_compile_definitions(world_vk_test PRIVATE OPENRAC_VK_GL_GLSLANG=1)
++endif()
++
++# The shared shader source assembly (renderer, world and enhanced sources), which the renderers
++# and the shader compiler link.
++include(ShaderSources)
 --- a/port/common/crash.cpp
 +++ b/port/common/crash.cpp
 @@ -1033,7 +1033,7 @@ void configure(

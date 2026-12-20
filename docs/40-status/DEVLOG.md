@@ -2746,3 +2746,18 @@ cena) compila para `powerpc-xsdk-elf`, como o `world.cpp`. Os que ainda faltam n
 os do laço da janela e do input (`frame.cpp`, `interpolation.cpp` pedem SDL_GetTicks e
 SDL_EVENT_QUIT; `input.cpp` pede a API de gamepad) - não o desenho do mundo, que no console
 lê o pad pelo xsdk.
+
+### O mundo no host pelo vk_gl: o driver e o UBO (sessão 92)
+
+- `tools/port-build/src/gl360/world_vk.cpp`: o ponto de entrada do mundo no console - carrega
+  o nível exportado (`scene::load_level`), sobe na cena (`LevelScene::upload`), põe uma câmera
+  sobre os limites do nível, escolhe a cenografia e desenha as camadas estáticas pelo `vk_gl`,
+  lendo o quadro de volta para um PPM. Compila para `powerpc-xsdk-elf`.
+- Alvo de host `world_vk_test` (opção `OPENRAC_WORLD_360` + `OPENRAC_VK_GL`): no lavapipe ele
+  carrega o nível 99 e chega à compilação dos shaders da cena.
+- O `vk_gl` passou dos push constants para um **uniform buffer**: o mesh da cena pede 3136
+  bytes de uniforms e a Xenos aceita 128 de push constants. O bloco de valores é único e igual
+  nas duas etapas (set 0, binding depois dos samplers), o buffer é host-visible e descrito uma
+  vez; `vk_gl` e `direct_vk` do PC seguem PASS.
+- Próximo bloqueio: a composição do texto dos shaders da cena (o renderer injeta helpers como o
+  `upscaled_texture_colours.glsl`), que o driver ainda passa cru.
