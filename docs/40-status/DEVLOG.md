@@ -2822,3 +2822,11 @@ cena aceito. No fragment, a reescrita de saída única segue ajudante a ajudante
 quebrou o shader e foi revertida - cada caso é conferido pelo desenho no host (68808 pixels no
 nível 0, o mesmo antes e depois). Os joints agora chegam como bytes normalizados (o `uvec` não
 tem operação que a xost leia).
+
+O fragment do mesh foi avançando no subconjunto da xsc: mais 7 helpers com saída única
+(`obsidian_shine`, `energy_colour`, `energy_shine`, `paint_shine`, `retail_ambient_floor`,
+`standard_surface`, `probe_surface`) e as condições com `&&`/`||` reescritas como ternários
+aninhados (o `&&` de duas comparações vira `OpLogicalNotEqual`, que a xost não lê). O desenho no
+host não mudou um pixel (68808 acesos). O próximo limite é outra dessas cadeias booleanas, no
+`main`. Regra aprendida: cada caso é reescrito à mão e conferido pelo desenho - a reescrita
+automática em lote não é segura.
