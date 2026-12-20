@@ -14299,6 +14299,31 @@ new file mode 100644
  }
  
  #else
+@@ -947,13 +923,13 @@ void main() {
+         // FP32 inputs and only two multiplies: narrowing adds packing cost on the measured GPU.
+         vec4 c = mod_colour(texel * v_colour * material_colour);
+ #ifndef OPENRAC_COLOUR_SPECIALISED
+-        if (opacity_split != 0 && (c.a >= 1.0) != (opacity_split > 0)) {
++        if (opacity_split != 0 && (c.a >= 1.0 ? 1.0 : 0.0) != (opacity_split > 0 ? 1.0 : 0.0)) {
+             discard;
+         }
+         if (effect_pass != 0) {
+             // An added moby skips the first half (it writes no depth), so the second draws all of it.
+             if (glow_split != 0 && effect_additive == 0
+-                && (c.a >= effect_reference) != (glow_split == 1)) {
++                && (c.a >= effect_reference ? 1.0 : 0.0) != (glow_split == 1 ? 1.0 : 0.0)) {
+                 discard;
+             }
+             rgb = min(c.rgb, vec3(1.0));
+@@ -964,7 +940,7 @@ void main() {
+         {
+ #ifndef OPENRAC_COLOUR_SPECIALISED
+             // Glow blends every texel at its alpha; the solid pass omits part-transparent texels.
+-            if (glow_pass != 0 && glow_split != 0 && (c.a >= kWorldAlphaReference) != (glow_split == 1)) {
++            if (glow_pass != 0 && glow_split != 0 && (c.a >= kWorldAlphaReference ? 1.0 : 0.0) != (glow_split == 1 ? 1.0 : 0.0)) {
+                 discard;
+             }
+ #endif
 --- a/port/viewer/shaders/mesh.vert
 +++ b/port/viewer/shaders/mesh.vert
 @@ -19,13 +19,29 @@ layout(location = 0) in vec3 position;

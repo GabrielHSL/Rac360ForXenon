@@ -2830,3 +2830,10 @@ aninhados (o `&&` de duas comparações vira `OpLogicalNotEqual`, que a xost nã
 host não mudou um pixel (68808 acesos). O próximo limite é outra dessas cadeias booleanas, no
 `main`. Regra aprendida: cada caso é reescrito à mão e conferido pelo desenho - a reescrita
 automática em lote não é segura.
+
+O caso seguinte era `(c.a >= 1.0) != (opacity_split > 0)`: comparação de dois booleanos, que o
+glslang baixa para `OpLogicalNotEqual` (recusado pela xost). Os dois lados viraram floats 0/1
+explícitos nos três sítios, e a comparação é a de float comum. Com isso, **8 dos 10 programas
+da cena passam inteiros na xsc** (vertex e fragment ok); restam o mesh_depth (programas 9 e 10:
+o mesmo skinning antigo no vertex e um `malformed` interno da xsc no fragment). O desenho do
+host segue idêntico (68808 pixels no nível 0).
