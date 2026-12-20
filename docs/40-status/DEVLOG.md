@@ -2850,3 +2850,9 @@ dá `malformed: list index out of range`; com uma saída escrita, compila. O `me
 variante sem normais passou a escrever um `depth_colour` limpo (o alvo não lê a cor). Com isso
 **os 10 pares da cena passam na xsc** (vertex e fragment), e o nível 0 continua desenhando no
 host com o mesmo pixel (68808).
+
+O build do 360 com o raster Vulkan voltou a linkar: a classe Shader do replay usava
+`shader_sources.cpp` (do renderer da janela), que o jogo do console não liga - a troca do
+marcador foi embutida no `vk_gl_shader.cpp` (o sampler simples; sem renderização enhanced no
+360). XEX reempacotado: `default.xex` (30.597.120 bytes), com os 10 programas da cena dentro do
+subconjunto da xsc e o presente na GPU sobre o dispositivo do raster.

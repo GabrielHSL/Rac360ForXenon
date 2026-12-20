@@ -15,9 +15,24 @@
 #include "renderer/gl/gl.h"
 #include "renderer/gl/shader.h"
 #include "renderer/gl/shader_precision.h"
-#include "renderer/gl/shader_sources.h"
 
 namespace openrac::renderer {
+namespace {
+
+// The renderer's marker swap (shader_sources.h), kept here so the replay needs no renderer
+// library: the plain sampler stands in for the enhanced one (the 360 has no enhanced rendering).
+std::string fragment_source(std::string source) {
+    constexpr std::string_view marker = "// OPENRAC_UPSCALED_TEXTURE_COLOURS_SOURCE";
+    if (const auto at = source.find(marker); at != std::string::npos) {
+        source.replace(
+            at, marker.size(),
+            "vec4 sample_upscaled_texture_colours(vec2 uv) { return texture(tex_T0, uv); }\n"
+        );
+    }
+    return source;
+}
+
+}  // namespace
 
 Shader::~Shader() = default;
 
@@ -48,11 +63,8 @@ bool Shader::build(
     // The renderer's shaders use the precision aliases (mp_*): the Xenos has no FP16 arithmetic,
     // so they are the float ones. The fragment's helper marker is swapped as the port does
     // (shader_sources.h), and an enhanced build gets its define.
-    const bool enhanced = enhanced_rendering_available();
     const std::string vertex_text = shader_precision_source(vertex, false);
-    const std::string fragment_text = shader_precision_source(
-        shader_fragment_source(shader_enhanced_source(fragment, enhanced), enhanced), false
-    );
+    const std::string fragment_text = shader_precision_source(fragment_source(std::string(fragment)), false);
     const char* const vertex_source = vertex_text.c_str();
     const char* const fragment_source = fragment_text.c_str();
     glShaderSource(vertex_shader, 1, &vertex_source, nullptr);
