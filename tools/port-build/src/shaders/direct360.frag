@@ -126,7 +126,7 @@ void main() {
     colour = mix(colour, mix(fog_colour, colour, v_fog), clamp(fog_enable, 0.0, 1.0));
 
     /* The alpha test: the shader's only branch, ended by the discard. */
-    const float fails = float(alpha_passes(out_alpha) != float(alpha_keep_failing != 0));
+    const float fails = float(alpha_passes(out_alpha) == float(alpha_keep_failing != 0));
     const bool failed = clamp(alpha_test, 0.0, 1.0) * fails != 0.0;
     if (failed) {
         discard;

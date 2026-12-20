@@ -2656,3 +2656,16 @@ positivo (coordenadas do Vulkan) e a inversão do y foi para o vertex shader, co
 invertido em compensação (a inversão troca o winding) e o culling do GL honrado no pipeline.
 `vk_gl` e `direct_vk` do PC seguem PASS (o sprite cai no mesmo lugar), e o `default.xex` foi
 reempacotado (30.588.928 bytes).
+
+Console 2026-12-20 (com o y corrigido): o replay desenha e o texto sai nítido (o mantenedor
+confirma que os problemas de nitidez e de alinhamento de linhas sumiram), mas o 2D saía
+ilegível e partes da tela mostravam gradiente roxo/estático. Duas causas achadas:
+- **o alpha test estava invertido** no `direct360.frag` (`!=` onde o port usa `==`): os pixels
+  que passavam eram descartados;
+- **memória da GPU esgotada**: 358 `vkAllocateMemory returned -2`, com
+  `MmAllocatePhysicalMemoryEx(524288 bytes) failed` - o readback de 512 KB por frame (e os
+  staging de upload) alocava e liberava no heap de 256 MB da vulkan4xenon até falhar; depois
+  disso as texturas ficavam sem imagem e o desenho lia lixo. Agora o staging e o readback são
+  buffers persistentes do contexto (crescem uma vez).
+O mundo 3D não aparece porque o replay 2D não processa a VU1/XGKICK (M11, conhecido). XEX
+reempacotado (30.593.024 bytes); a escala/posição do 2D é o que resta conferir.

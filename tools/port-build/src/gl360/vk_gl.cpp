@@ -74,11 +74,16 @@ struct Screen {
     VkRenderPass open_pass = VK_NULL_HANDLE;
     VkFramebuffer open_framebuffer = VK_NULL_HANDLE;
     bool recording = false;
-    // The memory a readback is copied into, kept between reads.
+    // The memory a readback is copied into, and the staging a texture upload comes from, kept
+    // between calls: the GPU heap is 256 MB, and a buffer a frame would exhaust it.
     VkBuffer readback = VK_NULL_HANDLE;
     VkDeviceMemory readback_memory = VK_NULL_HANDLE;
     VkDeviceSize readback_size = 0;
     void* readback_mapped = nullptr;
+    VkBuffer staging = VK_NULL_HANDLE;
+    VkDeviceMemory staging_memory = VK_NULL_HANDLE;
+    VkDeviceSize staging_size = 0;
+    void* staging_mapped = nullptr;
 };
 
 Screen& screen() {
@@ -108,6 +113,56 @@ std::uint32_t memory_type(std::uint32_t bits, VkMemoryPropertyFlags want) {
 
 // Makes the Vulkan instance, device, command buffer and the screen's images, once.
 bool make_context();
+
+// A persistent host-visible buffer, made or grown once: a frame's texture uploads and readbacks
+// reuse it instead of allocating and freeing in the 256 MB GPU heap.
+bool host_buffer(
+    VkBuffer* buffer,
+    VkDeviceMemory* memory,
+    VkDeviceSize* size,
+    void** mapped,
+    VkDeviceSize bytes
+) {
+    Screen& s = screen();
+    if (*buffer != VK_NULL_HANDLE && *size >= bytes) {
+        return true;
+    }
+    if (*mapped != nullptr) {
+        vkUnmapMemory(s.device, *memory);
+        *mapped = nullptr;
+    }
+    vkDestroyBuffer(s.device, *buffer, nullptr);
+    vkFreeMemory(s.device, *memory, nullptr);
+    *buffer = VK_NULL_HANDLE;
+    *memory = VK_NULL_HANDLE;
+    *size = 0;
+
+    const VkBufferCreateInfo info = {
+        .sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,
+        .size = bytes,
+        .usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+    };
+    if (!ok("vkCreateBuffer", vkCreateBuffer(s.device, &info, nullptr, buffer))) {
+        return false;
+    }
+    VkMemoryRequirements requirements;
+    vkGetBufferMemoryRequirements(s.device, *buffer, &requirements);
+    const VkMemoryAllocateInfo allocate = {
+        .sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO,
+        .allocationSize = requirements.size,
+        .memoryTypeIndex = memory_type(
+            requirements.memoryTypeBits,
+            VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT
+        ),
+    };
+    if (!ok("vkAllocateMemory", vkAllocateMemory(s.device, &allocate, nullptr, memory))
+        || !ok("vkBindBufferMemory", vkBindBufferMemory(s.device, *buffer, *memory, 0))
+        || !ok("vkMapMemory", vkMapMemory(s.device, *memory, 0, VK_WHOLE_SIZE, 0, mapped))) {
+        return false;
+    }
+    *size = bytes;
+    return true;
+}
 
 // ---- objects ----
 
@@ -1894,51 +1949,24 @@ void glTexImage2D(
     } else {
         move(texture->image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
 
-        // The picture's bytes into the texture: a staging buffer, then the copy.
+        // The picture's bytes into the texture, from the persistent staging buffer.
         const std::vector<std::uint8_t> texels =
             upload_bytes(vk_format, width, height, format, type, pixels);
-        const VkDeviceSize bytes = texels.size();
-        VkBuffer staging = VK_NULL_HANDLE;
-        VkDeviceMemory staging_memory = VK_NULL_HANDLE;
-        const VkBufferCreateInfo buffer_info = {
-            .sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,
-            .size = bytes,
-            .usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
-        };
-        if (!ok("vkCreateBuffer", vkCreateBuffer(screen().device, &buffer_info, nullptr, &staging))) {
+        Screen& s = screen();
+        if (!host_buffer(&s.staging, &s.staging_memory, &s.staging_size, &s.staging_mapped, texels.size())) {
             return;
         }
-        VkMemoryRequirements requirements;
-        vkGetBufferMemoryRequirements(screen().device, staging, &requirements);
-        const VkMemoryAllocateInfo allocate = {
-            .sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO,
-            .allocationSize = requirements.size,
-            .memoryTypeIndex =
-                memory_type(requirements.memoryTypeBits, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT
-                                                             | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT),
-        };
-        if (!ok("vkAllocateMemory", vkAllocateMemory(screen().device, &allocate, nullptr, &staging_memory))
-            || !ok("vkBindBufferMemory", vkBindBufferMemory(screen().device, staging, staging_memory, 0))) {
-            return;
-        }
-        void* mapped = nullptr;
-        if (!ok("vkMapMemory", vkMapMemory(screen().device, staging_memory, 0, VK_WHOLE_SIZE, 0, &mapped))) {
-            return;
-        }
-        // GL's texel bytes are the texture's: a byte copy, whatever the host's order.
-        std::memcpy(mapped, texels.data(), texels.size());
+        std::memcpy(s.staging_mapped, texels.data(), texels.size());
         const VkBufferImageCopy region = {
             .imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1},
             .imageExtent = {static_cast<std::uint32_t>(width), static_cast<std::uint32_t>(height), 1},
         };
         vkCmdCopyBufferToImage(
-            screen().commands, staging, texture->image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region
+            screen().commands, s.staging, texture->image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region
         );
         texture->layout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
         move(texture->image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, texture->layout);
         (void)flush();
-        vkDestroyBuffer(screen().device, staging, nullptr);
-        vkFreeMemory(screen().device, staging_memory, nullptr);
     }
 }
 
@@ -1963,35 +1991,11 @@ void glTexSubImage2D(
     const std::vector<std::uint8_t> texels =
         upload_bytes(texture->format, width, height, format, type, pixels);
     const VkDeviceSize bytes = texels.size();
-    VkBuffer staging = VK_NULL_HANDLE;
-    VkDeviceMemory staging_memory = VK_NULL_HANDLE;
-    const VkBufferCreateInfo buffer_info = {
-        .sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,
-        .size = bytes,
-        .usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
-    };
-    if (!ok("vkCreateBuffer", vkCreateBuffer(screen().device, &buffer_info, nullptr, &staging))) {
+    Screen& s = screen();
+    if (!host_buffer(&s.staging, &s.staging_memory, &s.staging_size, &s.staging_mapped, texels.size())) {
         return;
     }
-    VkMemoryRequirements requirements;
-    vkGetBufferMemoryRequirements(screen().device, staging, &requirements);
-    const VkMemoryAllocateInfo allocate = {
-        .sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO,
-        .allocationSize = requirements.size,
-        .memoryTypeIndex = memory_type(
-            requirements.memoryTypeBits,
-            VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT
-        ),
-    };
-    if (!ok("vkAllocateMemory", vkAllocateMemory(screen().device, &allocate, nullptr, &staging_memory))
-        || !ok("vkBindBufferMemory", vkBindBufferMemory(screen().device, staging, staging_memory, 0))) {
-        return;
-    }
-    void* mapped = nullptr;
-    if (!ok("vkMapMemory", vkMapMemory(screen().device, staging_memory, 0, VK_WHOLE_SIZE, 0, &mapped))) {
-        return;
-    }
-    std::memcpy(mapped, texels.data(), texels.size());
+    std::memcpy(s.staging_mapped, texels.data(), texels.size());
     move(texture->image, texture->layout, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
     const VkBufferImageCopy region = {
         .bufferOffset = 0,
@@ -2000,13 +2004,11 @@ void glTexSubImage2D(
         .imageExtent = {static_cast<std::uint32_t>(width), static_cast<std::uint32_t>(height), 1},
     };
     vkCmdCopyBufferToImage(
-        screen().commands, staging, texture->image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region
+        screen().commands, s.staging, texture->image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region
     );
     move(texture->image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
     texture->layout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
     (void)flush();
-    vkDestroyBuffer(screen().device, staging, nullptr);
-    vkFreeMemory(screen().device, staging_memory, nullptr);
 }
 
 // ---- samplers ----
@@ -2697,28 +2699,9 @@ void glReadPixels(GLint x, GLint y, GLsizei width, GLsizei height, GLenum format
 
     // The image into a host buffer, then its rows to GL's order (the first row at the bottom).
     const VkDeviceSize bytes = static_cast<VkDeviceSize>(target.width) * target.height * 4;
-    VkBuffer buffer = VK_NULL_HANDLE;
-    VkDeviceMemory memory = VK_NULL_HANDLE;
-    const VkBufferCreateInfo buffer_info = {
-        .sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,
-        .size = bytes,
-        .usage = VK_BUFFER_USAGE_TRANSFER_DST_BIT,
-    };
-    if (!ok("vkCreateBuffer", vkCreateBuffer(screen().device, &buffer_info, nullptr, &buffer))) {
-        return;
-    }
-    VkMemoryRequirements requirements;
-    vkGetBufferMemoryRequirements(screen().device, buffer, &requirements);
-    const VkMemoryAllocateInfo allocate = {
-        .sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO,
-        .allocationSize = requirements.size,
-        .memoryTypeIndex = memory_type(
-            requirements.memoryTypeBits,
-            VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT
-        ),
-    };
-    if (!ok("vkAllocateMemory", vkAllocateMemory(screen().device, &allocate, nullptr, &memory))
-        || !ok("vkBindBufferMemory", vkBindBufferMemory(screen().device, buffer, memory, 0))) {
+    Screen& s = screen();
+    const VkDeviceSize readback_bytes = static_cast<VkDeviceSize>(target.width) * target.height * 4;
+    if (!host_buffer(&s.readback, &s.readback_memory, &s.readback_size, &s.readback_mapped, readback_bytes)) {
         return;
     }
     const VkBufferImageCopy region = {
@@ -2726,15 +2709,14 @@ void glReadPixels(GLint x, GLint y, GLsizei width, GLsizei height, GLenum format
         .imageExtent = {static_cast<std::uint32_t>(target.width), static_cast<std::uint32_t>(target.height), 1},
     };
     vkCmdCopyImageToBuffer(
-        screen().commands, target.colour, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, buffer, 1, &region
+        screen().commands, target.colour, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, s.readback, 1, &region
     );
     move(target.colour, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, target.colour_layout);
     (void)flush();
 
-    void* mapped = nullptr;
-    if (ok("vkMapMemory", vkMapMemory(screen().device, memory, 0, VK_WHOLE_SIZE, 0, &mapped))) {
+    {
         // A colour texel is R, G, B, A in memory, whatever the host's byte order.
-        const auto* const texels = static_cast<const std::uint8_t*>(mapped);
+        const auto* const texels = static_cast<const std::uint8_t*>(s.readback_mapped);
         auto* const out = static_cast<std::uint8_t*>(pixels);
         for (GLsizei row = 0; row < height; ++row) {
             const int source_y = target.height - 1 - (y + row);
@@ -2754,10 +2736,7 @@ void glReadPixels(GLint x, GLint y, GLsizei width, GLsizei height, GLenum format
                 }
             }
         }
-        vkUnmapMemory(screen().device, memory);
     }
-    vkDestroyBuffer(screen().device, buffer, nullptr);
-    vkFreeMemory(screen().device, memory, nullptr);
 }
 
 void glCopyTexSubImage2D(GLenum, GLint, GLint xoff, GLint yoff, GLint x, GLint y, GLsizei width, GLsizei height) {
