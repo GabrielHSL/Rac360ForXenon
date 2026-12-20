@@ -2870,3 +2870,8 @@ presas a passes recriados). Correção: o framebuffer antigo é destruído antes
 render pass é mantido (os formatos não mudam), então as pipelines seguem válidas.
 `default.xex` reempacotado (30.597.120 bytes). O consumo de memória dos recursos (texturas do
 pool, pipelines) segue como o próximo ponto a limitar.
+
+Console 2026-12-20 (XEX sem o readback no presente): o desenho por frame caiu de ~70-85 ms
+para 0,5-7,2 ms (25 medições, pior caso 7,2 ms), sem crash e sem falta de memória. O presente
+na GPU amostra a imagem do raster direto, então o tick não sincroniza mais com a GPU para
+trazer o quadro de volta.
