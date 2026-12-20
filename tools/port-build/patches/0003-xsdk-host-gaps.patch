@@ -14500,8 +14500,22 @@ new file mode 100644
          // MobyProc's pull toward the camera (GS Z + 1000 Q): a little nearer, so the shine is not
 --- a/port/viewer/shaders/mesh_depth.vert
 +++ b/port/viewer/shaders/mesh_depth.vert
-@@ -6,7 +6,9 @@ layout(location = 0) in vec3 position;
- layout(location = 4) in mat4 model;
+@@ -3,10 +3,22 @@
+ // Match mesh.vert's position/alpha arithmetic; omit normals, lighting and fog.
+ invariant gl_Position;
+ layout(location = 0) in vec3 position;
+-layout(location = 4) in mat4 model;
++// The model matrix's four columns, as four attributes (the same vertex layout, locations 4 to
++// 7): applied a column at a time, as the Xenos compiler takes no matrix operand that is not a
++// uniform load.
++layout(location = 4) in vec4 model_0;
++layout(location = 5) in vec4 model_1;
++layout(location = 6) in vec4 model_2;
++layout(location = 7) in vec4 model_3;
++
++vec4 model_apply(vec4 v) {
++    return vec4(dot(model_0, v), dot(model_1, v), dot(model_2, v), dot(model_3, v));
++}
  #ifndef OPENRAC_DEPTH_RIGID
  layout(location = 9) in float palette;
 -layout(location = 10) in uvec4 joints;
@@ -14511,7 +14525,63 @@ new file mode 100644
  layout(location = 11) in vec4 weights;
  #endif
  layout(location = 14) in vec4 moby_light;
-@@ -59,10 +61,10 @@ void main() {
+@@ -15,6 +27,7 @@ uniform float picture_scale;
+ #ifndef OPENRAC_DEPTH_RIGID
+ uniform int skinning;
+ uniform sampler2D palette_texture;
++uniform vec2 palette_size;
+ #endif
+ #ifdef OPENRAC_DEPTH_NORMALS
+ layout(location = 1) in vec3 normal;
+@@ -30,6 +43,7 @@ layout(location = 12) in float light_slot;
+ layout(location = 13) in float lights;
+ layout(location = 15) in vec4 moby_ambient;
+ uniform sampler2D light_texture;
++uniform vec2 light_size;
+ out vec2 v_uv;
+ out float v_alpha;
+ flat out int v_glow;
+@@ -37,14 +51,32 @@ flat out int v_glow;
+ #ifndef OPENRAC_DEPTH_RIGID
+ const int kPaletteWidth = 1024;
+ 
+-mat4 joint_matrix(int index) {
++// The palette's texel at (x, y): textureLod at its centre, as the Xenos compiler reads no
++// texelFetch and has no textureSize.
++vec4 palette_texel(int x, int y) {
++    return textureLod(palette_texture, (vec2(x, y) + 0.5) / palette_size, 0.0);
++}
++
++vec4 joint_apply(int index, vec4 p) {
++    int texel = 4 * index;
++    int x = texel % kPaletteWidth;
++    int y = texel / kPaletteWidth;
++    return vec4(
++        dot(palette_texel(x, y), p),
++        dot(palette_texel(x + 1, y), p),
++        dot(palette_texel(x + 2, y), p),
++        dot(palette_texel(x + 3, y), p)
++    );
++}
++
++vec3 joint_apply_normal(int index, vec3 n) {
+     int texel = 4 * index;
+-    ivec2 at = ivec2(texel % kPaletteWidth, texel / kPaletteWidth);
+-    return mat4(
+-        texelFetch(palette_texture, at, 0),
+-        texelFetch(palette_texture, at + ivec2(1, 0), 0),
+-        texelFetch(palette_texture, at + ivec2(2, 0), 0),
+-        texelFetch(palette_texture, at + ivec2(3, 0), 0)
++    int x = texel % kPaletteWidth;
++    int y = texel / kPaletteWidth;
++    return vec3(
++        dot(palette_texel(x, y).xyz, n),
++        dot(palette_texel(x + 1, y).xyz, n),
++        dot(palette_texel(x + 2, y).xyz, n)
+     );
+ }
+ 
+@@ -59,19 +91,28 @@ void main() {
      float total = weights.x + weights.y + weights.z + weights.w;
      if (skinning != 0 && palette >= 0.0 && total > 0.0) {
          int base = int(palette + 0.5);
@@ -14519,13 +14589,46 @@ new file mode 100644
 -                    + weights.y * joint_matrix(base + int(joints.y))
 -                    + weights.z * joint_matrix(base + int(joints.z))
 -                    + weights.w * joint_matrix(base + int(joints.w));
-+        mat4 skin = weights.x * joint_matrix(base + int(joints.x * 255.0 + 0.5))
-+                    + weights.y * joint_matrix(base + int(joints.y * 255.0 + 0.5))
-+                    + weights.z * joint_matrix(base + int(joints.z * 255.0 + 0.5))
-+                    + weights.w * joint_matrix(base + int(joints.w * 255.0 + 0.5));
-         p = vec4((skin * p).xyz, 1.0);
+-        p = vec4((skin * p).xyz, 1.0);
++        // Each joint's matrix by its weight, a column at a time with dot products: no matrix
++        // arithmetic.
++        p = vec4(
++            (
++                weights.x * joint_apply(base + int(joints.x * 255.0 + 0.5), p)
++                + weights.y * joint_apply(base + int(joints.y * 255.0 + 0.5), p)
++                + weights.z * joint_apply(base + int(joints.z * 255.0 + 0.5), p)
++                + weights.w * joint_apply(base + int(joints.w * 255.0 + 0.5), p)
++            ).xyz,
++            1.0
++        );
  #ifdef OPENRAC_DEPTH_NORMALS
-         n = mat3(skin) * n;
+-        n = mat3(skin) * n;
++        n = weights.x * joint_apply_normal(base + int(joints.x * 255.0 + 0.5), n)
++            + weights.y * joint_apply_normal(base + int(joints.y * 255.0 + 0.5), n)
++            + weights.z * joint_apply_normal(base + int(joints.z * 255.0 + 0.5), n)
++            + weights.w * joint_apply_normal(base + int(joints.w * 255.0 + 0.5), n);
+ #endif
+     }
+ #endif
+-    vec4 world = model * p;
++    vec4 world = model_apply(p);
+ #ifdef OPENRAC_WATER_FLOAT
+-    mat4 water_pose = water_float_pose(model[3].xyz);
++    mat4 water_pose = water_float_pose(model_3.xyz);
+     world = water_pose * world;
+ #endif
+ #ifdef OPENRAC_DEPTH_NORMALS
+@@ -92,7 +133,9 @@ void main() {
+     v_alpha = colour.a * tint.a;
+     if (lights >= 0.0 && light_slot >= 0.0) {
+         int texel = int(lights + 0.5) + int(light_slot + 0.5);
+-        v_alpha = texelFetch(light_texture, ivec2(texel % 1024, texel / 1024), 0).a
++        int light_x = texel % 1024;
++        int light_y = texel / 1024;
++        v_alpha = textureLod(light_texture, (vec2(light_x, light_y) + 0.5) / light_size, 0.0).a
+                   * (255.0 / 128.0) * tint.a;
+     }
+     if (abs(moby_light.w) > 0.5) {
 --- a/port/viewer/shaders/shadow_depth.vert
 +++ b/port/viewer/shaders/shadow_depth.vert
 @@ -9,7 +9,9 @@ layout(location = 3) in vec4 colour;

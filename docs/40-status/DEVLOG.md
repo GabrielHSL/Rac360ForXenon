@@ -2837,3 +2837,9 @@ explícitos nos três sítios, e a comparação é a de float comum. Com isso, *
 da cena passam inteiros na xsc** (vertex e fragment ok); restam o mesh_depth (programas 9 e 10:
 o mesmo skinning antigo no vertex e um `malformed` interno da xsc no fragment). O desenho do
 host segue idêntico (68808 pixels no nível 0).
+
+O depth prepass (programas 9 e 10) recebeu o mesmo tratamento do mesh: skinning por colunas
+com `dot`, modelo em quatro `vec4`, paleta e luzes por `textureLod` com os tamanhos em
+uniformes. Os dois vertex passam na xsc; restam os dois fragments, em que a própria xsc
+estoura (`malformed: list index out of range`, de `xsc_compile.c`/`xsc_lower_fragment.c`/
+`xsc_resolve.c`) - é um defeito dela com esse SPIR-V, a isolar reduzindo o shader.
