@@ -693,6 +693,15 @@ bool attach(FramebufferObject& fbo) {
         return true;
     }
 
+    // The framebuffer is remade for new attachments, the old one let go first: it would otherwise
+    // pile up in the GPU's memory. The pass stays (its formats do not change), so the pipelines
+    // made for it stay valid.
+    if (fbo.framebuffer != VK_NULL_HANDLE) {
+        (void)flush();
+        vkDestroyFramebuffer(screen().device, fbo.framebuffer, nullptr);
+        fbo.framebuffer = VK_NULL_HANDLE;
+    }
+
     VkImageView colour = VK_NULL_HANDLE;
     VkImageView depth = VK_NULL_HANDLE;
     int width = 0;
@@ -756,15 +765,17 @@ bool attach(FramebufferObject& fbo) {
         .pColorAttachments = &reference,
         .pDepthStencilAttachment = depth != VK_NULL_HANDLE ? &depth_reference : nullptr,
     };
-    const VkRenderPassCreateInfo pass_info = {
-        .sType = VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO,
-        .attachmentCount = count,
-        .pAttachments = attachments.data(),
-        .subpassCount = 1,
-        .pSubpasses = &subpass,
-    };
-    if (!ok("vkCreateRenderPass", vkCreateRenderPass(screen().device, &pass_info, nullptr, &fbo.pass))) {
-        return false;
+    if (fbo.pass == VK_NULL_HANDLE) {
+        const VkRenderPassCreateInfo pass_info = {
+            .sType = VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO,
+            .attachmentCount = count,
+            .pAttachments = attachments.data(),
+            .subpassCount = 1,
+            .pSubpasses = &subpass,
+        };
+        if (!ok("vkCreateRenderPass", vkCreateRenderPass(screen().device, &pass_info, nullptr, &fbo.pass))) {
+            return false;
+        }
     }
     const VkImageView views[2] = {colour, depth};
     const VkFramebufferCreateInfo frame_info = {

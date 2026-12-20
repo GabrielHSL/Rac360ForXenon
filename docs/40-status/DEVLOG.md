@@ -2856,3 +2856,17 @@ O build do 360 com o raster Vulkan voltou a linkar: a classe Shader do replay us
 marcador foi embutida no `vk_gl_shader.cpp` (o sampler simples; sem renderização enhanced no
 360). XEX reempacotado: `default.xex` (30.597.120 bytes), com os 10 programas da cena dentro do
 subconjunto da xsc e o presente na GPU sobre o dispositivo do raster.
+
+### Console: o presente e o raster Vulkan rodando no jogo (sessão 92)
+
+O XEX com tudo junto foi para o console (`out/work/console-logs/default.log`) e funcionou por
+~15 minutos de jogo: `gpu present: 1280x720 through vulkan4xenon, 3 swapchain images`, o
+glslang-xenon compilou o par direto no console (2852 e 16612 bytes; a xost aceitou os dois), o
+replay desenhou com draws e vértices reais, o nível 0 carregou e o jogo rodou até o frame 8917.
+Depois a memória da GPU esgotou (`MmAllocatePhysicalMemoryEx(65536 bytes) failed`,
+`vkAllocateMemory returned -2`) e o jogo caiu (fault 0xC0000005 lendo 0x4). Causa provável: a
+recriação do framebuffer dos FBOs a cada troca de anexo sem destruir o antigo (e as pipelines
+presas a passes recriados). Correção: o framebuffer antigo é destruído antes do novo e o
+render pass é mantido (os formatos não mudam), então as pipelines seguem válidas.
+`default.xex` reempacotado (30.597.120 bytes). O consumo de memória dos recursos (texturas do
+pool, pipelines) segue como o próximo ponto a limitar.
