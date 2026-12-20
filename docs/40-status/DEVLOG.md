@@ -2772,3 +2772,16 @@ A composição que faltava era a da classe Shader: o marcador do `upscaled_textu
 trocado pelo helper (`shader_sources.h`), como o `shader.cpp` do port faz, e o dump de GLSL
 passou a sair também quando a compilação falha. A câmera do driver é uma heurística pelos
 limites do nível: a vista correta (a câmera do jogo) é o próximo ajuste.
+
+### Os shaders da cena contra a xost: o inventário (sessão 92)
+
+O dump do `vk_gl` passou a numerar cada programa (o renderer liga vários), e os 10 pares da
+corrida do nível 0 foram checados com o `xsc` do host:
+- 1 par passa (`ok`);
+- 7 vertex shaders recusados por `matrix operand must be a uniform Load` (as matrizes de
+  instância/skinning chegam por um load que a xsc não aceita);
+- os fragments: helper com mais de um `return` (`platinum_texel`), if/else que não atribui a
+  saída, load inteiro não dobrável, `discard` ao lado de outro if/else, e dois casos
+  `malformed: list index out of range` (a própria xsc estoura no SPIR-V).
+São as mesmas classes que o par direto tinha; cada shader é um caso. O próximo passo é
+reescrevê-los para o subconjunto (ou mudar o que o `vk_gl` deixa chegar à xsc), um a um.

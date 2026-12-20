@@ -2321,12 +2321,17 @@ void glLinkProgram(GLuint program_name) {
         program->values.assign(program->values_bytes, 0);
         const std::string vertex_source = vulkan_source(vertex_glsl, linked, true);
         const std::string fragment_source = vulkan_source(fragment_glsl, linked, false);
-        if (const char* const dump = std::getenv("OPENRAC_VK_GL_DUMP")) {
-            if (std::FILE* const file = std::fopen((std::string(dump) + "-vertex.glsl").c_str(), "wb")) {
+        // Each program's dump is numbered, in the order the renderer links them.
+        static int dumped = 0;
+        const std::string dump_name = std::getenv("OPENRAC_VK_GL_DUMP") != nullptr
+            ? std::string(std::getenv("OPENRAC_VK_GL_DUMP")) + "-" + std::to_string(++dumped)
+            : std::string();
+        if (!dump_name.empty()) {
+            if (std::FILE* const file = std::fopen((dump_name + "-vertex.glsl").c_str(), "wb")) {
                 std::fwrite(vertex_source.data(), 1, vertex_source.size(), file);
                 std::fclose(file);
             }
-            if (std::FILE* const file = std::fopen((std::string(dump) + "-fragment.glsl").c_str(), "wb")) {
+            if (std::FILE* const file = std::fopen((dump_name + "-fragment.glsl").c_str(), "wb")) {
                 std::fwrite(fragment_source.data(), 1, fragment_source.size(), file);
                 std::fclose(file);
             }
@@ -2341,7 +2346,7 @@ void glLinkProgram(GLuint program_name) {
         }
         // OPENRAC_VK_GL_DUMP=NAME also keeps both stages' SPIR-V in NAME-vertex.spv and
         // NAME-fragment.spv, to check them with the xsdk's xsc (a refused one says which id).
-        if (const char* const dump = std::getenv("OPENRAC_VK_GL_DUMP")) {
+        if (!dump_name.empty()) {
             const auto write = [](const std::string& path, const std::vector<std::uint32_t>& words) {
                 std::FILE* const file = std::fopen(path.c_str(), "wb");
                 if (file != nullptr) {
@@ -2349,8 +2354,8 @@ void glLinkProgram(GLuint program_name) {
                     std::fclose(file);
                 }
             };
-            write(std::string(dump) + "-vertex.spv", vertex_spirv);
-            write(std::string(dump) + "-fragment.spv", fragment_spirv);
+            write(dump_name + "-vertex.spv", vertex_spirv);
+            write(dump_name + "-fragment.spv", fragment_spirv);
         }
 
     } else {
