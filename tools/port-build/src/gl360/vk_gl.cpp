@@ -386,6 +386,28 @@ std::vector<Declared> declarations(const std::string& source) {
     return found;
 }
 
+// A value uniform's type as the block declares it: the Xenos compiler reads no int in a GLSL
+// block (xsc's int_load takes HLSL's only), so an int is a float there - glUniform1i's value
+// goes as the float it means (UniformSlot::as_float) and GLSL converts int literals.
+std::string value_type(const std::string& type) {
+    if (type == "int") {
+        return "float";
+    }
+    if (type == "ivec2") {
+        return "vec2";
+    }
+    if (type == "ivec3") {
+        return "vec3";
+    }
+    if (type == "ivec4") {
+        return "vec4";
+    }
+    if (type == "uint") {
+        return "float";
+    }
+    return type;
+}
+
 // Links the two stages' uniforms - a name used by both is one uniform - into what the program
 // reads: a sampler's binding, or a value's push constant offset, the same in both stages.
 std::map<std::string, Declared> link_uniforms(
@@ -462,8 +484,8 @@ std::string vulkan_source(const std::string& source, const std::map<std::string,
     prologue += "layout(set = 0, binding = " + std::to_string(samplers) + ") uniform OpenracValues {\n";
     for (const auto& [name, declared] : linked) {
         if (!declared.sampler) {
-            prologue += "    layout(offset = " + std::to_string(declared.offset) + ") " + declared.type
-                + " " + declared.name + declared.array + ";\n";
+            prologue += "    layout(offset = " + std::to_string(declared.offset) + ") "
+                + value_type(declared.type) + " " + declared.name + declared.array + ";\n";
         }
     }
     prologue += "};\n";
@@ -2312,7 +2334,8 @@ void glLinkProgram(GLuint program_name) {
         std::uint32_t needed = 0;
         for (const auto& [name, declared] : linked) {
             uniforms.push_back({name, declared.sampler, declared.binding, declared.offset,
-                                 declared.type == "float"});
+                                 value_type(declared.type).starts_with("float")
+                                     || value_type(declared.type).starts_with("vec")});
             if (!declared.sampler) {
                 needed = std::max(needed, declared.offset + declared.size);
             }

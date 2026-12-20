@@ -2800,3 +2800,9 @@ cada escrita de `gl_Position` (um wrapper com return antecipado é recusado pela
 passou do erro de matriz para `integer Load must be a foldable local` no programa 1 - o
 próximo caso da fila. `vk_gl` e `direct_vk` do PC seguem PASS, e o mundo continua desenhando
 no host.
+
+Seguindo a fila dos shaders da cena: o `int` de bloco só existe no caminho HLSL da xsc
+(`xsc_lower.c`, `int_load`), então o `vk_gl` voltou a declarar os uniforms `int` como `float`
+no bloco (com o valor do `glUniform1i` gravado como float). O vertex do programa 1 passou do
+erro de int para `OpImageFetch` (`texelFetch` da paleta de joints), que a xsc deste xsdk não
+lê - o próximo caso. `vk_gl` e `direct_vk` do PC seguem PASS.
