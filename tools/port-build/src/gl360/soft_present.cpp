@@ -612,7 +612,7 @@ void read_back(Replay& r) {
 // Draws the frame: what the lists left, then the pictures, with the time it took. Returns false
 // when the tick was the same as the last and nothing was drawn again. Logs the drawing time, the
 // frame's numbers, its colour map and the first draws, every 120 frames.
-bool draw_into_frame(Replay& r) {
+bool draw_into_frame(Replay& r, bool read_back_frame = true) {
     renderer::RenderState state{r.textures, renderer::RenderTarget{0, kWidth, kHeight}, {}};
 
     // What the list left for this frame, before the flush draws it.
@@ -690,8 +690,11 @@ bool draw_into_frame(Replay& r) {
     }
 
 #if defined(OPENRAC_VK_GL)
-    // The picture the Vulkan raster made, for the report and the display copy.
-    read_back(r);
+    // The picture the Vulkan raster made, for the report and the display copy - not when the
+    // GPU present shows the raster's own image.
+    if (read_back_frame) {
+        read_back(r);
+    }
     const double raster = 0.0;
     const double fragments = 0.0;
 #else
@@ -1029,7 +1032,8 @@ bool present_gpu() {
     }
 
     Replay& r = replay();
-    (void)draw_into_frame(r);
+    // The display's quad samples the raster's image: no readback of the frame to the CPU.
+    (void)draw_into_frame(r, false);
     if (!vk_gl::screen_sample(true)) {
         return true;
     }
