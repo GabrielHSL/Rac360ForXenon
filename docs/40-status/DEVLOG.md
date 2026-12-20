@@ -2815,3 +2815,10 @@ membros. A xsc então recusou `CompositeConstruct` de inteiros (o `ivec2` da pal
 ints), depois `Bitcast` (`int(uvec)` dos joints - virou `int(float(...))`) e agora para em
 `OpConvertUToF`, que a xost também não lê. Cada limite é um caso; o do `uvec` dos joints
 provavelmente pede o renderer declarar o atributo como float.
+
+O vertex do mesh da cena passou na xsc (`ok`, 3 resources, 28 needs) - o primeiro shader da
+cena aceito. No fragment, a reescrita de saída única segue ajudante a ajudante (`platinum_*`,
+`obsidian_*` feitos; o próximo é `paint_texel`); uma reescrita automática de 17 casos de uma vez
+quebrou o shader e foi revertida - cada caso é conferido pelo desenho no host (68808 pixels no
+nível 0, o mesmo antes e depois). Os joints agora chegam como bytes normalizados (o `uvec` não
+tem operação que a xost leia).

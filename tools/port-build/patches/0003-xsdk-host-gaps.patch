@@ -13374,6 +13374,19 @@ new file mode 100644
  }
  
  }  // namespace openrac::runtime
+--- a/port/scene/level_instances.cpp
++++ b/port/scene/level_instances.cpp
+@@ -186,7 +186,9 @@ LevelScene::Group LevelScene::make_group(std::uint32_t model) {
+     glEnableVertexAttribArray(3);
+     glVertexAttribPointer(3, 4, GL_FLOAT, GL_FALSE, kStride, offset(offsetof(Vertex, colour)));
+     glEnableVertexAttribArray(10);
+-    glVertexAttribIPointer(10, 4, GL_UNSIGNED_BYTE, kStride, offset(offsetof(Vertex, joints)));
++    // Normalized, so the shader reads the joint index as a 0..1 float times 255: an integer
++    // attribute's uint has no operation the Xenos compiler reads.
++    glVertexAttribPointer(10, 4, GL_UNSIGNED_BYTE, GL_TRUE, kStride, offset(offsetof(Vertex, joints)));
+     glEnableVertexAttribArray(12);
+     glVertexAttribPointer(12, 1, GL_FLOAT, GL_FALSE, kStride, offset(offsetof(Vertex, light_slot)));
+     glEnableVertexAttribArray(11);
 --- a/port/scene/level_renderer.cpp
 +++ b/port/scene/level_renderer.cpp
 @@ -3514,6 +3514,18 @@ void LevelScene::bind_prepass_uniforms(const VisibleLayer& drawn, const renderer
@@ -14043,9 +14056,86 @@ new file mode 100644
      def test_a_register_taken_from_itself_is_no_input(self):
          # $f0 - $f0 is zero whatever $f0 held; refused as an input, the routine had no translation.
          out = self.run_program({"a.c": """
+--- a/port/viewer/shaders/mesh.frag
++++ b/port/viewer/shaders/mesh.frag
+@@ -114,30 +114,23 @@ bool platinum_surface() {
+     return platinum() && v_glow == 0;
+ }
+ 
++// One exit each: the Xenos compiler refuses a helper that returns from more than one place.
+ vec4 platinum_texel(vec4 texel) {
+-    if (!platinum_surface()) {
+-        return texel;
+-    }
+     float grey = dot(texel.rgb, vec3(0.299, 0.587, 0.114));
+     vec3 metal = mix(vec3(grey), texel.rgb, kPlatinumColourKept) * kPlatinumGain + kPlatinumLift;
+-    return vec4(clamp(metal * kPlatinumTint, 0.0, 1.0), texel.a);
++    vec4 painted = vec4(clamp(metal * kPlatinumTint, 0.0, 1.0), texel.a);
++    return platinum_surface() ? painted : texel;
+ }
+ 
+ // The texel times its vertex colour (lit, or a glow packet's), made grey (with kPlatinumColourKept
+ // of its colour left), turned blue and brightened; alpha as it is.
+ vec4 platinum_colour(vec4 c) {
+-    if (!platinum()) {
+-        return c;
+-    }
+     float grey = dot(c.rgb, vec3(0.299, 0.587, 0.114));
+     vec3 metal = mix(vec3(grey), c.rgb, kPlatinumColourKept) * kPlatinumTint * kPlatinumColourGain;
+-    return vec4(metal, c.a);
++    return platinum() ? vec4(metal, c.a) : c;
+ }
+ 
+ vec3 platinum_shine(vec3 rgb) {
+-    if (!platinum_surface() || dot(v_normal, v_normal) < 1e-12) {
+-        return rgb;
+-    }
+     vec3 eye_position = (view * vec4(v_world_position, 1.0)).xyz;
+     vec3 to_eye = normalize(-eye_position);
+     vec3 n = normalize(mat3(view) * v_normal);
+@@ -147,7 +140,8 @@ vec3 platinum_shine(vec3 rgb) {
+     float highlight = pow(max(dot(n, half_way), 0.0), kPlatinumGloss);
+     float rim = pow(1.0 - max(dot(n, to_eye), 0.0), 3.0);
+     vec3 shine = kPlatinumShine * (kPlatinumHighlight * highlight + kPlatinumRim * rim);
+-    return min(rgb + shine, vec3(1.0));
++    vec3 lit = min(rgb + shine, vec3(1.0));
++    return platinum_surface() && dot(v_normal, v_normal) >= 1e-12 ? lit : rgb;
+ }
+ 
+ // A mod's obsidian (OPENRAC_MOBY_MATERIAL_OBSIDIAN, interface 1.24): render-only, glossy black
+@@ -186,24 +180,18 @@ vec3 obsidian_glow() {
+ }
+ 
+ vec4 obsidian_texel(vec4 texel) {
+-    if (!obsidian_surface()) {
+-        return texel;
+-    }
+     float grey = dot(texel.rgb, vec3(0.299, 0.587, 0.114));
+-    return vec4(vec3(grey * kObsidianAlbedo), texel.a);
++    vec4 painted = vec4(vec3(grey * kObsidianAlbedo), texel.a);
++    return obsidian_surface() ? painted : texel;
+ }
+ 
+ vec4 obsidian_colour(vec4 c) {
+-    if (!obsidian()) {
+-        return c;
+-    }
+     // The tint is the glow's colour, not the moby's: its luminance is taken out of the colour's.
+     float tint = max(dot(v_mod_rgb, vec3(0.299, 0.587, 0.114)), 0.05);
+     float grey = dot(c.rgb, vec3(0.299, 0.587, 0.114)) / tint;
+-    if (v_glow != 0) {
+-        return vec4(obsidian_glow() * grey * kObsidianGlowPacket, c.a);
+-    }
+-    return vec4(grey * (kObsidianBody + kObsidianGlowBase * obsidian_glow()), c.a);
++    vec4 glow = vec4(obsidian_glow() * grey * kObsidianGlowPacket, c.a);
++    vec4 body = vec4(grey * (kObsidianBody + kObsidianGlowBase * obsidian_glow()), c.a);
++    return obsidian() ? (v_glow != 0 ? glow : body) : c;
+ }
+ 
+ vec3 obsidian_shine(vec3 rgb) {
 --- a/port/viewer/shaders/mesh.vert
 +++ b/port/viewer/shaders/mesh.vert
-@@ -19,7 +19,21 @@ layout(location = 0) in vec3 position;
+@@ -19,13 +19,29 @@ layout(location = 0) in vec3 position;
  layout(location = 1) in vec3 normal;
  layout(location = 2) in vec2 uv;
  layout(location = 3) in vec4 colour;
@@ -14068,7 +14158,16 @@ new file mode 100644
  layout(location = 8) in vec4 tint;
  #if !defined(OPENRAC_STATIC_COLOUR) || defined(OPENRAC_HERO_WETNESS)
  layout(location = 9) in float palette;
-@@ -111,16 +125,39 @@ out vec2 v_fog_w;
+ #endif
+ #ifndef OPENRAC_STATIC_COLOUR
+-layout(location = 10) in uvec4 joints;
++// The joint indices come as normalized bytes (the Xenos compiler reads no uint attribute):
++// the fetch makes them 0..1 floats, and 255 times one is the index again.
++layout(location = 10) in vec4 joints;
+ layout(location = 11) in vec4 weights;
+ #endif
+ layout(location = 12) in float light_slot;
+@@ -111,16 +127,39 @@ out vec2 v_fog_w;
  
  const int kPaletteWidth = 1024;
  const int kLightWidth = 1024;
@@ -14115,7 +14214,7 @@ new file mode 100644
      );
  }
  #endif
-@@ -156,20 +193,29 @@ void main() {
+@@ -156,20 +195,29 @@ void main() {
      float total = weights.x + weights.y + weights.z + weights.w;
      if (skinning != 0 && palette >= 0.0 && total > 0.0) {
          int base = int(palette + 0.5);
@@ -14129,17 +14228,17 @@ new file mode 100644
 +        // product as a skin matrix, with no matrix arithmetic.
 +        p = vec4(
 +            (
-+                weights.x * joint_apply(base + int(float(joints.x)), p)
-+                + weights.y * joint_apply(base + int(float(joints.y)), p)
-+                + weights.z * joint_apply(base + int(float(joints.z)), p)
-+                + weights.w * joint_apply(base + int(float(joints.w)), p)
++                weights.x * joint_apply(base + int(joints.x * 255.0 + 0.5), p)
++                + weights.y * joint_apply(base + int(joints.y * 255.0 + 0.5), p)
++                + weights.z * joint_apply(base + int(joints.z * 255.0 + 0.5), p)
++                + weights.w * joint_apply(base + int(joints.w * 255.0 + 0.5), p)
 +            ).xyz,
 +            1.0
 +        );
-+        n = weights.x * joint_apply_normal(base + int(float(joints.x)), n)
-+            + weights.y * joint_apply_normal(base + int(float(joints.y)), n)
-+            + weights.z * joint_apply_normal(base + int(float(joints.z)), n)
-+            + weights.w * joint_apply_normal(base + int(float(joints.w)), n);
++        n = weights.x * joint_apply_normal(base + int(joints.x * 255.0 + 0.5), n)
++            + weights.y * joint_apply_normal(base + int(joints.y * 255.0 + 0.5), n)
++            + weights.z * joint_apply_normal(base + int(joints.z * 255.0 + 0.5), n)
++            + weights.w * joint_apply_normal(base + int(joints.w * 255.0 + 0.5), n);
      }
  #endif
 -    vec4 world = model * p;
@@ -14154,16 +14253,14 @@ new file mode 100644
  #ifdef OPENRAC_WATER_FLOAT
      normal_model = mat3(water_pose) * normal_model;
  #endif
-@@ -209,7 +255,11 @@ void main() {
+@@ -209,7 +257,9 @@ void main() {
      // (0x80 = 1.0 under the GS's MODULATE).
      if (lights >= 0.0 && light_slot >= 0.0) {
          int texel = int(lights + 0.5) + int(light_slot + 0.5);
 -        v_colour = texelFetch(light_texture, ivec2(texel % kLightWidth, texel / kLightWidth), 0)
-+        v_colour = textureLod(
-+                       light_texture,
-+                       (vec2(ivec2(texel % kLightWidth, texel / kLightWidth)) + 0.5) / light_size,
-+                       0.0
-+                   )
++        int light_x = texel % kLightWidth;
++        int light_y = texel / kLightWidth;
++        v_colour = textureLod(light_texture, (vec2(light_x, light_y) + 0.5) / light_size, 0.0)
                   * (255.0 / 128.0) * tint;
          // Explicit static emission uses the same authored instance colour as the original surface.
          v_emission_colour = v_colour.rgb;
@@ -14210,3 +14307,59 @@ new file mode 100644
          float shine = clamp((reach - centre) / 16.0, 0.0, 1.0);
          v_colour = vec4(vec3(112.0 / 128.0), shine);
          // MobyProc's pull toward the camera (GS Z + 1000 Q): a little nearer, so the shine is not
+--- a/port/viewer/shaders/mesh_depth.vert
++++ b/port/viewer/shaders/mesh_depth.vert
+@@ -6,7 +6,9 @@ layout(location = 0) in vec3 position;
+ layout(location = 4) in mat4 model;
+ #ifndef OPENRAC_DEPTH_RIGID
+ layout(location = 9) in float palette;
+-layout(location = 10) in uvec4 joints;
++// The joint indices come as normalized bytes (the Xenos compiler reads no uint attribute):
++// the fetch makes them 0..1 floats, and 255 times one is the index again.
++layout(location = 10) in vec4 joints;
+ layout(location = 11) in vec4 weights;
+ #endif
+ layout(location = 14) in vec4 moby_light;
+@@ -59,10 +61,10 @@ void main() {
+     float total = weights.x + weights.y + weights.z + weights.w;
+     if (skinning != 0 && palette >= 0.0 && total > 0.0) {
+         int base = int(palette + 0.5);
+-        mat4 skin = weights.x * joint_matrix(base + int(joints.x))
+-                    + weights.y * joint_matrix(base + int(joints.y))
+-                    + weights.z * joint_matrix(base + int(joints.z))
+-                    + weights.w * joint_matrix(base + int(joints.w));
++        mat4 skin = weights.x * joint_matrix(base + int(joints.x * 255.0 + 0.5))
++                    + weights.y * joint_matrix(base + int(joints.y * 255.0 + 0.5))
++                    + weights.z * joint_matrix(base + int(joints.z * 255.0 + 0.5))
++                    + weights.w * joint_matrix(base + int(joints.w * 255.0 + 0.5));
+         p = vec4((skin * p).xyz, 1.0);
+ #ifdef OPENRAC_DEPTH_NORMALS
+         n = mat3(skin) * n;
+--- a/port/viewer/shaders/shadow_depth.vert
++++ b/port/viewer/shaders/shadow_depth.vert
+@@ -9,7 +9,9 @@ layout(location = 3) in vec4 colour;
+ 
+ layout(location = 8) in vec4 tint;
+ layout(location = 9) in float palette;
+-layout(location = 10) in uvec4 joints;
++// The joint indices come as normalized bytes (the Xenos compiler reads no uint attribute):
++// the fetch makes them 0..1 floats, and 255 times one is the index again.
++layout(location = 10) in vec4 joints;
+ layout(location = 11) in vec4 weights;
+ layout(location = 12) in float light_slot;
+ layout(location = 14) in vec4 moby_light;
+@@ -46,10 +48,10 @@ void main() {
+     float total = weights.x + weights.y + weights.z + weights.w;
+     if (skinning != 0 && palette >= 0.0 && total > 0.0) {
+         int base = int(palette + 0.5);
+-        mat4 skin = weights.x * joint_matrix(base + int(joints.x))
+-                    + weights.y * joint_matrix(base + int(joints.y))
+-                    + weights.z * joint_matrix(base + int(joints.z))
+-                    + weights.w * joint_matrix(base + int(joints.w));
++        mat4 skin = weights.x * joint_matrix(base + int(joints.x * 255.0 + 0.5))
++                    + weights.y * joint_matrix(base + int(joints.y * 255.0 + 0.5))
++                    + weights.z * joint_matrix(base + int(joints.z * 255.0 + 0.5))
++                    + weights.w * joint_matrix(base + int(joints.w * 255.0 + 0.5));
+         p = vec4((skin * p).xyz, 1.0);
+     }
+ #endif
