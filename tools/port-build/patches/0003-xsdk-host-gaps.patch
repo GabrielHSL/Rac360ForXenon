@@ -1806,7 +1806,7 @@
 new file mode 100644
 --- /dev/null
 +++ b/port/cmake/World.cmake
-@@ -0,0 +1,407 @@
+@@ -0,0 +1,413 @@
 +# SPDX-License-Identifier: GPL-3.0-or-later
 +# Copyright (c) 2026 the OpenRAC contributors
 +#
@@ -1819,6 +1819,12 @@ new file mode 100644
 +# replay's Vulkan backend, vk_gl.cpp, which stands in for the GL entry points).
 +
 +include_guard(GLOBAL)
++
++# The console has no SDL: its shared headers name SDL's types, and this folder's stub gives them
++# (nothing there goes through SDL - the pad and the display are the xsdk's).
++if(OPENRAC_WORLD_360 AND NOT OPENRAC_PORT_WINDOW)
++  include_directories("${CMAKE_CURRENT_SOURCE_DIR}/../tools/port-build/src/sdl360")
++endif()
 +
 +function(openrac_embed_shaders target name namespace)
 +  set(dir "${CMAKE_CURRENT_BINARY_DIR}/generated")

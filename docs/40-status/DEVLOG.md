@@ -2728,3 +2728,12 @@ do caminho `OPENRAC_VULKAN`, que o backend do replay não toma) e o overlay de d
 janela: `frontend.h` → `openrac/game_host.h` → ... → `platform/bindings.h`, que inclui
 `SDL3/SDL.h`. Levar o driver ao console é separar o frontend (janela) do mundo, um refactor
 próprio; a cena em si (`openrac_scene`, `openrac_scene_renderer`) já compila para o 360.
+
+### O driver do mundo compila para o 360 (sessão 92)
+
+Com um stub do header do SDL para o console (`tools/port-build/src/sdl360/SDL3/SDL.h`: só os
+tipos que os headers compartilhados nomeiam - nada no 360 passa pelo SDL) e os guardas de
+`__XSDK__` no overlay de debug, o `game/common/frontend/world.cpp` (2979 linhas, o driver do
+mundo) compila para `powerpc-xsdk-elf` com `-fsyntax-only`. O que falta para desenhá-lo no
+console é a sequência mínima da cena (carregar o nível, `LevelScene::upload`, camadas,
+câmera) ligada ao `openrac_game_world_view`.
