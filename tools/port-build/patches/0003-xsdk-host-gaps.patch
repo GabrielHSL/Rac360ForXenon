@@ -14498,6 +14498,27 @@ new file mode 100644
          float shine = clamp((reach - centre) / 16.0, 0.0, 1.0);
          v_colour = vec4(vec3(112.0 / 128.0), shine);
          // MobyProc's pull toward the camera (GS Z + 1000 Q): a little nearer, so the shine is not
+--- a/port/viewer/shaders/mesh_depth.frag
++++ b/port/viewer/shaders/mesh_depth.frag
+@@ -18,6 +18,10 @@ uniform int opacity_split;
+ in vec3 v_surface_normal;
+ in vec3 v_surface_position;
+ layout(location = 0) out vec4 surface_normal;
++#else
++// The pass writes depth alone, but the Xenos compiler fails on a fragment shader with no colour
++// output at all: this one writes a cleared colour (the target's colour is not read).
++layout(location = 0) out vec4 depth_colour;
+ #endif
+ void main() {
+ #ifdef OPENRAC_DEPTH_NORMALS
+@@ -46,5 +50,7 @@ void main() {
+         vec3 normal = orient_shading_normal(v_surface_normal, geometric, -v_surface_position);
+         surface_normal = vec4(normal * 0.5 + 0.5, 1);
+     }
++#else
++    depth_colour = vec4(0.0);
+ #endif
+ }
 --- a/port/viewer/shaders/mesh_depth.vert
 +++ b/port/viewer/shaders/mesh_depth.vert
 @@ -3,10 +3,22 @@

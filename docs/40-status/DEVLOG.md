@@ -2843,3 +2843,10 @@ com `dot`, modelo em quatro `vec4`, paleta e luzes por `textureLod` com os taman
 uniformes. Os dois vertex passam na xsc; restam os dois fragments, em que a própria xsc
 estoura (`malformed: list index out of range`, de `xsc_compile.c`/`xsc_lower_fragment.c`/
 `xsc_resolve.c`) - é um defeito dela com esse SPIR-V, a isolar reduzindo o shader.
+
+Os dois últimos programas da cena (o fragment do depth prepass) foram reduzidos até a causa:
+a xsc estoura com **qualquer** fragment sem saída de cor - até um `main` vazio de 45 palavras
+dá `malformed: list index out of range`; com uma saída escrita, compila. O `mesh_depth.frag`
+variante sem normais passou a escrever um `depth_colour` limpo (o alvo não lê a cor). Com isso
+**os 10 pares da cena passam na xsc** (vertex e fragment), e o nível 0 continua desenhando no
+host com o mesmo pixel (68808).
