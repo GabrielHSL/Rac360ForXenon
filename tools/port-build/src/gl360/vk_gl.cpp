@@ -472,24 +472,26 @@ std::string vulkan_source(const std::string& source, const std::map<std::string,
     std::string text = std::regex_replace(source, declaration, "");
     text = std::regex_replace(text, version, "#version 450 core");
 
-    // GL's depth is -1..1, Vulkan's 0..1 (Vulkan clips below 0): the position the shader writes
-    // is a local, shifted into the range after its own main. (Reading gl_Position itself would
-    // be a load of an output, which the Xenos compiler refuses.)
+    // GL's window is y up and depth -1..1, Vulkan's y down and depth 0..1 (and it clips below
+    // 0): the position the shader writes is a local, and each write to it also writes
+    // gl_Position, flipped and shifted. (Reading gl_Position itself would be a load of an
+    // output, which the Xenos compiler refuses, and a wrapper main with the shader's early
+    // returns is a helper returning from more than one place, which it also refuses.)
     if (vertex) {
         static const std::regex position(R"(\bgl_Position\b)");
-        static const std::regex entry(R"(\bvoid\s+main\s*\(\s*(void)?\s*\))");
-        prologue += "vec4 openrac_position;\n";
-        // The invariant qualifier is GL's, for matching between programs; it cannot apply to
-        // the local the position becomes.
         static const std::regex invariant(
             R"(^[ \t]*invariant[ \t]+gl_Position[ \t]*;[ \t]*$)", std::regex_constants::multiline
         );
+        static const std::regex store(R"(\bopenrac_position\s*=\s*([^;]*);)");
+        prologue += "vec4 openrac_position;\n";
         text = std::regex_replace(text, invariant, "");
         text = std::regex_replace(text, position, "openrac_position");
-        text = std::regex_replace(text, entry, "void openrac_main()");
-        text += "\nvoid main() {\n    openrac_main();\n    gl_Position = vec4(openrac_position.x, "
-                "-openrac_position.y, (openrac_position.z + openrac_position.w) * 0.5, "
-                "openrac_position.w);\n}\n";
+        text = std::regex_replace(
+            text,
+            store,
+            "openrac_position = $1; gl_Position = vec4(openrac_position.x, -openrac_position.y, "
+            "(openrac_position.z + openrac_position.w) * 0.5, openrac_position.w);"
+        );
     }
 
     const std::size_t line = text.find('\n');

@@ -2785,3 +2785,18 @@ corrida do nível 0 foram checados com o `xsc` do host:
   `malformed: list index out of range` (a própria xsc estoura no SPIR-V).
 São as mesmas classes que o par direto tinha; cada shader é um caso. O próximo passo é
 reescrevê-los para o subconjunto (ou mudar o que o `vk_gl` deixa chegar à xsc), um a um.
+
+### Shaders da cena: skinning e modelo sem operandos de matriz (sessão 92)
+
+Na sequência do inventário, as duas primeiras causas do `matrix operand must be a uniform
+Load` no vertex do mesh foram removidas no `mesh.vert`:
+- o skinning: em vez de montar a `mat4 skin` (soma de matrizes ponderadas) e multiplicá-la pela
+  posição, cada coluna da matriz do joint é aplicada com `dot` (`joint_apply`,
+  `joint_apply_normal`), acumulada pelo peso - o mesmo produto, sem matriz como operando;
+- o modelo: a `mat4 model` (atributo de 4 locations) virou quatro `vec4` (`model_0..3`, o mesmo
+  layout de vértice) com `model_apply`/`model_apply_normal` por `dot`.
+O `vk_gl` também deixou de envolver o `main` do shader: o y/z do GL são aplicados logo após
+cada escrita de `gl_Position` (um wrapper com return antecipado é recusado pela xsc). A xsc
+passou do erro de matriz para `integer Load must be a foldable local` no programa 1 - o
+próximo caso da fila. `vk_gl` e `direct_vk` do PC seguem PASS, e o mundo continua desenhando
+no host.
