@@ -2139,10 +2139,21 @@ void glBufferData(GLenum target, GLsizeiptr size, const void* data, GLenum) {
     if (buffer == nullptr || size <= 0) {
         return;
     }
+    buffer->target = target;
+    // A buffer that already holds as much is kept and written over: the renderer streams its
+    // vertices through one name every frame, and a new allocation each time fragments the
+    // console's 256 MB GPU heap until it is gone.
+    if (buffer->buffer != VK_NULL_HANDLE && buffer->size >= static_cast<VkDeviceSize>(size)) {
+        if (data != nullptr && buffer->mapped != nullptr) {
+            std::memcpy(buffer->mapped, data, static_cast<std::size_t>(size));
+        }
+        return;
+    }
     if (!flush()) {
         return;
     }
-    // The buffer it had is let go first (the renderer gives new data to the same name often).
+    // Grew to twice what it was (or the size), so a slow growth does not reallocate often.
+    const VkDeviceSize capacity = std::max(static_cast<VkDeviceSize>(size), buffer->size * 2);
     if (buffer->mapped != nullptr) {
         vkUnmapMemory(screen().device, buffer->memory);
     }
@@ -2151,7 +2162,7 @@ void glBufferData(GLenum target, GLsizeiptr size, const void* data, GLenum) {
     *buffer = BufferObject{};
     buffer->used = true;
     buffer->target = target;
-    buffer->size = static_cast<VkDeviceSize>(size);
+    buffer->size = capacity;
     if (!begin()) {
         return;
     }
