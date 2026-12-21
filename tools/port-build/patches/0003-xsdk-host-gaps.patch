@@ -13638,46 +13638,74 @@ new file mode 100644
                  bone.name.clear();
                  continue;
              }
-@@ -871,8 +872,37 @@ cgltf_data* open_gltf(const std::string& name, std::string& error) {
-     const cgltf_options options{};
+@@ -867,8 +868,65 @@ Result<int> load_material_image(LevelData& level, const std::string& path) {
+     }
+ }
+ 
++#if defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
++namespace {
++
++// The bytes of a glTF cgltf reads: it keeps pointers into them until cgltf_free, which releases
++// them through the file callbacks below.
++struct GltfBytes {
++    std::vector<std::uint8_t> bytes;
++};
++
++// cgltf reads a GLB's header words with memcpy, as the little-endian they are: on a big-endian
++// host (the 360) those words are swapped here, the magic among them (cgltf compares it whole).
++cgltf_result read_gltf_file(
++    const cgltf_memory_options*,
++    const cgltf_file_options*,
++    const char* path,
++    cgltf_size* size,
++    void** data
++) {
++    std::ifstream file(path, std::ios::binary);
++    if (!file) {
++        return cgltf_result_file_not_found;
++    }
++    auto* const kept = new GltfBytes;
++    kept->bytes.assign(std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>());
++    const auto swap_at = [&kept](std::size_t at) {
++        if (at + 4 <= kept->bytes.size()) {
++            std::swap(kept->bytes[at], kept->bytes[at + 3]);
++            std::swap(kept->bytes[at + 1], kept->bytes[at + 2]);
++        }
++    };
++    if (kept->bytes.size() > 20 && std::memcmp(kept->bytes.data(), "glTF", 4) == 0) {
++        swap_at(0);   // magic
++        swap_at(4);   // version
++        swap_at(8);   // total length
++        swap_at(12);  // JSON chunk length
++        swap_at(16);  // JSON chunk type
++        std::uint32_t json_length = 0;
++        std::memcpy(&json_length, kept->bytes.data() + 12, sizeof json_length);
++        swap_at(20 + json_length);  // BIN chunk length
++        swap_at(24 + json_length);  // BIN chunk type
++    }
++    *size = kept->bytes.size();
++    *data = kept;
++    return cgltf_result_success;
++}
++
++void release_gltf_file(const cgltf_memory_options*, const cgltf_file_options*, void* data) {
++    delete static_cast<GltfBytes*>(data);
++}
++
++}  // namespace
++#endif
++
+ cgltf_data* open_gltf(const std::string& name, std::string& error) {
+-    const cgltf_options options{};
++    cgltf_options options{};
++#if defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
++    options.file.read = &read_gltf_file;
++    options.file.release = &release_gltf_file;
++#endif
      cgltf_data* data = nullptr;
  
-+    // cgltf reads a GLB's header words with memcpy, as the little-endian they are: on a
-+    // big-endian host (the 360) the file is read here and those six words swapped back.
-+    std::vector<std::uint8_t> bytes;
-+#if defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
-+    {
-+        std::ifstream file(name, std::ios::binary);
-+        bytes.assign(std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>());
-+        if (bytes.size() > 20 && std::memcmp(bytes.data(), "glTF", 4) == 0) {
-+            const auto swap_at = [&bytes](std::size_t at) {
-+                if (at + 4 <= bytes.size()) {
-+                    std::swap(bytes[at], bytes[at + 3]);
-+                    std::swap(bytes[at + 1], bytes[at + 2]);
-+                }
-+            };
-+            swap_at(0);   // magic, which cgltf compares as a whole word
-+            swap_at(4);   // version
-+            swap_at(8);   // total length
-+            swap_at(12);  // JSON chunk length
-+            swap_at(16);  // JSON chunk type
-+            std::uint32_t json_length = 0;
-+            std::memcpy(&json_length, bytes.data() + 12, sizeof json_length);
-+            swap_at(20 + json_length);  // BIN chunk length
-+            swap_at(24 + json_length);  // BIN chunk type
-+        }
-+    }
-+#endif
-+    const cgltf_result parsed = bytes.empty() ? cgltf_parse_file(&options, name.c_str(), &data)
-+                                              : cgltf_parse(&options, bytes.data(), bytes.size(), &data);
-+
      // A file that does not parse fails the load.
--    if (cgltf_parse_file(&options, name.c_str(), &data) != cgltf_result_success) {
-+    if (parsed != cgltf_result_success) {
-         error = std::format("cannot read glTF {}", name);
-         return nullptr;
-     }
-@@ -981,8 +1011,8 @@ void read_vertex_skin(
+@@ -981,8 +1039,8 @@ void read_vertex_skin(
  ) {
      cgltf_uint js[4] = {0, 0, 0, 0};
  
@@ -13688,7 +13716,7 @@ new file mode 100644
  
      // Map each of the four skin joints to the game's joint number.
      for (int k = 0; k < 4; ++k) {
-@@ -1005,7 +1035,7 @@ void read_vertex_place(
+@@ -1005,7 +1063,7 @@ void read_vertex_place(
  ) {
      Vec3 position{};
  
@@ -13697,7 +13725,7 @@ new file mode 100644
      position = renderer::transform_point(world, position);
      std::copy(position.begin(), position.end(), v.position);
      grow(model.min, model.max, position);
-@@ -1013,7 +1043,7 @@ void read_vertex_place(
+@@ -1013,7 +1071,7 @@ void read_vertex_place(
  
      // A vertex without a normal faces +z; a normal is turned by the node's rotation only.
      if (sources.normals != nullptr) {
@@ -13706,7 +13734,7 @@ new file mode 100644
          Mat4 rotation = world;
  
          rotation[12] = rotation[13] = rotation[14] = 0.0f;
-@@ -1037,14 +1067,14 @@ Vertex read_vertex(
+@@ -1037,14 +1095,14 @@ Vertex read_vertex(
  
      // Texture coordinates, when the primitive has them.
      if (sources.uvs != nullptr) {
@@ -13723,7 +13751,7 @@ new file mode 100644
              sources.colours, i, v.colour, sources.colours->type == cgltf_type_vec3 ? 3 : 4
          );
      }
-@@ -1053,7 +1083,7 @@ Vertex read_vertex(
+@@ -1053,7 +1111,7 @@ Vertex read_vertex(
  
      // A tie vertex's light slot; -1 when the primitive has none.
      if (sources.light_slots != nullptr) {
@@ -13732,7 +13760,7 @@ new file mode 100644
      }
  
      // A skinned vertex takes its joints and weights.
-@@ -1077,7 +1107,7 @@ void add_indices(
+@@ -1077,7 +1135,7 @@ void add_indices(
          // One index per index of the primitive.
          for (cgltf_size i = 0; i < prim.indices->count; ++i) {
              level.indices.push_back(
@@ -13741,7 +13769,7 @@ new file mode 100644
              );
          }
      } else {
-@@ -1292,7 +1322,7 @@ std::optional<float> clip_duration(const cgltf_animation& animation) {
+@@ -1292,7 +1350,7 @@ std::optional<float> clip_duration(const cgltf_animation& animation) {
          float last = 0;
  
          // The last key's time has to be a real number.
@@ -13750,7 +13778,7 @@ new file mode 100644
              || !std::isfinite(last)) {
              return std::nullopt;
          }
-@@ -1307,11 +1337,11 @@ std::optional<float> clip_duration(const cgltf_animation& animation) {
+@@ -1307,11 +1365,11 @@ std::optional<float> clip_duration(const cgltf_animation& animation) {
  KeyPair keys_around(const cgltf_animation_sampler& sampler, float time) {
      KeyPair keys;
  
@@ -13764,7 +13792,7 @@ new file mode 100644
  
          // The next key is past `time`, so `a` is the key before it.
          if (keys.tb > time) {
-@@ -1323,7 +1353,7 @@ KeyPair keys_around(const cgltf_animation_sampler& sampler, float time) {
+@@ -1323,7 +1381,7 @@ KeyPair keys_around(const cgltf_animation_sampler& sampler, float time) {
      }
  
      keys.b = std::min(keys.a + 1, sampler.input->count - 1);
@@ -13773,7 +13801,7 @@ new file mode 100644
      keys.weight = sampler.interpolation == cgltf_interpolation_type_step || keys.tb <= keys.ta
                        ? 0
                        : std::clamp((time - keys.ta) / (keys.tb - keys.ta), 0.0f, 1.0f);
-@@ -1346,8 +1376,8 @@ bool blend_keys(
+@@ -1346,8 +1404,8 @@ bool blend_keys(
      float to[4]{};
  
      // Read the values of the keys on either side of the time.
@@ -13784,7 +13812,7 @@ new file mode 100644
          return false;
      }
  
-@@ -1449,7 +1479,7 @@ std::optional<std::vector<Mat4>> skin_pose(const cgltf_skin& skin, std::size_t b
+@@ -1449,7 +1507,7 @@ std::optional<std::vector<Mat4>> skin_pose(const cgltf_skin& skin, std::size_t b
  
          // An inverse bind that cannot be read fails the clip; without one it is identity.
          if (skin.inverse_bind_matrices
