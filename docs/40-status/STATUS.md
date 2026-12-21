@@ -4,51 +4,27 @@ Atualizado em: **2026-12-19**
 
 ## Handoff (retomar daqui)
 
-- **Última sessão:** 2026-12-19 · Sessão 92 (P33/ADR-013: fatia (a) - o `vk_present` ligado
-  ao replay, dono do display, desenhando o quadro como textura na swapchain; validada no
-  console. P31 fechado no console. Patch 0003 regenerado).
-- **Estado:** o port **roda no console** (memória de 32 bits, disco, nível, display,
-  áudio, input) e o M8.2 (endianness) está no modelo A. No console, o replay desenha o 2D,
-  os **filmes tocam** (agora com som, P29, a validar) e o XEX responde ao pad. O P31 (crash ao
-  carregar o programa de nível) está **fechado**: o log do console mostra 1523 endereços
-  globais relocados (o mesmo do PC) e nenhum fault. O desempenho do replay (P32) ainda não
-  fecha o alvo de 16 ms / piso de 33 ms: a escala, que era a maior parcela fixa (43,7 ms no
-  console), agora é feita pela GPU, e resta o desenho do PPE (picos de 50-152 ms). O presente
-  na GPU (vulkan4xenon) rodou no console: o replay é dono do display.
+- **Última sessão:** 2026-12-21 · Sessão 92 (continuação longa): o caminho GPU inteiro no
+  console - presente na GPU, raster Vulkan do replay, glslang-xenon e o par de shaders dentro
+  do subconjunto da xost; mundo 3D compilando para o 360; memória da GPU estabilizada; P31
+  fechado.
+- **Estado:** o port **roda no console** com o desenho na Xenos (raster Vulkan + presente na
+  GPU pela vulkan4xenon), sem crash nas corridas longas depois das correções de memória. O
+  desenho por frame mede 0,5-7,2 ms (P32, dentro do alvo de 16 ms para essa parcela). O M8.2
+  (endianness) está no modelo A e o P31 está fechado. O mundo 3D está ligado ao jogo no build
+  do 360 (`OPENRAC_WORLD_360`), a cena compila para o console e os 10 programas que o nível 0
+  liga passam no `xsc` do host; a leitura dos glTF no console está em ordem de bytes em
+  andamento (cabeçalho e accessors corrigidos; falta um diagnóstico do parse).
 - **Próximo passo exato:**
-  1. **P33/ADR-013, prioridade**: a fatia (a) está feita e validada no console. A fatia (b)
-     está em andamento: `tools/port-build/src/gl360/vk_gl.{h,cpp}` é o backend Vulkan de
-     `openrac::gl`, com o GLSL compilado em runtime no PC (glslang) e o **DirectRenderer real
-     desenhando por ele** (testes `vk_gl` e `direct_vk` PASS no host, `-DOPENRAC_VK_GL=ON`).
-     No 360 o replay já rasteriza pelo `vk_gl`, com o glslang-xenon como compilador de GLSL
-     do console, e o par de shaders do replay foi trazido ao subconjunto da xost (vertex e
-     fragment passam no `xsc` do host): o `default.xex` (30.588.928 bytes) está na pasta do
-     jogo para o teste. Falta compartilhar o dispositivo Vulkan com o `vk_present` (o quadro
-     fica na GPU de ponta a ponta, sem o readback) e depois (c) o renderer da cena no mesmo
-     backend.
-  1b. **A próxima run: terminar as etapas 2 e 3 do mundo.** Etapa 2 (em andamento): o driver
-     do mundo (`frontend/world.cpp` e `frontend/scene_frame.cpp`) já compila para o 360 com o
-     stub do SDL (`tools/port-build/src/sdl360`); falta o ponto de entrada que chama a
-     gravação do frame da cena a partir do `openrac_game_world_view` com um estado mínimo.
-     Etapa 3: os shaders da cena (mesh, céu, sombras, paleta) no subconjunto da xost, pelo
-     mesmo ciclo de depuração do par direto (`OPENRAC_VK_GL_DUMP` + `xsc` do host).
-  2. **P32**: os números do console estão no log - desenho 0,2-0,5 ms na maioria dos frames,
-     picos de 50/103/152 ms nos frames de muita rasterização (28k-110k fragmentos). O alvo é
-     tirar o desenho do PPE (a fatia (b)).
-  3. O que o console mostrou: filmes de abertura OK (4:3), telas de UI só com texto sobre fundo
-     preto (o replay funde display e draw buffer: a picture aparece num frame só), distorções
-     de alinhamento no 2D esticado (P30) e o mundo não desenhado (o replay 2D não processa a
-     VU1/XGKICK; M11). Com o presente na GPU a tela seguiu a mesma.
-  4. Simbolizar qualquer fault do console com
-     `~/xsdk-gcc/bin/powerpc-xsdk-elf-addr2line -f -C -e /tmp/opencode/port-build-360b/openrac-rac1-pal 0x....`
-  5. M11 (P26) no PC: falta a validação visual em nível (nível 2 carrega com
-     `OPENRAC_DIRECT=1 --level 2 --no-card`, mas o primeiro frame do mundo leva minutos, ~1 a 7
-     fps). Harness do PC: `--window`, `--data` na raiz do pacote, `--settings` rápido
-     (`window_size = 640x360`, `render_scale = 25`, `msaa = 1`) e `OPENRAC_SHOT="300:<prefixo>"`;
-     `OPENRAC_SOFT_GL_DEBUG=1` lista os programas usados e pulados e `OPENRAC_SOFT_GL_LAZY=1`
-     deixa a corrida seguir; o pad roteirizado é `OPENRAC_SOFT_PAD="first-last:botão,..."`.
-  6. P23: janela xsdk mínima (tamanho do display, swap pelo display, pad) com o frontend
-     compilado no build do 360, isolando os usos de `SDL_Window*`.
+  1. **Mundo no console**: ligar o console na dashboard e subir o XEX de diagnóstico já
+     buildado (o `read_gltf_file` loga os words do cabeçalho e o erro traz o código do
+     `cgltf_result`); puxar o log por FTP (`xboxftp:xboxftp` em 192.168.1.9, pasta
+     `Hdd1/Jogos/OpenRAC - Ratchet & Clank (PAL)`) e fechar a ordem de bytes dos glTF.
+  2. **P33/b**: os 10 programas da cena passam no `xsc`; falta o XEX no console com o mundo
+     desenhando de fato.
+  3. **P31/P32**: fechados os números - a escala saiu da CPU e o desenho está em 0,5-7,2 ms.
+  4. Simbolizar faults com
+     `~/xsdk-gcc/bin/powerpc-xsdk-elf-addr2line -f -C -e /tmp/opencode/port-build-360b/openrac-rac1-pal 0x....`.
 - **Validação feita nesta máquina (sem console):** `test_soft_raster` (VMX x escalar bit a bit,
   incluindo alpha test, source scale, filtro, wrap e blends), `test_soft_gl` (incluindo o
   programa do céu, o stencil e as sombras) e `test_soft_vif` PASS; harness do replay com
