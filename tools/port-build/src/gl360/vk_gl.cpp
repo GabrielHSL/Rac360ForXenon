@@ -90,6 +90,19 @@ Screen& screen() {
     return s;
 }
 
+// The GPU bytes the backend holds, per kind, for the report (never freed per object here: the
+// heap's use over a run is what matters).
+struct Held {
+    std::uint64_t textures = 0;
+    std::uint64_t buffers = 0;
+    std::uint64_t host = 0;
+};
+
+Held& held() {
+    static Held h;
+    return h;
+}
+
 bool ok(const char* call, VkResult result) {
     if (result == VK_SUCCESS) {
         return true;
@@ -159,6 +172,7 @@ bool host_buffer(
         || !ok("vkMapMemory", vkMapMemory(s.device, *memory, 0, VK_WHOLE_SIZE, 0, mapped))) {
         return false;
     }
+    held().host += requirements.size;
     *size = bytes;
     return true;
 }
@@ -1332,6 +1346,7 @@ bool make_image(
         || !ok("vkBindImageMemory", vkBindImageMemory(screen().device, *image, *memory, 0))) {
         return false;
     }
+    held().textures += requirements.size;
     const VkImageViewCreateInfo view_info = {
         .sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO,
         .image = *image,
@@ -2127,6 +2142,12 @@ void glBufferData(GLenum target, GLsizeiptr size, const void* data, GLenum) {
     if (!flush()) {
         return;
     }
+    // The buffer it had is let go first (the renderer gives new data to the same name often).
+    if (buffer->mapped != nullptr) {
+        vkUnmapMemory(screen().device, buffer->memory);
+    }
+    vkDestroyBuffer(screen().device, buffer->buffer, nullptr);
+    vkFreeMemory(screen().device, buffer->memory, nullptr);
     *buffer = BufferObject{};
     buffer->used = true;
     buffer->target = target;
@@ -2161,6 +2182,7 @@ void glBufferData(GLenum target, GLsizeiptr size, const void* data, GLenum) {
         )) {
         return;
     }
+    held().buffers += requirements.size;
     if (data != nullptr) {
         std::memcpy(buffer->mapped, data, static_cast<std::size_t>(size));
     }
@@ -3201,6 +3223,16 @@ void register_shaders(
 void shutdown() {
     vk_gl_detail::end_pass();
     (void)vk_gl_detail::flush();
+}
+
+bool held_bytes(HeldBytes* out) {
+    if (out == nullptr) {
+        return false;
+    }
+    out->textures = vk_gl_detail::held().textures;
+    out->buffers = vk_gl_detail::held().buffers;
+    out->host = vk_gl_detail::held().host;
+    return true;
 }
 
 bool vulkan(Vulkan* out) {

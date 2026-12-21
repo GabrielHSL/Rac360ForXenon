@@ -2887,3 +2887,10 @@ Pelo caminho: o `mesh_depth.frag` sem normais escreve `surface_normal` (o nome q
 do port procuram), e o `hero_fur_debug` é declarado no `mesh.frag` (uma variante o usava sem o
 trecho da fur). O build do PC com janela linka com `OPENRAC_VULKAN=OFF` (o pacote de shaders
 Vulkan do port tem problemas latentes que o cache escondia; não é o caminho do 360).
+
+Console 2026-12-20 (XEX com o mundo): rodou ~13 mil frames (8 minutos) e o heap da GPU
+esgotou de novo, com fault depois. Achei mais um vazamento direto: o `glBufferData` recriava o
+buffer sem destruir o antigo, e o renderer chama isso a cada flush. Corrigido (o buffer antigo é
+liberado antes do novo), e o `vk_gl` passou a contar os bytes retidos por tipo (texturas,
+buffers, host), que o relatório do replay registra a cada 120 frames - o próximo log diz onde
+o heap está indo.

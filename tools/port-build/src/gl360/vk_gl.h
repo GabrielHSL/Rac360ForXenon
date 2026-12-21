@@ -74,6 +74,15 @@ struct Vulkan {
 // Makes the context if it is not made and gives its Vulkan handles; false when it cannot.
 bool vulkan(Vulkan* out);
 
+// The GPU bytes the backend holds: its textures, its buffers, and the host-visible ones kept
+// between calls. Logged by the replay's report, to see where the console's heap goes.
+struct HeldBytes {
+    unsigned long long textures = 0;
+    unsigned long long buffers = 0;
+    unsigned long long host = 0;
+};
+bool held_bytes(HeldBytes* out);
+
 // The picture drawn last, as a sampler reads it: its image and view, the layout it is in
 // (a VkImageLayout), and its size.
 bool screen_picture(

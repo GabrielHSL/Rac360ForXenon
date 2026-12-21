@@ -766,6 +766,17 @@ bool draw_into_frame(Replay& r, bool read_back_frame = true) {
             std::chrono::duration_cast<std::chrono::microseconds>(ended - began).count()
                 - static_cast<long long>(raster * 1000000.0)
         );
+#if defined(OPENRAC_VK_GL)
+        vk_gl::HeldBytes held;
+        if (vk_gl::held_bytes(&held)) {
+            log::info(
+                "replay: gpu memory: {} KB textures, {} KB buffers, {} KB host",
+                held.textures / 1024,
+                held.buffers / 1024,
+                held.host / 1024
+            );
+        }
+#endif
         log::info(
             "replay: frame {} ({} lists, {} draws, {} vertices, {} lit)",
             r.frames,
