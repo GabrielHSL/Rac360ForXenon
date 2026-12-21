@@ -13428,9 +13428,217 @@ new file mode 100644
  }
  
  }  // namespace openrac::runtime
+new file mode 100644
+--- /dev/null
++++ b/port/scene/gltf_read.h
+@@ -0,0 +1,187 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++// Copyright (c) 2026 the OpenRAC contributors
++//
++// Accessor reads in the host's byte order: a glTF file holds its components little-endian, and
++// cgltf copies them as they are, so a big-endian host (the 360's PowerPC) must swap them. On a
++// little-endian host these are cgltf's own readers, unchanged.
++//
++// Only the ordinary accessors are read here (a sparse one goes to cgltf, which the export does
++// not make); the component conversions are cgltf's (cgltf_component_read_float).
++
++#pragma once
++
++#include <cstddef>
++#include <cstdint>
++#include <cstring>
++
++#include <cgltf.h>
++
++#if defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
++#define OPENRAC_GLTF_SWAPS 1
++#endif
++
++namespace openrac::scene {
++namespace gltf_read_detail {
++
++template <typename T>
++inline T host_order(T value) {
++#ifdef OPENRAC_GLTF_SWAPS
++    std::uint8_t bytes[sizeof(T)];
++    std::memcpy(bytes, &value, sizeof(T));
++    for (std::size_t i = 0; i < sizeof(T) / 2; ++i) {
++        const std::uint8_t kept = bytes[i];
++        bytes[i] = bytes[sizeof(T) - 1 - i];
++        bytes[sizeof(T) - 1 - i] = kept;
++    }
++    std::memcpy(&value, bytes, sizeof(T));
++#endif
++    return value;
++}
++
++inline std::size_t component_size(cgltf_component_type type) {
++    switch (type) {
++        case cgltf_component_type_r_8:
++        case cgltf_component_type_r_8u: return 1;
++        case cgltf_component_type_r_16:
++        case cgltf_component_type_r_16u: return 2;
++        default: return 4;
++    }
++}
++
++inline std::size_t component_count(cgltf_type type) {
++    switch (type) {
++        case cgltf_type_scalar: return 1;
++        case cgltf_type_vec2: return 2;
++        case cgltf_type_vec3: return 3;
++        case cgltf_type_vec4: return 4;
++        case cgltf_type_mat2: return 4;
++        case cgltf_type_mat3: return 9;
++        case cgltf_type_mat4: return 16;
++        default: return 0;
++    }
++}
++
++inline std::int64_t component_integer(const std::uint8_t* at, cgltf_component_type type) {
++    switch (type) {
++        case cgltf_component_type_r_8: {
++            std::int8_t value;
++            std::memcpy(&value, at, 1);
++            return value;
++        }
++        case cgltf_component_type_r_8u: {
++            std::uint8_t value;
++            std::memcpy(&value, at, 1);
++            return value;
++        }
++        case cgltf_component_type_r_16: {
++            std::int16_t value;
++            std::memcpy(&value, at, 2);
++            return host_order(value);
++        }
++        case cgltf_component_type_r_16u: {
++            std::uint16_t value;
++            std::memcpy(&value, at, 2);
++            return host_order(value);
++        }
++        default: {
++            std::uint32_t value;
++            std::memcpy(&value, at, 4);
++            return host_order(value);
++        }
++    }
++}
++
++inline float component_float(const std::uint8_t* at, cgltf_component_type type, bool normalized) {
++    if (type == cgltf_component_type_r_32f) {
++        float value;
++        std::memcpy(&value, at, 4);
++        return host_order(value);
++    }
++    if (normalized) {
++        switch (type) {
++            case cgltf_component_type_r_16: return static_cast<float>(component_integer(at, type)) / 32767.0f;
++            case cgltf_component_type_r_16u: return static_cast<float>(component_integer(at, type)) / 65535.0f;
++            case cgltf_component_type_r_8: return static_cast<float>(component_integer(at, type)) / 127.0f;
++            case cgltf_component_type_r_8u: return static_cast<float>(component_integer(at, type)) / 255.0f;
++            default: return 0.0f;
++        }
++    }
++    return static_cast<float>(component_integer(at, type));
++}
++
++}  // namespace gltf_read_detail
++
++// The element at `index` of `accessor`, `count` components, as cgltf reads it.
++inline bool read_gltf_float(const cgltf_accessor* accessor, std::size_t index, float* out, std::size_t count) {
++#ifndef OPENRAC_GLTF_SWAPS
++    (void)count;
++    return cgltf_accessor_read_float(accessor, index, out, count) != 0;
++#else
++    using namespace gltf_read_detail;
++    if (accessor == nullptr || accessor->is_sparse || accessor->buffer_view == nullptr) {
++        return cgltf_accessor_read_float(accessor, index, out, count) != 0;
++    }
++    const std::uint8_t* const view = cgltf_buffer_view_data(accessor->buffer_view);
++    const std::size_t components = component_count(accessor->type);
++    if (view == nullptr || count < components) {
++        return false;
++    }
++    // The special cases of mat2/mat3 with small components are cgltf's own (the export has none).
++    if ((accessor->type == cgltf_type_mat2 || accessor->type == cgltf_type_mat3)
++        && component_size(accessor->component_type) < 4) {
++        return cgltf_accessor_read_float(accessor, index, out, count) != 0;
++    }
++    const std::uint8_t* const element =
++        view + accessor->offset + index * (accessor->stride != 0 ? accessor->stride : 0);
++    for (std::size_t i = 0; i < components; ++i) {
++        out[i] = component_float(element + component_size(accessor->component_type) * i,
++                                accessor->component_type, accessor->normalized != 0);
++    }
++    return true;
++#endif
++}
++
++inline bool read_gltf_uint(const cgltf_accessor* accessor, std::size_t index, unsigned* out, std::size_t count) {
++#ifndef OPENRAC_GLTF_SWAPS
++    (void)count;
++    return cgltf_accessor_read_uint(accessor, index, out, count) != 0;
++#else
++    using namespace gltf_read_detail;
++    if (accessor == nullptr || accessor->is_sparse || accessor->buffer_view == nullptr) {
++        return cgltf_accessor_read_uint(accessor, index, out, count) != 0;
++    }
++    const std::uint8_t* const view = cgltf_buffer_view_data(accessor->buffer_view);
++    const std::size_t components = component_count(accessor->type);
++    if (view == nullptr || count < components) {
++        return false;
++    }
++    const std::uint8_t* const element =
++        view + accessor->offset + index * (accessor->stride != 0 ? accessor->stride : 0);
++    for (std::size_t i = 0; i < components; ++i) {
++        out[i] = static_cast<unsigned>(component_integer(
++            element + component_size(accessor->component_type) * i, accessor->component_type
++        ));
++    }
++    return true;
++#endif
++}
++
++inline std::size_t read_gltf_index(const cgltf_accessor* accessor, std::size_t index) {
++#ifndef OPENRAC_GLTF_SWAPS
++    return cgltf_accessor_read_index(accessor, index);
++#else
++    using namespace gltf_read_detail;
++    if (accessor == nullptr || accessor->is_sparse || accessor->buffer_view == nullptr) {
++        return cgltf_accessor_read_index(accessor, index);
++    }
++    const std::uint8_t* const view = cgltf_buffer_view_data(accessor->buffer_view);
++    if (view == nullptr) {
++        return 0;
++    }
++    const std::uint8_t* const element =
++        view + accessor->offset + index * (accessor->stride != 0 ? accessor->stride : 0);
++    return static_cast<std::size_t>(component_integer(element, accessor->component_type));
++#endif
++}
++
++}  // namespace openrac::scene
 --- a/port/scene/level.cpp
 +++ b/port/scene/level.cpp
-@@ -871,8 +871,36 @@ cgltf_data* open_gltf(const std::string& name, std::string& error) {
+@@ -9,6 +9,7 @@
+ // directional-lighting.json, atmosphere.json, a mod's classes.json and animated.json, and
+ // probe-emission.json. It makes no GL calls; uploading is LevelScene's work.
+ 
++#include "scene/gltf_read.h"
+ #include "scene/level.h"
+ 
+ #include <algorithm>
+@@ -84,7 +85,7 @@ void retain_bones(Model& model, const cgltf_skin& skin) {
+         if (skin.inverse_bind_matrices) {
+             // A bind matrix that cannot be read leaves the bone unnamed, so it is not used as an
+             // attachment.
+-            if (!cgltf_accessor_read_float(skin.inverse_bind_matrices, j, inverse.data(), 16)) {
++            if (!read_gltf_float(skin.inverse_bind_matrices, j, inverse.data(), 16)) {
+                 bone.name.clear();
+                 continue;
+             }
+@@ -871,8 +872,36 @@ cgltf_data* open_gltf(const std::string& name, std::string& error) {
      const cgltf_options options{};
      cgltf_data* data = nullptr;
  
@@ -13468,6 +13676,122 @@ new file mode 100644
          error = std::format("cannot read glTF {}", name);
          return nullptr;
      }
+@@ -981,8 +1010,8 @@ void read_vertex_skin(
+ ) {
+     cgltf_uint js[4] = {0, 0, 0, 0};
+ 
+-    cgltf_accessor_read_uint(sources.joints, i, js, 4);
+-    cgltf_accessor_read_float(sources.weights, i, v.weights, 4);
++    read_gltf_uint(sources.joints, i, js, 4);
++    read_gltf_float(sources.weights, i, v.weights, 4);
+ 
+     // Map each of the four skin joints to the game's joint number.
+     for (int k = 0; k < 4; ++k) {
+@@ -1005,7 +1034,7 @@ void read_vertex_place(
+ ) {
+     Vec3 position{};
+ 
+-    cgltf_accessor_read_float(sources.positions, i, position.data(), 3);
++    read_gltf_float(sources.positions, i, position.data(), 3);
+     position = renderer::transform_point(world, position);
+     std::copy(position.begin(), position.end(), v.position);
+     grow(model.min, model.max, position);
+@@ -1013,7 +1042,7 @@ void read_vertex_place(
+ 
+     // A vertex without a normal faces +z; a normal is turned by the node's rotation only.
+     if (sources.normals != nullptr) {
+-        cgltf_accessor_read_float(sources.normals, i, normal.data(), 3);
++        read_gltf_float(sources.normals, i, normal.data(), 3);
+         Mat4 rotation = world;
+ 
+         rotation[12] = rotation[13] = rotation[14] = 0.0f;
+@@ -1037,14 +1066,14 @@ Vertex read_vertex(
+ 
+     // Texture coordinates, when the primitive has them.
+     if (sources.uvs != nullptr) {
+-        cgltf_accessor_read_float(sources.uvs, i, v.uv, 2);
++        read_gltf_float(sources.uvs, i, v.uv, 2);
+     }
+ 
+     v.colour[0] = v.colour[1] = v.colour[2] = v.colour[3] = 1.0f;
+ 
+     // A vertex colour, RGB or RGBA; white when the primitive has none.
+     if (sources.colours != nullptr) {
+-        cgltf_accessor_read_float(
++        read_gltf_float(
+             sources.colours, i, v.colour, sources.colours->type == cgltf_type_vec3 ? 3 : 4
+         );
+     }
+@@ -1053,7 +1082,7 @@ Vertex read_vertex(
+ 
+     // A tie vertex's light slot; -1 when the primitive has none.
+     if (sources.light_slots != nullptr) {
+-        cgltf_accessor_read_float(sources.light_slots, i, &v.light_slot, 1);
++        read_gltf_float(sources.light_slots, i, &v.light_slot, 1);
+     }
+ 
+     // A skinned vertex takes its joints and weights.
+@@ -1077,7 +1106,7 @@ void add_indices(
+         // One index per index of the primitive.
+         for (cgltf_size i = 0; i < prim.indices->count; ++i) {
+             level.indices.push_back(
+-                base_vertex + static_cast<std::uint32_t>(cgltf_accessor_read_index(prim.indices, i))
++                base_vertex + static_cast<std::uint32_t>(read_gltf_index(prim.indices, i))
+             );
+         }
+     } else {
+@@ -1292,7 +1321,7 @@ std::optional<float> clip_duration(const cgltf_animation& animation) {
+         float last = 0;
+ 
+         // The last key's time has to be a real number.
+-        if (!cgltf_accessor_read_float(sampler.input, sampler.input->count - 1, &last, 1)
++        if (!read_gltf_float(sampler.input, sampler.input->count - 1, &last, 1)
+             || !std::isfinite(last)) {
+             return std::nullopt;
+         }
+@@ -1307,11 +1336,11 @@ std::optional<float> clip_duration(const cgltf_animation& animation) {
+ KeyPair keys_around(const cgltf_animation_sampler& sampler, float time) {
+     KeyPair keys;
+ 
+-    cgltf_accessor_read_float(sampler.input, 0, &keys.ta, 1);
++    read_gltf_float(sampler.input, 0, &keys.ta, 1);
+ 
+     // Find the last key at or before `time`; the loop stops at the first later key or the end.
+     while (keys.a + 1 < sampler.input->count) {
+-        cgltf_accessor_read_float(sampler.input, keys.a + 1, &keys.tb, 1);
++        read_gltf_float(sampler.input, keys.a + 1, &keys.tb, 1);
+ 
+         // The next key is past `time`, so `a` is the key before it.
+         if (keys.tb > time) {
+@@ -1323,7 +1352,7 @@ KeyPair keys_around(const cgltf_animation_sampler& sampler, float time) {
+     }
+ 
+     keys.b = std::min(keys.a + 1, sampler.input->count - 1);
+-    cgltf_accessor_read_float(sampler.input, keys.b, &keys.tb, 1);
++    read_gltf_float(sampler.input, keys.b, &keys.tb, 1);
+     keys.weight = sampler.interpolation == cgltf_interpolation_type_step || keys.tb <= keys.ta
+                       ? 0
+                       : std::clamp((time - keys.ta) / (keys.tb - keys.ta), 0.0f, 1.0f);
+@@ -1346,8 +1375,8 @@ bool blend_keys(
+     float to[4]{};
+ 
+     // Read the values of the keys on either side of the time.
+-    if (!cgltf_accessor_read_float(sampler.output, keys.a, from, count)
+-        || !cgltf_accessor_read_float(sampler.output, keys.b, to, count)) {
++    if (!read_gltf_float(sampler.output, keys.a, from, count)
++        || !read_gltf_float(sampler.output, keys.b, to, count)) {
+         return false;
+     }
+ 
+@@ -1449,7 +1478,7 @@ std::optional<std::vector<Mat4>> skin_pose(const cgltf_skin& skin, std::size_t b
+ 
+         // An inverse bind that cannot be read fails the clip; without one it is identity.
+         if (skin.inverse_bind_matrices
+-            && !cgltf_accessor_read_float(skin.inverse_bind_matrices, j, inverse.data(), 16)) {
++            && !read_gltf_float(skin.inverse_bind_matrices, j, inverse.data(), 16)) {
+             return std::nullopt;
+         }
+ 
 --- a/port/scene/level_instances.cpp
 +++ b/port/scene/level_instances.cpp
 @@ -186,7 +186,9 @@ LevelScene::Group LevelScene::make_group(std::uint32_t model) {
@@ -13532,6 +13856,43 @@ new file mode 100644
      // The ambient visibility uniforms, and its texture on unit 11 when there is one.
      static void bind_ambient_visibility(
          const renderer::RenderState& state, const renderer::Shader& shader
+--- a/port/scene/prop_rig.cpp
++++ b/port/scene/prop_rig.cpp
+@@ -4,6 +4,7 @@
+ // The prop rig's reader and poser for prop_rig.h: reads the nodes, skins and animations of a .glb
+ // with cgltf, and samples them into a skinning palette. Morph-weight channels are left out.
+ 
++#include "scene/gltf_read.h"
+ #include "scene/prop_rig.h"
+ 
+ #include <algorithm>
+@@ -282,7 +283,7 @@ void read_skin(const cgltf_data* data, const cgltf_skin& skin, PropRig& rig) {
+ 
+         // A skin with no inverse binds, or too few, keeps the identity for this joint.
+         if (skin.inverse_bind_matrices != nullptr && j < skin.inverse_bind_matrices->count) {
+-            cgltf_accessor_read_float(skin.inverse_bind_matrices, j, joint.inverse_bind.data(), 16);
++            read_gltf_float(skin.inverse_bind_matrices, j, joint.inverse_bind.data(), 16);
+         }
+ 
+         // A joint that names no node cannot be posed, so it is left out.
+@@ -364,7 +365,7 @@ std::optional<PropRig::Channel> read_channel(
+ 
+     // The key times, in seconds.
+     for (cgltf_size k = 0; k < input->count; ++k) {
+-        cgltf_accessor_read_float(input, k, &out.times[k], 1);
++        read_gltf_float(input, k, &out.times[k], 1);
+     }
+ 
+     const cgltf_size width = out.path == PropRig::Path::Rotation ? 4 : 3;
+@@ -373,7 +374,7 @@ std::optional<PropRig::Channel> read_channel(
+ 
+     // The key values, `width` floats each.
+     for (cgltf_size k = 0; k < output->count; ++k) {
+-        cgltf_accessor_read_float(output, k, &out.values[k * width], width);
++        read_gltf_float(output, k, &out.values[k * width], width);
+     }
+ 
+     return out;
 --- a/port/tests/ee_ops_test.cpp
 +++ b/port/tests/ee_ops_test.cpp
 @@ -613,7 +613,7 @@ void test_unknown_pmul_changes_nothing() {

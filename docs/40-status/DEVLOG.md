@@ -2911,3 +2911,8 @@ cabeçalho do GLB com memcpy assumindo little-endian, e no PPC o magic/versão s
 antes do `cgltf_parse`. Falta o mesmo tratamento nos dados dos accessors (`cgltf_accessor_read_*`
 também copia componentes little-endian: posições, normais, UVs, joints, pesos e matrizes),
 o próximo passo do caminho do mundo no console.
+
+Os accessors do glTF têm a mesma ordem de bytes do cabeçalho: `scene/gltf_read.h` lê um elemento
+com as conversões do cgltf, mas com os componentes na ordem do host (no PC ele simplesmente
+chama o cgltf). Os 19 usos do `level.cpp` e do `prop_rig.cpp` passaram por ele. O mundo no host
+segue idêntico (68808). XEX reempacotado (32.194.560 bytes) e subido ao console por FTP.
