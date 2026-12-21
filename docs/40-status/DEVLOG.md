@@ -2902,3 +2902,12 @@ buffers era a causa do esgotamento.
 O mundo 3D não apareceu porque o `openrac_game_world_view()` nunca é chamado no R&C1 (só nos
 hosts do rac2/rac3): o gancho foi posto no `func_002352C8` do rac1 (TfragProc, o primeiro passe
 nativo do mundo depois do céu), que é o ponto de vista do mundo do jogo.
+
+Console 2026-12-20 (XEX com o gancho do mundo no rac1): o gancho rodou no jogo
+(`world: cannot read glTF port/pal/level_00/sky.glb`, repetido), mas os arquivos existem no
+console (baixados por FTP: manifest.json e sky.glb). A causa é a ordem de bytes: o cgltf lê o
+cabeçalho do GLB com memcpy assumindo little-endian, e no PPC o magic/versão saem trocados. O
+`open_gltf` do port agora, em host big-endian, lê o arquivo e troca os seis words do cabeçalho
+antes do `cgltf_parse`. Falta o mesmo tratamento nos dados dos accessors (`cgltf_accessor_read_*`
+também copia componentes little-endian: posições, normais, UVs, joints, pesos e matrizes),
+o próximo passo do caminho do mundo no console.

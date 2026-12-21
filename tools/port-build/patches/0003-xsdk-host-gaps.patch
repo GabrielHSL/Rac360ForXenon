@@ -13428,6 +13428,46 @@ new file mode 100644
  }
  
  }  // namespace openrac::runtime
+--- a/port/scene/level.cpp
++++ b/port/scene/level.cpp
+@@ -871,8 +871,36 @@ cgltf_data* open_gltf(const std::string& name, std::string& error) {
+     const cgltf_options options{};
+     cgltf_data* data = nullptr;
+ 
++    // cgltf reads a GLB's header words with memcpy, as the little-endian they are: on a
++    // big-endian host (the 360) the file is read here and those six words swapped back.
++    std::vector<std::uint8_t> bytes;
++#if defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
++    {
++        std::ifstream file(name, std::ios::binary);
++        bytes.assign(std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>());
++        if (bytes.size() > 20 && std::memcmp(bytes.data(), "glTF", 4) == 0) {
++            const auto swap_at = [&bytes](std::size_t at) {
++                if (at + 4 <= bytes.size()) {
++                    std::swap(bytes[at], bytes[at + 3]);
++                    std::swap(bytes[at + 1], bytes[at + 2]);
++                }
++            };
++            swap_at(4);   // version
++            swap_at(8);   // total length
++            swap_at(12);  // JSON chunk length
++            swap_at(16);  // JSON chunk type
++            std::uint32_t json_length = 0;
++            std::memcpy(&json_length, bytes.data() + 12, sizeof json_length);
++            swap_at(20 + json_length);  // BIN chunk length
++            swap_at(24 + json_length);  // BIN chunk type
++        }
++    }
++#endif
++    const cgltf_result parsed = bytes.empty() ? cgltf_parse_file(&options, name.c_str(), &data)
++                                              : cgltf_parse(&options, bytes.data(), bytes.size(), &data);
++
+     // A file that does not parse fails the load.
+-    if (cgltf_parse_file(&options, name.c_str(), &data) != cgltf_result_success) {
++    if (parsed != cgltf_result_success) {
+         error = std::format("cannot read glTF {}", name);
+         return nullptr;
+     }
 --- a/port/scene/level_instances.cpp
 +++ b/port/scene/level_instances.cpp
 @@ -186,7 +186,9 @@ LevelScene::Group LevelScene::make_group(std::uint32_t model) {
