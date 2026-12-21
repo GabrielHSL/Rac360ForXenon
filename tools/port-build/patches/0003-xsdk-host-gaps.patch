@@ -10211,6 +10211,16 @@ new file mode 100644
          openrac_game_sky_sprite(r, tex0);
      }
  }
+@@ -449,6 +449,9 @@ void func_0022CEB8(void) {
+ void func_002352C8(void) {
+     openrac_game_draw(OPENRAC_DRAW_TERRAIN);
+     anchor();
++    /* The world's view begins here (the sky came before): a console build with the GPU path draws
++     * the level's world at this point (openrac_game_world_view, game_host.cpp). */
++    openrac_game_world_view();
+     openrac_frame_world(OPENRAC_DRAW_TERRAIN);
+ }
+ 
 --- a/port/game/rac1/host/render_panel.c
 +++ b/port/game/rac1/host/render_panel.c
 @@ -83,37 +83,37 @@ void func_001FB608(int a, int b, int c) {

@@ -2894,3 +2894,11 @@ buffer sem destruir o antigo, e o renderer chama isso a cada flush. Corrigido (o
 liberado antes do novo), e o `vk_gl` passou a contar os bytes retidos por tipo (texturas,
 buffers, host), que o relatório do replay registra a cada 120 frames - o próximo log diz onde
 o heap está indo.
+
+Console 2026-12-20 (XEX com o buffer reaproveitado): a memória da GPU ficou plana -
+`gpu memory: 4924 KB textures, 66 KB buffers, 256 KB host` repetido por ~16 mil frames, sem
+nenhuma falha de alocação e sem crash (o pior frame mediu 13 ms de desenho). O vazamento de
+buffers era a causa do esgotamento.
+O mundo 3D não apareceu porque o `openrac_game_world_view()` nunca é chamado no R&C1 (só nos
+hosts do rac2/rac3): o gancho foi posto no `func_002352C8` do rac1 (TfragProc, o primeiro passe
+nativo do mundo depois do céu), que é o ponto de vista do mundo do jogo.
