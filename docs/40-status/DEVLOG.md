@@ -11,6 +11,8 @@
 - Readback implementado no backend D3D9 (XDK 360): `Resolve(D3DRESOLVE_RENDERTARGET0, ..., linearTexture, ...)` para `D3DFMT_LIN_A8R8G8B8` + `LockRect`; bytes big-endian `[A,R,G,B]`.
 - Validação console: probe OK (`Direct3DCreate9 ok`, `CreateDevice ok (1280x720)`, `game:\d3d9_probe.log`); smoke D3D9 GL backend **PASS** (`center rgba=(255,0,0,255)`, `game:\d3d9_gl_smoke.log`).
 - `tools/xdk-wine/run.sh` corrigido para montar compat de `tools/xdk-wine/compat` (path do repo).
+- Smoke texturizado (`d3d9_gl_tex.xex`) validado no console: **PASS** (`center rgba=(255,0,0,255)`, `game:\d3d9_gl_tex.log`).
+- Fixes: textura CPU-lockable em `D3DFMT_LIN_A8R8G8B8` com bytes `[A,R,G,B]` (360 big-endian); `d3d9_gl::present()`; smokes apresentam frame e saem limpos (sem loop infinito).
 
 ## 2026-12-15 · Sessão 1 — Fundação e referências Xbox 360
 

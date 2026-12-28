@@ -19,6 +19,9 @@ namespace openrac { namespace d3d9_gl {
 // The surface glReadPixels/glViewport/glScissor and the default framebuffer use, in pixels.
 void set_screen(int width, int height);
 
+// Present the backbuffer (for smoke tests / direct display).
+void present();
+
 // Destroys the D3D9 device and every object; the next GL call recreates it.
 void shutdown();
 

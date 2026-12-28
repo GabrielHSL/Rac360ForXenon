@@ -246,6 +246,7 @@ size_t type_size(openrac::gl::GLenum type) {
 namespace openrac { namespace gl { void bind_d3d9_pfn(); } }
 namespace openrac { namespace d3d9_gl {
 void set_screen(int width, int height) { g().width = width; g().height = height; static bool bound=false; if(!bound){ openrac::gl::bind_d3d9_pfn(); bound=true; } }
+void present() { if (g().dev) g().dev->Present(NULL, NULL, NULL, NULL); }
 void shutdown() {
     for (size_t i=0;i<g().textures.size();++i) if (g().textures[i].second.tex) g().textures[i].second.tex->Release();
     for (size_t i=0;i<g().programs.size();++i) { if (g().programs[i].second.vs) g().programs[i].second.vs->Release(); if (g().programs[i].second.ps) g().programs[i].second.ps->Release(); }
@@ -295,8 +296,10 @@ void glBindTexture(GLenum, GLuint texture) { g().bound_texture=texture; if(!ensu
 void glTexParameteri(GLenum, GLenum, GLint) {}
 void glTexImage2D(GLenum, GLint, GLint, GLsizei width, GLsizei height, GLint, GLenum, GLenum, const void* data) {
     if(!ensure_device()||g().bound_texture==0) return; TextureObject& t=get_tex(g().bound_texture); if(t.tex){t.tex->Release(); t.tex=0;} t.width=width; t.height=height;
-    if(FAILED(g().dev->CreateTexture(width,height,1,0,D3DFMT_A8R8G8B8,D3DPOOL_MANAGED,&t.tex,NULL))) { dbg("CreateTexture failed"); return; }
-    if(data){ D3DLOCKED_RECT lr; if(SUCCEEDED(t.tex->LockRect(0,&lr,NULL,0))){ const uint8_t* src=(const uint8_t*)data; for(int y=0;y<height;++y){ uint8_t* dst=(uint8_t*)lr.pBits + y*lr.Pitch; for(int x=0;x<width;++x){ const uint8_t* p=src+(y*width+x)*4; dst[x*4+0]=p[2]; dst[x*4+1]=p[1]; dst[x*4+2]=p[0]; dst[x*4+3]=p[3]; } } t.tex->UnlockRect(0); } }
+    /* Use linear format for CPU-lockable upload on Xbox 360 (tiled formats need XG swizzle). */
+    D3DFORMAT fmt = D3DFMT_LIN_A8R8G8B8;
+    if(FAILED(g().dev->CreateTexture(width,height,1,0,fmt,D3DPOOL_DEFAULT,&t.tex,NULL))) { dbg("CreateTexture failed"); return; }
+    if(data){ D3DLOCKED_RECT lr; if(SUCCEEDED(t.tex->LockRect(0,&lr,NULL,0))){ const uint8_t* src=(const uint8_t*)data; for(int y=0;y<height;++y){ uint8_t* dst=(uint8_t*)lr.pBits + y*lr.Pitch; for(int x=0;x<width;++x){ const uint8_t* p=src+(y*width+x)*4; /* LIN_A8R8G8B8 bytes in 360 big-endian memory: [A,R,G,B] */ dst[x*4+0]=p[3]; dst[x*4+1]=p[0]; dst[x*4+2]=p[1]; dst[x*4+3]=p[2]; } } t.tex->UnlockRect(0); } else { dbg("Texture LockRect failed"); } }
 }
 void glTexSubImage2D(GLenum,GLint,GLint,GLint,GLsizei,GLsizei,GLenum,GLenum,const void*) {}
 void glDeleteTextures(GLsizei n, const GLuint* textures) { for(GLsizei i=0;i<n;++i){ TextureObject* _dt=find_tex(textures[i]); if(_dt){ if(_dt->tex) _dt->tex->Release(); erase_tex(textures[i]); } } }

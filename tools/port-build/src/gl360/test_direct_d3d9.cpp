@@ -59,7 +59,11 @@ int __cdecl main() {
     glClearColor(0.1f, 0.4f, 0.8f, 1.0f);
     glClear(GL_COLOR_BUFFER_BIT);
     glFinish();
+    openrac::d3d9_gl::present();
     log_line("d3d9_gl smoke: done");
+#ifdef _XBOX
+    for (int i = 0; i < 120; ++i) { Sleep(16); }
+#endif
     openrac::d3d9_gl::shutdown();
     XLaunchNewImage(XLAUNCH_KEYWORD_DEFAULT_APP, 0);
     return 0;

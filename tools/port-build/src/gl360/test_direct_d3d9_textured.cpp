@@ -15,9 +15,10 @@ static void append_log(const char* msg) {
 #ifdef _XBOX
     OutputDebugStringA(msg);
     OutputDebugStringA("\n");
-    HANDLE f = CreateFileA("game:\\d3d9_gl_tex.log", FILE_APPEND_DATA, 0, NULL,
+    HANDLE f = CreateFileA("game:\\d3d9_gl_tex.log", FILE_APPEND_DATA, FILE_SHARE_READ, NULL,
                            OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
     if (f != INVALID_HANDLE_VALUE) {
+        SetFilePointer(f, 0, NULL, FILE_END);
         DWORD w = 0; WriteFile(f, msg, (DWORD)strlen(msg), &w, NULL);
         WriteFile(f, "\r\n", 2, &w, NULL); CloseHandle(f);
     }
@@ -48,6 +49,7 @@ int main() {
     glDisable(GL_DEPTH_TEST);
     glDisable(GL_BLEND);
     glDisable(GL_SCISSOR_TEST);
+    glDisable(GL_CULL_FACE);
     glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
     glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
     glClear(GL_COLOR_BUFFER_BIT);
@@ -94,8 +96,10 @@ int main() {
     bool ok = (center[3] == 255) && ((center[0] == 255) || (center[1] == 255) || (center[2] == 255));
     append_log(ok ? "d3d9_gl_tex: PASS" : "d3d9_gl_tex: FAIL");
     append_log("d3d9_gl_tex: done");
+    openrac::d3d9_gl::present();
 #ifdef _XBOX
-    for (;;) { Sleep(16); }
+    /* Keep frame visible briefly, then exit cleanly (no forced reboot). */
+    for (int i = 0; i < 300; ++i) { Sleep(16); }
 #endif
     return ok ? 0 : 1;
 }
