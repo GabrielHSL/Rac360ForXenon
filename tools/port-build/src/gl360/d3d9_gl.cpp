@@ -34,7 +34,11 @@ struct TextureObject {
     IDirect3DTexture9* tex;
     int width;
     int height;
-    TextureObject(): tex(0), width(0), height(0) {}
+    D3DTEXTUREFILTERTYPE minf;
+    D3DTEXTUREFILTERTYPE magf;
+    D3DTEXTUREADDRESS wrap_s;
+    D3DTEXTUREADDRESS wrap_t;
+    TextureObject(): tex(0), width(0), height(0), minf(D3DTEXF_POINT), magf(D3DTEXF_POINT), wrap_s(D3DTADDRESS_CLAMP), wrap_t(D3DTADDRESS_CLAMP) {}
 };
 
 struct BufferObject {
@@ -292,8 +296,40 @@ void glPixelStorei(GLenum, GLint) {}
 void glLineWidth(GLfloat) {}
 
 void glGenTextures(GLsizei n, GLuint* textures) { for(GLsizei i=0;i<n;++i) textures[i]=g().next_id++; }
-void glBindTexture(GLenum, GLuint texture) { g().bound_texture=texture; if(!ensure_device())return; TextureObject* _t=find_tex(texture); g().dev->SetTexture(0, _t?_t->tex:NULL); }
-void glTexParameteri(GLenum, GLenum, GLint) {}
+void glBindTexture(GLenum, GLuint texture) { g().bound_texture=texture; if(!ensure_device())return; TextureObject* _t=find_tex(texture); g().dev->SetTexture(0, _t?_t->tex:NULL); if(_t){ g().dev->SetSamplerState(0, D3DSAMP_MINFILTER, _t->minf); g().dev->SetSamplerState(0, D3DSAMP_MAGFILTER, _t->magf); g().dev->SetSamplerState(0, D3DSAMP_ADDRESSU, _t->wrap_s); g().dev->SetSamplerState(0, D3DSAMP_ADDRESSV, _t->wrap_t);} }
+static D3DTEXTUREFILTERTYPE d3d_filter(GLint v){
+    switch(v){
+        case 0x2600: return D3DTEXF_POINT; /* GL_NEAREST */
+        case 0x2601: return D3DTEXF_LINEAR; /* GL_LINEAR */
+        case 0x2700: return D3DTEXF_POINT; /* GL_NEAREST_MIPMAP_NEAREST */
+        case 0x2701: return D3DTEXF_LINEAR; /* GL_LINEAR_MIPMAP_NEAREST */
+        case 0x2702: return D3DTEXF_POINT; /* GL_NEAREST_MIPMAP_LINEAR */
+        case 0x2703: return D3DTEXF_LINEAR; /* GL_LINEAR_MIPMAP_LINEAR */
+        default: return D3DTEXF_POINT;
+    }
+}
+static D3DTEXTUREADDRESS d3d_wrap(GLint v){
+    switch(v){
+        case 0x2901: return D3DTADDRESS_WRAP; /* GL_REPEAT */
+        case 0x812F: return D3DTADDRESS_CLAMP; /* GL_CLAMP_TO_EDGE */
+        case 0x8370: return D3DTADDRESS_MIRROR; /* GL_MIRRORED_REPEAT */
+        default: return D3DTADDRESS_CLAMP;
+    }
+}
+void glTexParameteri(GLenum, GLenum pname, GLint param) {
+    if(g().bound_texture==0) return;
+    TextureObject* t=find_tex(g().bound_texture); if(!t) return;
+    if(pname==openrac::gl::GL_TEXTURE_MIN_FILTER) t->minf=d3d_filter(param);
+    else if(pname==openrac::gl::GL_TEXTURE_MAG_FILTER) t->magf=d3d_filter(param);
+    else if(pname==openrac::gl::GL_TEXTURE_WRAP_S) t->wrap_s=d3d_wrap(param);
+    else if(pname==openrac::gl::GL_TEXTURE_WRAP_T) t->wrap_t=d3d_wrap(param);
+    if(g().dev && t->tex){
+        g().dev->SetSamplerState(0, D3DSAMP_MINFILTER, t->minf);
+        g().dev->SetSamplerState(0, D3DSAMP_MAGFILTER, t->magf);
+        g().dev->SetSamplerState(0, D3DSAMP_ADDRESSU, t->wrap_s);
+        g().dev->SetSamplerState(0, D3DSAMP_ADDRESSV, t->wrap_t);
+    }
+}
 void glTexImage2D(GLenum, GLint, GLint, GLsizei width, GLsizei height, GLint, GLenum, GLenum, const void* data) {
     if(!ensure_device()||g().bound_texture==0) return; TextureObject& t=get_tex(g().bound_texture); if(t.tex){t.tex->Release(); t.tex=0;} t.width=width; t.height=height;
     /* Use linear format for CPU-lockable upload on Xbox 360 (tiled formats need XG swizzle). */
