@@ -6,6 +6,10 @@
 #include <stdlib.h>
 #include <vector>
 
+#ifdef _XBOX
+#include <xtl.h>
+#endif
+
 #ifdef _MSC_VER
 #define snprintf _snprintf
 #endif
@@ -53,6 +57,20 @@ static float rd_f32le(const void* p) {
 }
 
 static bool read_file(const char* path, std::vector<unsigned char>& out) {
+#ifdef _XBOX
+    {
+        HANDLE f = CreateFileA(path, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+        if (f != INVALID_HANDLE_VALUE) {
+            DWORD sz = GetFileSize(f, NULL);
+            if (sz == INVALID_FILE_SIZE || sz == 0) { CloseHandle(f); return false; }
+            out.resize((size_t)sz);
+            DWORD rd = 0;
+            BOOL ok = ReadFile(f, &out[0], sz, &rd, NULL);
+            CloseHandle(f);
+            return ok && rd == sz;
+        }
+    }
+#endif
     FILE* f = fopen(path, "rb");
     if (!f) return false;
     fseek(f, 0, SEEK_END);
