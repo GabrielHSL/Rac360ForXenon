@@ -8,7 +8,9 @@
 - Fixes para compilar no cl.exe/CRT do XDK (VS2010/C++03): `d3d9_gl.cpp` deixou de usar headers STL problemáticos no XDK (`<cmath>` via CRT), trocou `nullptr/auto/brace-init/raw string/using-alias` por C++03, e adicionou bind explícito dos PFNs de `openrac::gl`.
 - `d3d9_gl.h` ajustado para C++03 (`namespace openrac { namespace d3d9_gl { ... } }`, `stdint.h`).
 - Compat de build versionado em `tools/xdk-wine/compat/` (shim `cmath` + `renderer/gl/gl.h` compat C++03 para o XDK); `run.sh` monta automaticamente em `/xdk-compat`; `build.py` prioriza `/xdk-compat` e não injeta `port/renderer` (evita conflito com `renderer/math.h`).
-- Limitação atual do smoke: `glReadPixels` no backend D3D9 é stub (retorna zeros; readback real no Xenos/TILED ainda pendente), então o teste de pixel vermelho do smoke **não** deve passar no console até implementar readback/Resolve correto.
+- Readback implementado no backend D3D9 (XDK 360): `Resolve(D3DRESOLVE_RENDERTARGET0, ..., linearTexture, ...)` para `D3DFMT_LIN_A8R8G8B8` + `LockRect`; bytes big-endian `[A,R,G,B]`.
+- Validação console: probe OK (`Direct3DCreate9 ok`, `CreateDevice ok (1280x720)`, `game:\d3d9_probe.log`); smoke D3D9 GL backend **PASS** (`center rgba=(255,0,0,255)`, `game:\d3d9_gl_smoke.log`).
+- `tools/xdk-wine/run.sh` corrigido para montar compat de `tools/xdk-wine/compat` (path do repo).
 
 ## 2026-12-15 · Sessão 1 — Fundação e referências Xbox 360
 

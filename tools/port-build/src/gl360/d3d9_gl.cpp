@@ -462,11 +462,46 @@ void glDrawElements(GLenum mode, GLsizei count, GLenum type, const void* indices
 }
 
 void glReadPixels(GLint x, GLint y, GLsizei width, GLsizei height, GLenum, GLenum, void* data) {
-    // Xbox 360 readback differs from PC D3D9 (Resolve->linear texture->LockRect).
-    // Minimal bring-up: return cleared value; full path TODO.
-    if(!data) return;
-    std::memset(data, 0, (size_t)width * (size_t)height * 4);
-    (void)x; (void)y;
+    if(!data || width<=0 || height<=0) return;
+    memset(data, 0, (size_t)width * (size_t)height * 4);
+    if(!ensure_device()) return;
+
+    /* Xbox 360: backbuffer is tiled in EDRAM. Resolve RT0 to a linear texture,
+       then LockRect to read pixels. (No GetRenderTargetData on XDK D3D9.) */
+    IDirect3DTexture9* linear = 0;
+    HRESULT hr = g().dev->CreateTexture((UINT)g().width, (UINT)g().height, 1, 0,
+        D3DFMT_LIN_A8R8G8B8, D3DPOOL_DEFAULT, &linear, NULL);
+    if (FAILED(hr) || !linear) {
+        dbg("CreateTexture(linear) failed for readback");
+        return;
+    }
+
+    g().dev->Resolve(D3DRESOLVE_RENDERTARGET0, NULL, linear, NULL, 0, 0, NULL, 1.0f, 0, NULL);
+
+    D3DLOCKED_RECT lr;
+    if (SUCCEEDED(linear->LockRect(0, &lr, NULL, D3DLOCK_READONLY))) {
+        uint8_t* out = (uint8_t*)data;
+        for (int row = 0; row < height; ++row) {
+            /* glReadPixels origin is bottom-left; D3D texture origin is top-left. */
+            int src_y = (g().height - 1) - (y + row);
+            if (src_y < 0 || src_y >= g().height) continue;
+            for (int col = 0; col < width; ++col) {
+                int src_x = x + col;
+                if (src_x < 0 || src_x >= g().width) continue;
+                const uint8_t* src = (const uint8_t*)lr.pBits + (size_t)src_y * lr.Pitch + (size_t)src_x * 4;
+                size_t dst_i = ((size_t)row * (size_t)width + (size_t)col) * 4;
+                /* Xbox 360 is big-endian: LIN_A8R8G8B8 bytes in memory are [A,R,G,B]. */
+                out[dst_i + 0] = src[1]; /* R */
+                out[dst_i + 1] = src[2]; /* G */
+                out[dst_i + 2] = src[3]; /* B */
+                out[dst_i + 3] = src[0]; /* A */
+            }
+        }
+        linear->UnlockRect(0);
+    } else {
+        dbg("LockRect failed for readback");
+    }
+    linear->Release();
 }
 
 void glFinish() { if(g().dev) g().dev->BlockUntilIdle(); }

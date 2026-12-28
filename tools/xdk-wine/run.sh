@@ -42,7 +42,7 @@ for p in /media /mnt; do
 done
 
 # Mount XDK compat shims (VS2010/XDK CRT gaps) when present.
-COMPAT_DIR="$ROOT/compat"
+COMPAT_DIR="$ROOT/tools/xdk-wine/compat"
 if [[ -d "$COMPAT_DIR" ]]; then
   ARGS+=(-v "$COMPAT_DIR:/xdk-compat:ro")
 fi

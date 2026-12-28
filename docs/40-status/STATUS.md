@@ -4,24 +4,23 @@ Atualizado em: **2026-12-19**
 
 ## Handoff (retomar daqui)
 
-- **Última sessão:** 2026-12-27 · Sessão 94 (checkpoint): XDK lane compilou com XDK real e foi validada no console.
-  Commit `8e988b5` enviado para `origin/main`.
+- **Última sessão:** 2026-12-27 · Sessão 94 (checkpoint+): XDK lane compilou com XDK real e foi validada no console.
+  Commits `8e988b5`, `a145e85` enviados para `origin/main`.
 - **Estado:** lane XDK+Wine funcional (Docker+Wine, cl.exe/link.exe/imagexex, XDK 21256 em
   `/media/gabriel/626ACFAE6ACF7CF3/Program Files (x86)`). Artefatos compilados:
   `build-xdk-wine/d3d9_probe/d3d9_probe.xex` e `build-xdk-wine/d3d9_gl_smoke/d3d9_gl_smoke.xex`.
   **Console (validado):** probe OK — `Direct3DCreate9 ok`, `CreateDevice ok (1280x720)`, tela azul, saiu por input sem crash
-  (`game:\d3d9_probe.log`). Smoke rodou mas falhou no readback stub (`center rgba=(0,0,0,0)`, `FAIL (readback/state)`;
-  `game:\d3d9_gl_smoke.log`) e saiu para dashboard (return 1) — esperado com `glReadPixels` stub.
+  (`game:\d3d9_probe.log`). Smoke D3D9 GL backend **PASS** no console — `center rgba=(255,0,0,255)` / `PASS`
+  (`game:\d3d9_gl_smoke.log`), com readback real (Resolve RT0 -> `D3DFMT_LIN_A8R8G8B8` -> LockRect; bytes `[A,R,G,B]` big-endian).
   Backend `tools/port-build/src/gl360/d3d9_gl.{h,cpp}` compila no XDK (VS2010/C++03) e expõe PFNs de `openrac::gl`.
 - **Próximo passo exato:**
-  1. **P34b (readback real):** implementar `glReadPixels` real no backend D3D9 XDK 360 (Resolve do backbuffer tiled para
-     surface/texture linear + lock/copy), recompilar smoke e confirmar pixel vermelho no console.
-  2. **P34b (renderer):** ampliar subset D3D9 para o renderer do jogo e plugar no build XDK como caminho de render real.
+  1. **P34b (renderer):** ampliar subset D3D9 para o renderer do jogo (texturas/formatos/estado completo, readback robusto) e plugar no build XDK como caminho de render real.
+  2. **P34b (integração):** criar alvo XDK do jogo (ou smoke de renderer) que use `d3d9_gl` + renderer direto no console.
   3. **Mundo no console (xsdk):** rodar o XEX xsdk atual e puxar `default.log` por FTP
      (`xboxftp:xboxftp@192.168.1.9`, `Hdd1/Jogos/OpenRAC - Ratchet & Clank (PAL)/default.log`) para confirmar o carregamento glTF.
   4. Simbolizar faults com
      `~/xsdk-gcc/bin/powerpc-xsdk-elf-addr2line -f -C -e /tmp/opencode/port-build-360b/openrac-rac1-pal 0x....`.
-- **Bloqueio:** readback D3D9 real (Xenos tiled/Resolve) pendente; P13/P21 semânticos.
+- **Bloqueio:** ampliar backend D3D9 para subset real do renderer/jogo; P13/P21 semânticos.
 - **Ambiente:** Linux Mint 22.2 (Ubuntu 24.04), `remux-server`, 4 núcleos, Docker/Wine presentes.
   Toolchain xsdk em `~/xsdk-gcc` (GCC 15.3.0); árvore do xsdk em
   `out/work/xsdk`; clone do xsdk em `/tmp/opencode/refs/xsdk`; decomp em
