@@ -1,3 +1,5 @@
+diff --git a/port/CMakeLists.txt b/port/CMakeLists.txt
+index 2cb755a..7fbb3fc 100644
 --- a/port/CMakeLists.txt
 +++ b/port/CMakeLists.txt
 @@ -84,6 +84,11 @@ if(OPENRAC_LIGHT_AUTHORING)
@@ -233,6 +235,8 @@
  # ---- the games, from their decompilations (port/game/*/hostgen.json) ----
  if(OPENRAC_PORT_GAMES)
    include(Games)
+diff --git a/port/assets/bytes.h b/port/assets/bytes.h
+index 9993eb2..be1fef8 100644
 --- a/port/assets/bytes.h
 +++ b/port/assets/bytes.h
 @@ -24,9 +24,53 @@
@@ -332,6 +336,8 @@
      }
  
      // Appends `data`.
+diff --git a/port/assets/disc/frontend.h b/port/assets/disc/frontend.h
+index f0f1dd0..1fa1d14 100644
 --- a/port/assets/disc/frontend.h
 +++ b/port/assets/disc/frontend.h
 @@ -72,6 +72,14 @@ struct FxTextureEntry {
@@ -349,6 +355,8 @@
  // The title world lump read for what the title screen shows: the logo and the FX textures.
  struct TitleLump {
      std::vector<u8> bytes;           // decompressed
+diff --git a/port/assets/disc/level.h b/port/assets/disc/level.h
+index b13b809..5a70e56 100644
 --- a/port/assets/disc/level.h
 +++ b/port/assets/disc/level.h
 @@ -33,6 +33,12 @@ struct ByteRange {
@@ -459,6 +467,8 @@
  // A block of the decompressed core data.
  struct CoreBlock {
      std::string name;    // tfrags, sky, moby_class/0042, ratchet_seq/007, ...
+diff --git a/port/assets/disc/scene.h b/port/assets/disc/scene.h
+index ca4a06d..e566746 100644
 --- a/port/assets/disc/scene.h
 +++ b/port/assets/disc/scene.h
 @@ -128,6 +128,18 @@ struct ChunkHeader {
@@ -499,6 +509,8 @@
  // One actor of a chunk: its record (file comment) and the sequence and position track it points at.
  struct SceneActor {
      u32 offset;           // record offset in the chunk
+diff --git a/port/assets/disc/sector_map.cpp b/port/assets/disc/sector_map.cpp
+index 51aa94d..984de28 100644
 --- a/port/assets/disc/sector_map.cpp
 +++ b/port/assets/disc/sector_map.cpp
 @@ -12,6 +12,13 @@
@@ -569,6 +581,8 @@
      }
  
      std::memset(dst.data() + from_file, 0, dst.size() - from_file);
+diff --git a/port/assets/disc/sector_map.h b/port/assets/disc/sector_map.h
+index 4f37929..b7d2729 100644
 --- a/port/assets/disc/sector_map.h
 +++ b/port/assets/disc/sector_map.h
 @@ -80,8 +80,15 @@ public:
@@ -588,6 +602,8 @@
      };
  
      // Returns the index of the run that holds `sector`, which must be inside the map.
+diff --git a/port/assets/disc/toc.h b/port/assets/disc/toc.h
+index 1dfb29e..0451030 100644
 --- a/port/assets/disc/toc.h
 +++ b/port/assets/disc/toc.h
 @@ -45,12 +45,27 @@ struct SectorRange {
@@ -664,6 +680,8 @@
  static_assert(sizeof(LevelHeader) == 0x2434);
  
  // RAC1: the bytes of a level header and of the table of contents the game keeps (documented:
+diff --git a/port/assets/disc/transition.h b/port/assets/disc/transition.h
+index 0aa4afa..1def3d8 100644
 --- a/port/assets/disc/transition.h
 +++ b/port/assets/disc/transition.h
 @@ -100,4 +100,12 @@ private:
@@ -679,6 +697,8 @@
 +}
 +
  }  // namespace openrac::assets::disc
+diff --git a/port/assets/disc/volumes.h b/port/assets/disc/volumes.h
+index 11545b6..7f892d7 100644
 --- a/port/assets/disc/volumes.h
 +++ b/port/assets/disc/volumes.h
 @@ -96,6 +96,20 @@ struct Shape {
@@ -702,6 +722,8 @@
  // One grind path: its bounding sphere and its spline.
  struct GrindPath {
      Vec4 bsphere;              // x, y, z, radius
+diff --git a/port/assets/geometry/gs_adgif.h b/port/assets/geometry/gs_adgif.h
+index 0c953a7..9c5b875 100644
 --- a/port/assets/geometry/gs_adgif.h
 +++ b/port/assets/geometry/gs_adgif.h
 @@ -42,6 +42,21 @@ struct AdGif {
@@ -726,6 +748,8 @@
  static_assert(sizeof(AdGif) == 0x10);
  
  // GS CLAMP_1 wrap mode (WMS / WMT).
+diff --git a/port/assets/geometry/lighting.h b/port/assets/geometry/lighting.h
+index 76fc2f1..333076d 100644
 --- a/port/assets/geometry/lighting.h
 +++ b/port/assets/geometry/lighting.h
 @@ -50,6 +50,22 @@ struct DirLightSet {
@@ -751,6 +775,8 @@
  // The EE directional light bank; sets past the level's count are zero.
  struct LightBank {
      std::array<DirLightSet, kLightBankSets> sets{};  // the sets, in gameplay file order
+diff --git a/port/assets/geometry/moby.h b/port/assets/geometry/moby.h
+index 5951b0c..860c6ec 100644
 --- a/port/assets/geometry/moby.h
 +++ b/port/assets/geometry/moby.h
 @@ -73,6 +73,24 @@ struct MobyClassHeader {
@@ -845,6 +871,8 @@
  // A vertex's skin: position = sum_k weights[k] / 256 * (F[joints[k]] * p),
  // with F the moby's joint palette (F_j = pose_j * skeleton_j). Only the first
  // `count` entries mean anything.
+diff --git a/port/assets/geometry/moby_animation.h b/port/assets/geometry/moby_animation.h
+index cc41ef8..5606d38 100644
 --- a/port/assets/geometry/moby_animation.h
 +++ b/port/assets/geometry/moby_animation.h
 @@ -73,6 +73,15 @@ struct MobySequenceHeader {
@@ -909,6 +937,8 @@
  // One keyframe: its header, its records and the payload they were read from.
  struct MobyFrame {
      MobyFrameHeader header;                 // the frame header
+diff --git a/port/assets/geometry/particle_textures.h b/port/assets/geometry/particle_textures.h
+index 3507929..8461e16 100644
 --- a/port/assets/geometry/particle_textures.h
 +++ b/port/assets/geometry/particle_textures.h
 @@ -64,6 +64,14 @@ struct FxTextureEntry {
@@ -926,6 +956,8 @@
  static_assert(sizeof(FxTextureEntry) == 0x10);
  
  // part_defs: a header {count (81), texture count, data offset, data size},
+diff --git a/port/assets/geometry/shrub.h b/port/assets/geometry/shrub.h
+index e39ff10..94be70c 100644
 --- a/port/assets/geometry/shrub.h
 +++ b/port/assets/geometry/shrub.h
 @@ -71,6 +71,32 @@ struct ShrubClassHeader {
@@ -1022,6 +1054,8 @@
  // An instance section: s32 count, 12 bytes of padding, count records.
  std::vector<ShrubInstance> parse_shrub_instance_section(ByteView section);
  
+diff --git a/port/assets/geometry/sky.h b/port/assets/geometry/sky.h
+index 392635d..1f21ab9 100644
 --- a/port/assets/geometry/sky.h
 +++ b/port/assets/geometry/sky.h
 @@ -48,6 +48,24 @@ struct SkyHeader {
@@ -1100,6 +1134,8 @@
  // The per-vertex attribute word: ST for textured shells, RGBA for gouraud ones.
  struct SkyVertexAttr {
      // The word's four bytes as stored.
+diff --git a/port/assets/geometry/tfrag.h b/port/assets/geometry/tfrag.h
+index ddd8191..79071e6 100644
 --- a/port/assets/geometry/tfrag.h
 +++ b/port/assets/geometry/tfrag.h
 @@ -54,6 +54,14 @@ struct TfragBlockHeader {
@@ -1190,6 +1226,8 @@
  // GS register values the load-time init writes over one ad-gif block.
  struct TfragGsRegisters {
      u64 tex0 = 0;     // TEX0_1: the base level and palette
+diff --git a/port/assets/geometry/tie.h b/port/assets/geometry/tie.h
+index 4e994b1..52d3154 100644
 --- a/port/assets/geometry/tie.h
 +++ b/port/assets/geometry/tie.h
 @@ -46,6 +46,15 @@ struct TieLodInfo {
@@ -1335,6 +1373,8 @@
  // An instance section: s32 count, 12 bytes of padding, count records.
  std::vector<TieInstance> parse_tie_instance_section(ByteView section);
  
+diff --git a/port/assets/sound/level_sounds_rac1.h b/port/assets/sound/level_sounds_rac1.h
+index aa5c255..041ec1d 100644
 --- a/port/assets/sound/level_sounds_rac1.h
 +++ b/port/assets/sound/level_sounds_rac1.h
 @@ -43,6 +43,19 @@ struct SoundDef {
@@ -1357,6 +1397,8 @@
  static_assert(sizeof(SoundDef) == 0x20);
  
  // One moby class's sounds.
+diff --git a/port/assets/sound/sound_bank.cpp b/port/assets/sound/sound_bank.cpp
+index 9a803ea..d87a817 100644
 --- a/port/assets/sound/sound_bank.cpp
 +++ b/port/assets/sound/sound_bank.cpp
 @@ -124,7 +124,8 @@ T grain_field(const std::array<u8, 32>& data, std::size_t offset) {
@@ -1369,6 +1411,8 @@
  }
  
  // Reads the header of the SBlk block `block`. Throws when its version is not 1 to 3.
+diff --git a/port/cmake/Games.cmake b/port/cmake/Games.cmake
+index 9573e64..f3b5c6e 100644
 --- a/port/cmake/Games.cmake
 +++ b/port/cmake/Games.cmake
 @@ -563,6 +563,27 @@ function(openrac_add_game config)
@@ -1412,6 +1456,8 @@
      openrac_warnings(${target})
    endforeach()
    # Android runs programs only from the app's library folder, so the windowless program is named
+diff --git a/port/cmake/Window.cmake b/port/cmake/Window.cmake
+index c7ee7ea..b27446f 100644
 --- a/port/cmake/Window.cmake
 +++ b/port/cmake/Window.cmake
 @@ -25,37 +25,14 @@ endif()
@@ -1816,10 +1862,21 @@
  
  if(OPENRAC_VULKAN AND OPENRAC_ENHANCED_RENDERING)
    if(OPENRAC_LIGHT_AUTHORING)
+@@ -1370,7 +1013,7 @@ set_property(TEST water_bake APPEND PROPERTY LABELS baker)
+ openrac_add_c_test(water_host SOURCES enhanced/tests/water_host_test.c game/rac1-ntsc/host/water.c
+   game/rac1/host/water.c game/rac1/host/water_surfaces.c
+   INCLUDES "${CMAKE_CURRENT_SOURCE_DIR}" enhanced/tests/water_host_stubs game/rac1-ntsc/host
+-  game/common/include runtime/include)
++  game/common/include runtime/include MATH)
+ 
+ # Optional AgX SDR prototype: reference colours and compatibility bypass.
+ openrac_add_test(agx SOURCES enhanced/tests/agx_test.cpp LIBS openrac_renderer openrac_platform)
+diff --git a/port/cmake/World.cmake b/port/cmake/World.cmake
 new file mode 100644
+index 0000000..c320c99
 --- /dev/null
 +++ b/port/cmake/World.cmake
-@@ -0,0 +1,457 @@
+@@ -0,0 +1,464 @@
 +# SPDX-License-Identifier: GPL-3.0-or-later
 +# Copyright (c) 2026 the OpenRAC contributors
 +#
@@ -2060,6 +2117,13 @@ new file mode 100644
 +openrac_add_test(material_bindings SOURCES tests/material_bindings_test.cpp LIBS openrac_scene)
 +openrac_add_test(prop_rig LIBS openrac_scene)
 +openrac_add_test(moby_skin LIBS openrac_scene)
++# The glTF reads in the host's byte order (scene/gltf_read.h): on the PC the swapping path is
++# forced and checked against cgltf, as the 360's big-endian host runs it for real.
++openrac_add_test(gltf_read INCLUDES . LIBS openrac_viewer_third_party)
++# The same over every glTF of the exported levels, given as arguments (the game's data is not
++# in the repository): each file loaded by the port, each accessor read in both byte orders.
++openrac_add_test(gltf_levels LIBS openrac_scene)
++set_tests_properties(gltf_levels PROPERTIES SKIP_RETURN_CODE 77)
 +
 +# Scene conversion/fingerprinting is shared by activation checks and the
 +# offline tool. It contains no Embree calls and is available in normal builds.
@@ -2277,6 +2341,8 @@ new file mode 100644
 +if(NOT OPENRAC_PORT_WINDOW)
 +  include(ShaderSources)
 +endif()
+diff --git a/port/common/crash.cpp b/port/common/crash.cpp
+index 8826ef3..f3b4ff4 100644
 --- a/port/common/crash.cpp
 +++ b/port/common/crash.cpp
 @@ -1033,7 +1033,7 @@ void configure(
@@ -2288,6 +2354,8 @@ new file mode 100644
      thread_local bool done = false;
  
      // One alternate stack per thread; a second call keeps the first.
+diff --git a/port/common/process.cpp b/port/common/process.cpp
+index b8b8910..e5e7fa7 100644
 --- a/port/common/process.cpp
 +++ b/port/common/process.cpp
 @@ -62,12 +62,15 @@ ProcessMemory process_memory() {
@@ -2306,6 +2374,8 @@ new file mode 100644
  #endif
  
      return m;
+diff --git a/port/common/slow_cpu.cpp b/port/common/slow_cpu.cpp
+index 425bbb1..51cbd3a 100644
 --- a/port/common/slow_cpu.cpp
 +++ b/port/common/slow_cpu.cpp
 @@ -11,7 +11,7 @@
@@ -2327,6 +2397,8 @@ new file mode 100644
      return -1.0;
  #else
      timespec now{};
+diff --git a/port/common/system_info.cpp b/port/common/system_info.cpp
+index 99f197b..e37748f 100644
 --- a/port/common/system_info.cpp
 +++ b/port/common/system_info.cpp
 @@ -21,9 +21,11 @@
@@ -2386,6 +2458,8 @@ new file mode 100644
  #endif
  
      // No system call answered.
+diff --git a/port/game/common/debug_menu.cpp b/port/game/common/debug_menu.cpp
+index c3d20ea..5f173af 100644
 --- a/port/game/common/debug_menu.cpp
 +++ b/port/game/common/debug_menu.cpp
 @@ -125,11 +125,11 @@ Native g_page;
@@ -2486,6 +2560,8 @@ new file mode 100644
      }
  }
  
+diff --git a/port/game/common/exit_menu.cpp b/port/game/common/exit_menu.cpp
+index c54e06e..d99b447 100644
 --- a/port/game/common/exit_menu.cpp
 +++ b/port/game/common/exit_menu.cpp
 @@ -89,7 +89,7 @@ constexpr std::int32_t kRowsMiddle = (15 - 12 / 2) + (14 + 8 + 14) / 2;
@@ -2590,6 +2666,8 @@ new file mode 100644
      }
  }
  
+diff --git a/port/game/common/frontend/world.cpp b/port/game/common/frontend/world.cpp
+index 7e3039d..e54128e 100644
 --- a/port/game/common/frontend/world.cpp
 +++ b/port/game/common/frontend/world.cpp
 @@ -30,7 +30,11 @@
@@ -2641,6 +2719,8 @@ new file mode 100644
          run_graphics([&] {
              g->render.renderer->add(
                  std::make_unique<renderer::DirectRenderer>(
+diff --git a/port/game/common/include/openrac/frame.h b/port/game/common/include/openrac/frame.h
+index cdec849..ce85137 100644
 --- a/port/game/common/include/openrac/frame.h
 +++ b/port/game/common/include/openrac/frame.h
 @@ -136,7 +136,7 @@ static inline void openrac_frame_anchor_at(gaddr cursor) {
@@ -2652,6 +2732,8 @@ new file mode 100644
      openrac_frame_anchor(openrac_frame_ram_cursor(at));
  }
  
+diff --git a/port/game/common/lib/graph.c b/port/game/common/lib/graph.c
+index f5976bf..9d967b6 100644
 --- a/port/game/common/lib/graph.c
 +++ b/port/game/common/lib/graph.c
 @@ -37,7 +37,7 @@ void openrac_lib__GetGsDxDyOffset(int mode, gaddr dx1, gaddr dy1, gaddr dx2, gad
@@ -2707,6 +2789,8 @@ new file mode 100644
 +    openrac_st_u32(G(channel), chcr);
      openrac_game_run_dmac_handlers(channel_id);
  }
+diff --git a/port/game/common/lib/hud_edges.h b/port/game/common/lib/hud_edges.h
+index ef7ea41..31da4d7 100644
 --- a/port/game/common/lib/hud_edges.h
 +++ b/port/game/common/lib/hud_edges.h
 @@ -40,7 +40,7 @@ static inline void openrac_hud_edges(gaddr slots, void (*draw)(void)) {
@@ -2734,6 +2818,8 @@ new file mode 100644
 +        ({ gaddr pa_ = (gaddr)(slots + (gaddr)i * SLOT_BYTES + SLOT_X); int32_t v_ = openrac_ld_s32((const void*)G(pa_)); v_ -= ( moved[i]); openrac_st_s32((void*)G(pa_), v_); v_; });
      }
  }
+diff --git a/port/game/common/lib/kernel.c b/port/game/common/lib/kernel.c
+index d110a63..48e8f64 100644
 --- a/port/game/common/lib/kernel.c
 +++ b/port/game/common/lib/kernel.c
 @@ -256,7 +256,7 @@ int openrac_lib_CreateSema(gaddr params) { /* CreateSema: {count, max_count, ini
@@ -2870,6 +2956,8 @@ new file mode 100644
  
          /* A null string writes nothing. */
          if (text != 0) {
+diff --git a/port/game/common/lib/mc.c b/port/game/common/lib/mc.c
+index 8c5fd01..9365ce4 100644
 --- a/port/game/common/lib/mc.c
 +++ b/port/game/common/lib/mc.c
 @@ -47,6 +47,18 @@
@@ -3016,6 +3104,8 @@ new file mode 100644
      }
  
      return 1;
+diff --git a/port/game/common/lib/moby_snapshot.cpp b/port/game/common/lib/moby_snapshot.cpp
+index 059ce17..2f8b6df 100644
 --- a/port/game/common/lib/moby_snapshot.cpp
 +++ b/port/game/common/lib/moby_snapshot.cpp
 @@ -23,10 +23,18 @@ constexpr std::uint32_t kMaxJoints = 0x70;  // the scratchpad's records
@@ -3039,6 +3129,8 @@ new file mode 100644
  }
  
  // Returns the keyframe at game address `address`, or nothing when it is out of RAM or does not
+diff --git a/port/game/common/lib/pad.c b/port/game/common/lib/pad.c
+index 6485210..eacf9c5 100644
 --- a/port/game/common/lib/pad.c
 +++ b/port/game/common/lib/pad.c
 @@ -35,7 +35,7 @@ int openrac_lib_scePad2Init(int mode) {
@@ -3059,6 +3151,8 @@ new file mode 100644
      return 4;
  }
  
+diff --git a/port/game/common/lib/sound_engine.cpp b/port/game/common/lib/sound_engine.cpp
+index 914a6eb..e7e78f7 100644
 --- a/port/game/common/lib/sound_engine.cpp
 +++ b/port/game/common/lib/sound_engine.cpp
 @@ -5,6 +5,7 @@
@@ -3107,6 +3201,8 @@ new file mode 100644
          end = std::max<std::size_t>(end, std::size_t{offset} + size);
      }
  
+diff --git a/port/game/common/lib/ui_quad.h b/port/game/common/lib/ui_quad.h
+index c236aa3..9931958 100644
 --- a/port/game/common/lib/ui_quad.h
 +++ b/port/game/common/lib/ui_quad.h
 @@ -19,14 +19,14 @@
@@ -3145,6 +3241,8 @@ new file mode 100644
  
      return 1;
  }
+diff --git a/port/game/common/lib/vu0.c b/port/game/common/lib/vu0.c
+index bc99651..f6ddcf3 100644
 --- a/port/game/common/lib/vu0.c
 +++ b/port/game/common/lib/vu0.c
 @@ -27,7 +27,7 @@ static void rotate(gaddr out, gaddr in, int axis, float angle) {
@@ -3165,6 +3263,8 @@ new file mode 100644
  }
  
  void openrac_lib_sceVu0RotMatrixZ(gaddr m0, gaddr m1, float rz) {
+diff --git a/port/game/common/lib/wide_view_lists.h b/port/game/common/lib/wide_view_lists.h
+index 9ff3949..7df903d 100644
 --- a/port/game/common/lib/wide_view_lists.h
 +++ b/port/game/common/lib/wide_view_lists.h
 @@ -39,10 +39,7 @@ typedef struct {
@@ -3211,6 +3311,8 @@ new file mode 100644
              return 0;
          }
      }
+diff --git a/port/game/common/main.cpp b/port/game/common/main.cpp
+index e39d481..5279507 100644
 --- a/port/game/common/main.cpp
 +++ b/port/game/common/main.cpp
 @@ -58,6 +58,10 @@
@@ -3249,6 +3351,8 @@ new file mode 100644
  #if defined(OPENRAC_IOS)
      auto ios_arguments = openrac::platform::ios_arguments();
      std::vector<char*> ios_argv;
+diff --git a/port/game/common/mod_library.cpp b/port/game/common/mod_library.cpp
+index 3070088..2f6283c 100644
 --- a/port/game/common/mod_library.cpp
 +++ b/port/game/common/mod_library.cpp
 @@ -20,7 +20,7 @@
@@ -3278,6 +3382,8 @@ new file mode 100644
      // A library another user could swap is refused before it runs.
      if (const std::string why = writable_by_others(path); !why.empty()) {
          error = why;
+diff --git a/port/game/common/mod_menu.cpp b/port/game/common/mod_menu.cpp
+index a4c2309..6168c46 100644
 --- a/port/game/common/mod_menu.cpp
 +++ b/port/game/common/mod_menu.cpp
 @@ -116,11 +116,11 @@ void put_label(gaddr at, const std::string& label) {
@@ -3375,6 +3481,8 @@ new file mode 100644
  
      // Only pages this module copied are a mod's; any other page is the game'g_state.
      for (int i = 0; i < g_state.made; ++i) {
+diff --git a/port/game/common/mod_scripts.cpp b/port/game/common/mod_scripts.cpp
+index f232768..a1f4a2e 100644
 --- a/port/game/common/mod_scripts.cpp
 +++ b/port/game/common/mod_scripts.cpp
 @@ -325,7 +325,7 @@ void check_address(lua_State* lua, std::uint64_t address, std::size_t size) {
@@ -3406,6 +3514,8 @@ new file mode 100644
              auto* p = static_cast<Pvars*>(lua_newuserdata(lua, sizeof(Pvars)));
  
              *p = {&m->classes[i], base};
+diff --git a/port/game/common/mod_ui.cpp b/port/game/common/mod_ui.cpp
+index d330b8f..3f74d4c 100644
 --- a/port/game/common/mod_ui.cpp
 +++ b/port/game/common/mod_ui.cpp
 @@ -338,12 +338,12 @@ const openrac_front_end* front_end() {
@@ -3829,6 +3939,8 @@ new file mode 100644
      const int game = settled ? game_page_of(word(fe->page_menu + kCurrent)) : -1;
  
      // A new game page, or a new mod page on it, changes the page shown.
+diff --git a/port/game/common/options_menu.cpp b/port/game/common/options_menu.cpp
+index 401bdeb..a64cd87 100644
 --- a/port/game/common/options_menu.cpp
 +++ b/port/game/common/options_menu.cpp
 @@ -190,7 +190,7 @@ int language() {
@@ -4238,6 +4350,8 @@ new file mode 100644
      );
  }
  
+diff --git a/port/game/common/program/game_host.cpp b/port/game/common/program/game_host.cpp
+index 3a996f3..e189ef3 100644
 --- a/port/game/common/program/game_host.cpp
 +++ b/port/game/common/program/game_host.cpp
 @@ -57,6 +57,17 @@
@@ -4267,7 +4381,7 @@ new file mode 100644
  }
  
  #ifdef OPENRAC_FRONTEND
-@@ -281,6 +292,20 @@ void openrac_game_world_view(void) {
+@@ -281,6 +292,27 @@ void openrac_game_world_view(void) {
                  std::span<const std::uint8_t>(ram, runtime::Memory::get().ram_size())
              );
          }
@@ -4277,18 +4391,25 @@ new file mode 100644
 +        // being drawn, from the game's camera towards the hero (world_draw.h).
 +        float eye[3] = {0.0f, 0.0f, 0.0f};
 +        float hero[3] = {0.0f, 0.0f, 0.0f};
-+        if (openrac_game_camera_position != nullptr && openrac_game_camera_position(eye)
-+            && openrac_game_hero_position != nullptr && openrac_game_hero_position(hero)) {
++        const bool has_eye = openrac_game_camera_position != nullptr && openrac_game_camera_position(eye);
++        const bool has_hero = openrac_game_hero_position != nullptr && openrac_game_hero_position(hero);
++        if (has_eye && has_hero) {
 +            const char* error = nullptr;
 +            if (!openrac::world::draw(openrac_game_loaded_overlay(), eye, hero, 384, 336, &error)
 +                && error != nullptr) {
 +                log::warn("world: {}", error);
 +            }
++        } else {
++            static bool logged = false;
++            if (!logged) {
++                log::info("world: skip (camera={} hero={} overlay={})", has_eye ? 1 : 0, has_hero ? 1 : 0, openrac_game_loaded_overlay());
++                logged = true;
++            }
 +        }
  #endif
      });
  }
-@@ -327,6 +352,10 @@ void openrac_game_dma_send(gaddr channel, gaddr tag) {
+@@ -327,6 +359,10 @@ void openrac_game_dma_send(gaddr channel, gaddr tag) {
              // the middle of a frame) is not one.
              g_chain = tag;
              g_vsync_since_kick = false;
@@ -4299,7 +4420,7 @@ new file mode 100644
          }
  
          log::debug("frame {}: DMA chain at {:#010x} to channel {:#010x}", g_frame, tag, channel);
-@@ -360,6 +389,17 @@ void openrac_game_set_display(const openrac_game_display* d) {
+@@ -360,6 +396,17 @@ void openrac_game_set_display(const openrac_game_display* d) {
              // the game's copy of the draw buffer into the display was drawn from an empty texture over
              // the picture (the PAL game in its 60 Hz mode showed its menus over black), and the frame
              // the pause menu reads back came out 32 lines short (a black band at the bottom).
@@ -4317,7 +4438,7 @@ new file mode 100644
  #ifdef OPENRAC_FRONTEND
              // Display changes replace globals read by the pending snapshot, so drain it first.
              if (d->frame_width > 0 && d->height > 0 && frontend::finish_render()) {
-@@ -801,7 +841,14 @@ float openrac_game_picture_wider(void) {
+@@ -801,7 +848,14 @@ float openrac_game_picture_wider(void) {
              return frontend::picture_wider();
          }
  #endif
@@ -4332,7 +4453,7 @@ new file mode 100644
      });
  }
  
-@@ -901,7 +948,7 @@ void openrac_game_moby_chain(gaddr moby, gaddr marks) {
+@@ -901,7 +955,7 @@ void openrac_game_moby_chain(gaddr moby, gaddr marks) {
          for (std::size_t j = 0; j < count; ++j) {
              // A joint not marked keeps what the game wrote.
              if (mark[j] != 0) {
@@ -4341,7 +4462,7 @@ new file mode 100644
              }
          }
  #else
-@@ -1134,6 +1181,54 @@ void openrac_game_set_motors(int port, int small_motor, int large_motor) {
+@@ -1134,6 +1188,54 @@ void openrac_game_set_motors(int port, int small_motor, int large_motor) {
  
  int openrac_game_pad(int port, uint16_t* buttons, uint8_t analog[4]) {
      return c_boundary::call("openrac_game_pad", 0, [&]() -> int {
@@ -4396,7 +4517,7 @@ new file mode 100644
  #ifdef OPENRAC_FRONTEND
          // A window with the pad connected gives its state; anything else reads as no pad.
          if (g_window && frontend::pad(port, buttons, analog)) {
-@@ -1361,6 +1456,10 @@ void openrac_frame_picture_image(
+@@ -1361,6 +1463,10 @@ void openrac_frame_picture_image(
          (void)rect;
          (void)rgba;
          (void)blend;
@@ -4407,6 +4528,8 @@ new file mode 100644
      });
  }
  
+diff --git a/port/game/common/program/levels.cpp b/port/game/common/program/levels.cpp
+index f751798..328c4ac 100644
 --- a/port/game/common/program/levels.cpp
 +++ b/port/game/common/program/levels.cpp
 @@ -352,9 +352,14 @@ void load_level_program(int level) {
@@ -4427,6 +4550,8 @@ new file mode 100644
  
          // The first section's entry is the program's.
          if (entry == 0) {
+diff --git a/port/game/common/program/movie.cpp b/port/game/common/program/movie.cpp
+index 959b883..f97cb95 100644
 --- a/port/game/common/program/movie.cpp
 +++ b/port/game/common/program/movie.cpp
 @@ -22,10 +22,12 @@
@@ -4687,6 +4812,8 @@ new file mode 100644
  
      crash::breadcrumb(crash::BreadcrumbThread::Main, "movie returning to game");
      log::info("movie at sector {}: {}", lsn, skipped ? "skipped" : "played");
+diff --git a/port/game/common/program/options.cpp b/port/game/common/program/options.cpp
+index db4b385..b9c1b89 100644
 --- a/port/game/common/program/options.cpp
 +++ b/port/game/common/program/options.cpp
 @@ -408,6 +408,15 @@ void find_data(Options& o) {
@@ -4705,6 +4832,8 @@ new file mode 100644
      // The variable is set, so its folder is the data folder.
      if (const std::optional<std::string_view> data = env::value(env::Var::Data)) {
          o.data = *data;
+diff --git a/port/game/common/program/program.h b/port/game/common/program/program.h
+index 3a36572..d56f608 100644
 --- a/port/game/common/program/program.h
 +++ b/port/game/common/program/program.h
 @@ -77,6 +77,12 @@ int play_movie(
@@ -4720,6 +4849,8 @@ new file mode 100644
  // The command line, read by main before anything else runs (program/options.h).
  // NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables): the program's shared state, defined in main.cpp; it moves into an object with main.cpp's pass (11.4)
  extern Options g_options;
+diff --git a/port/game/common/program/tools.cpp b/port/game/common/program/tools.cpp
+index 89b4f57..ac02c0a 100644
 --- a/port/game/common/program/tools.cpp
 +++ b/port/game/common/program/tools.cpp
 @@ -221,12 +221,15 @@ void on_stuck(int) {
@@ -4739,6 +4870,8 @@ new file mode 100644
      sigemptyset(&action.sa_mask);
      sigaction(SIGUSR2, &action, nullptr);
      // The watcher thread checks the blanks twice a second and ends after it signals the game once.
+diff --git a/port/game/common/program/vsync.cpp b/port/game/common/program/vsync.cpp
+index 8ce8c10..bf6c68f 100644
 --- a/port/game/common/program/vsync.cpp
 +++ b/port/game/common/program/vsync.cpp
 @@ -17,6 +17,7 @@
@@ -4966,6 +5099,8 @@ new file mode 100644
      const TickPicture picture = take_picture();
      const Resume resume{};
  
+diff --git a/port/game/rac1/host/boot.c b/port/game/rac1/host/boot.c
+index 495ee8f..8f0f034 100644
 --- a/port/game/rac1/host/boot.c
 +++ b/port/game/rac1/host/boot.c
 @@ -49,7 +49,7 @@ static int give_inventory(const char* what) {
@@ -5121,6 +5256,8 @@ new file mode 100644
      }
  }
  
+diff --git a/port/game/rac1/host/boot_picture.c b/port/game/rac1/host/boot_picture.c
+index a5ed80a..3a0b38c 100644
 --- a/port/game/rac1/host/boot_picture.c
 +++ b/port/game/rac1/host/boot_picture.c
 @@ -44,7 +44,7 @@ static void draw_picture(gaddr image, int rows) {
@@ -5140,6 +5277,8 @@ new file mode 100644
 +    draw_picture((gaddr)image, openrac_ld_s32((const void*)G(OPENRAC_DATA(SCREEN_LINES))));
  }
  #endif
+diff --git a/port/game/rac1/host/callback_lists.c b/port/game/rac1/host/callback_lists.c
+index 5836384..be4cc9e 100644
 --- a/port/game/rac1/host/callback_lists.c
 +++ b/port/game/rac1/host/callback_lists.c
 @@ -15,13 +15,13 @@
@@ -5160,6 +5299,8 @@ new file mode 100644
      }
  }
  
+diff --git a/port/game/rac1/host/camera.c b/port/game/rac1/host/camera.c
+index b002d40..a0c4795 100644
 --- a/port/game/rac1/host/camera.c
 +++ b/port/game/rac1/host/camera.c
 @@ -15,18 +15,18 @@
@@ -5188,6 +5329,8 @@ new file mode 100644
      }
  }
  #endif
+diff --git a/port/game/rac1/host/camera_latch.c b/port/game/rac1/host/camera_latch.c
+index 839a5be..df774ee 100644
 --- a/port/game/rac1/host/camera_latch.c
 +++ b/port/game/rac1/host/camera_latch.c
 @@ -42,14 +42,14 @@ static unsigned s_reads; /* how many reads so far: the frontend sees whether one
@@ -5251,6 +5394,8 @@ new file mode 100644
      float turned = 0.0f;
  
      /* A tick at a time; the last tick counts only its part. */
+diff --git a/port/game/rac1/host/camera_override.c b/port/game/rac1/host/camera_override.c
+index bb3e0e6..2035f8c 100644
 --- a/port/game/rac1/host/camera_override.c
 +++ b/port/game/rac1/host/camera_override.c
 @@ -113,14 +113,14 @@ int rac1_camera_shake(int channel, float amplitude, int frames) {
@@ -5290,6 +5435,8 @@ new file mode 100644
              float* p = (float*)G(OPENRAC_DATA(CAMERA_POS));
              float* w = (float*)G(OPENRAC_DATA(CAMERA_ROWS));
  
+diff --git a/port/game/rac1/host/camera_script.c b/port/game/rac1/host/camera_script.c
+index c1ed67e..fbc2a6a 100644
 --- a/port/game/rac1/host/camera_script.c
 +++ b/port/game/rac1/host/camera_script.c
 @@ -93,30 +93,30 @@ static gaddr room_for_vectors(void) {
@@ -5369,6 +5516,8 @@ new file mode 100644
  
      /* No camera up gives no view to start from, so the show is refused. */
      if (camera == 0) {
+diff --git a/port/game/rac1/host/collision.c b/port/game/rac1/host/collision.c
+index ecff9b8..f7dc5a9 100644
 --- a/port/game/rac1/host/collision.c
 +++ b/port/game/rac1/host/collision.c
 @@ -87,11 +87,11 @@ static const Ctx BOOT =
@@ -6410,6 +6559,8 @@ new file mode 100644
          moby_triangles(x, &s);
      }
  
+diff --git a/port/game/rac1/host/collision_check.c b/port/game/rac1/host/collision_check.c
+index 8ec0708..7f0466a 100644
 --- a/port/game/rac1/host/collision_check.c
 +++ b/port/game/rac1/host/collision_check.c
 @@ -119,15 +119,15 @@ static size_t g_count, g_cap;
@@ -6514,6 +6665,8 @@ new file mode 100644
      g_count = 0;
      g_logging = 1;
      const int want = run_shadow(kind, a);
+diff --git a/port/game/rac1/host/crash_state.c b/port/game/rac1/host/crash_state.c
+index 835582d..05a8c57 100644
 --- a/port/game/rac1/host/crash_state.c
 +++ b/port/game/rac1/host/crash_state.c
 @@ -62,7 +62,7 @@ void func_00213C78(void) {
@@ -6583,6 +6736,8 @@ new file mode 100644
      }
  
      return 1;
+diff --git a/port/game/rac1/host/destinations.c b/port/game/rac1/host/destinations.c
+index beb400a..dcad0c0 100644
 --- a/port/game/rac1/host/destinations.c
 +++ b/port/game/rac1/host/destinations.c
 @@ -55,7 +55,7 @@ RAC1_SHIP_MENU_RESULT func_00222848(RAC1_SHIP_MENU_PARAMS) {
@@ -6774,6 +6929,8 @@ new file mode 100644
          }
      }
  
+diff --git a/port/game/rac1/host/effect_quad.c b/port/game/rac1/host/effect_quad.c
+index 7b4144e..5f7e817 100644
 --- a/port/game/rac1/host/effect_quad.c
 +++ b/port/game/rac1/host/effect_quad.c
 @@ -29,7 +29,7 @@ void openrac_skip_ocean_quad(int skip) {
@@ -6794,6 +6951,8 @@ new file mode 100644
  
          /* Each corner through the matrix. */
          for (int k = 0; k < 4; ++k) {
+diff --git a/port/game/rac1/host/figure_items.c b/port/game/rac1/host/figure_items.c
+index edcde69..4da5ef8 100644
 --- a/port/game/rac1/host/figure_items.c
 +++ b/port/game/rac1/host/figure_items.c
 @@ -160,7 +160,7 @@ static int in_level(void) {
@@ -7190,6 +7349,8 @@ new file mode 100644
  
      return length > 0 ? GREF(uint8_t, chain + 4u + length - 1u) : -1;
  }
+diff --git a/port/game/rac1/host/figure_shots.c b/port/game/rac1/host/figure_shots.c
+index 7172534..9dbfd4c 100644
 --- a/port/game/rac1/host/figure_shots.c
 +++ b/port/game/rac1/host/figure_shots.c
 @@ -195,21 +195,21 @@ static void note_shot(const openrac_game_shot2* s) {
@@ -7492,6 +7653,8 @@ new file mode 100644
  
      /* The Visibomb's missile and the drones are a player's shots with no owner field. */
      if (oclass == CLASS_VISIBOMB_MISSILE || oclass == CLASS_DRONE) {
+diff --git a/port/game/rac1/host/flight_pictures.c b/port/game/rac1/host/flight_pictures.c
+index 23f008d..5cefc5b 100644
 --- a/port/game/rac1/host/flight_pictures.c
 +++ b/port/game/rac1/host/flight_pictures.c
 @@ -41,8 +41,8 @@
@@ -7766,6 +7929,8 @@ new file mode 100644
          ship_picture(screen, d);
      }
  
+diff --git a/port/game/rac1/host/foreign_class.c b/port/game/rac1/host/foreign_class.c
+index 0820e31..ca0ea0f 100644
 --- a/port/game/rac1/host/foreign_class.c
 +++ b/port/game/rac1/host/foreign_class.c
 @@ -128,7 +128,7 @@ static uint32_t s_host_saved[HOST_SAVED_MAX];
@@ -7874,6 +8039,8 @@ new file mode 100644
                  b->moby = m;
                  break;
              }
+diff --git a/port/game/rac1/host/frame_list_owner.h b/port/game/rac1/host/frame_list_owner.h
+index dc136cb..41bbff4 100644
 --- a/port/game/rac1/host/frame_list_owner.h
 +++ b/port/game/rac1/host/frame_list_owner.h
 @@ -17,7 +17,7 @@ static inline void rac1_frame_list_rebuilt(void (*rebuild)(void), gaddr cursor)
@@ -7885,6 +8052,8 @@ new file mode 100644
      openrac_frame_list_begin(root);
  }
  
+diff --git a/port/game/rac1/host/front_end.c b/port/game/rac1/host/front_end.c
+index ef4261b..06f4c26 100644
 --- a/port/game/rac1/host/front_end.c
 +++ b/port/game/rac1/host/front_end.c
 @@ -65,7 +65,7 @@ static void panel_animation(int slot, int seq, int last, float speed) {
@@ -7913,6 +8082,8 @@ new file mode 100644
  }
  
  /* HeroAttachState is resident and uses the same slot layout in PAL and NTSC
+diff --git a/port/game/rac1/host/hand.c b/port/game/rac1/host/hand.c
+index 5a9b265..3c43404 100644
 --- a/port/game/rac1/host/hand.c
 +++ b/port/game/rac1/host/hand.c
 @@ -179,9 +179,9 @@ int func_0023B670(int a0, int a1, int a2, gaddr a3, int a4) {
@@ -7999,6 +8170,8 @@ new file mode 100644
      }
  
      func_0023B5D0(moby);
+diff --git a/port/game/rac1/host/hero_anim_guard.c b/port/game/rac1/host/hero_anim_guard.c
+index ae70949..86c3f6c 100644
 --- a/port/game/rac1/host/hero_anim_guard.c
 +++ b/port/game/rac1/host/hero_anim_guard.c
 @@ -22,13 +22,13 @@
@@ -8018,6 +8191,8 @@ new file mode 100644
  
      /* A class that lacks the sequence: swimming, or nothing. */
      if (pclass != 0 && !has_sequence(pclass, seq)) {
+diff --git a/port/game/rac1/host/hero_attachments.c b/port/game/rac1/host/hero_attachments.c
+index 475561f..40ed705 100644
 --- a/port/game/rac1/host/hero_attachments.c
 +++ b/port/game/rac1/host/hero_attachments.c
 @@ -7,14 +7,34 @@
@@ -8074,6 +8249,8 @@ new file mode 100644
              continue;
          }
  
+diff --git a/port/game/rac1/host/hero_down.c b/port/game/rac1/host/hero_down.c
+index 052e492..4e8142b 100644
 --- a/port/game/rac1/host/hero_down.c
 +++ b/port/game/rac1/host/hero_down.c
 @@ -75,7 +75,7 @@ void func_L00_00211908(void) {
@@ -8130,6 +8307,8 @@ new file mode 100644
          return;
      }
  
+diff --git a/port/game/rac1/host/hero_grab.c b/port/game/rac1/host/hero_grab.c
+index e13cf91..3143465 100644
 --- a/port/game/rac1/host/hero_grab.c
 +++ b/port/game/rac1/host/hero_grab.c
 @@ -130,10 +130,10 @@ void rac1_hero_guard_killed(void) {
@@ -8307,6 +8486,8 @@ new file mode 100644
              reset_in_state(STATE_STANDING);
          }
  
+diff --git a/port/game/rac1/host/hero_place.c b/port/game/rac1/host/hero_place.c
+index 8046731..785a790 100644
 --- a/port/game/rac1/host/hero_place.c
 +++ b/port/game/rac1/host/hero_place.c
 @@ -99,10 +99,10 @@ static gaddr vectors(void) {
@@ -8392,6 +8573,8 @@ new file mode 100644
 +        ({ int32_t v_ = ( PLACED_TICKS); openrac_st_s32((void*)G(HERO_INVULNERABLE), v_); v_; });
      }
  }
+diff --git a/port/game/rac1/host/hud.c b/port/game/rac1/host/hud.c
+index 7e7650c..11c27b4 100644
 --- a/port/game/rac1/host/hud.c
 +++ b/port/game/rac1/host/hud.c
 @@ -44,8 +44,12 @@ enum {
@@ -8521,6 +8704,8 @@ new file mode 100644
  
      return 1;
  }
+diff --git a/port/game/rac1/host/hud_panels.c b/port/game/rac1/host/hud_panels.c
+index 82a4150..819e4bb 100644
 --- a/port/game/rac1/host/hud_panels.c
 +++ b/port/game/rac1/host/hud_panels.c
 @@ -53,15 +53,15 @@ int func_L00_0023A1A0(unsigned int element) {
@@ -8572,6 +8757,8 @@ new file mode 100644
  
      return result;
  }
+diff --git a/port/game/rac1/host/item_pose.c b/port/game/rac1/host/item_pose.c
+index 3ed3c97..e2ef07f 100644
 --- a/port/game/rac1/host/item_pose.c
 +++ b/port/game/rac1/host/item_pose.c
 @@ -43,7 +43,7 @@ static gaddr copy_address(gaddr fn, uint32_t hi, uint32_t lo, gaddr fallback) {
@@ -8744,6 +8931,8 @@ new file mode 100644
 +    ({ int32_t v_ = ( 0); openrac_st_s32((void*)G(moby + 0x54), v_); v_; });
 +    ({ int32_t v_ = ( 0); openrac_st_s32((void*)G(moby + 0x50), v_); v_; });
  }
+diff --git a/port/game/rac1/host/letterbox.c b/port/game/rac1/host/letterbox.c
+index da8f34e..129924d 100644
 --- a/port/game/rac1/host/letterbox.c
 +++ b/port/game/rac1/host/letterbox.c
 @@ -79,8 +79,8 @@ static int alt_state_proved(gaddr before) {
@@ -8816,6 +9005,8 @@ new file mode 100644
      }
  }
  #endif
+diff --git a/port/game/rac1/host/metal_detect.c b/port/game/rac1/host/metal_detect.c
+index 7b0325d..0df81cb 100644
 --- a/port/game/rac1/host/metal_detect.c
 +++ b/port/game/rac1/host/metal_detect.c
 @@ -36,24 +36,24 @@ enum {
@@ -8850,6 +9041,8 @@ new file mode 100644
 +        ({ float v_ = ( 1.0f); openrac_st_f32((void*)G(HERO_DETECTOR_DISTANCE), v_); v_; });
      }
  }
+diff --git a/port/game/rac1/host/moby_class.c b/port/game/rac1/host/moby_class.c
+index fb70fff..4c290af 100644
 --- a/port/game/rac1/host/moby_class.c
 +++ b/port/game/rac1/host/moby_class.c
 @@ -33,7 +33,7 @@ void func_00213BB8(int oclass) {
@@ -8909,6 +9102,8 @@ new file mode 100644
 +        ({ uint32_t v_ = ( callbacks); openrac_st_u32((void*)G(class_resource + 0x2Cu), v_); v_; });
      }
  }
+diff --git a/port/game/rac1/host/moby_grid.c b/port/game/rac1/host/moby_grid.c
+index 56ff4dc..1be746c 100644
 --- a/port/game/rac1/host/moby_grid.c
 +++ b/port/game/rac1/host/moby_grid.c
 @@ -10,7 +10,7 @@
@@ -9148,6 +9343,8 @@ new file mode 100644
 -    return base + GRID_POOL + GREF(uint32_t, cell) * GRID_BLOCK_SIZE;
 +    return base + GRID_POOL + openrac_ld_u32((const void*)G(cell)) * GRID_BLOCK_SIZE;
  }
+diff --git a/port/game/rac1/host/moby_pool.c b/port/game/rac1/host/moby_pool.c
+index 39c2ec7..ae55304 100644
 --- a/port/game/rac1/host/moby_pool.c
 +++ b/port/game/rac1/host/moby_pool.c
 @@ -74,11 +74,11 @@ static gaddr g_header;
@@ -9437,6 +9634,8 @@ new file mode 100644
      }
  
      return first;
+diff --git a/port/game/rac1/host/options.c b/port/game/rac1/host/options.c
+index 81ba4d7..3c489f4 100644
 --- a/port/game/rac1/host/options.c
 +++ b/port/game/rac1/host/options.c
 @@ -80,7 +80,7 @@ void func_0022DBE8(void) {
@@ -9491,6 +9690,8 @@ new file mode 100644
          }
      }
  }
+diff --git a/port/game/rac1/host/pad_state.c b/port/game/rac1/host/pad_state.c
+index 31144ba..58b7fc9 100644
 --- a/port/game/rac1/host/pad_state.c
 +++ b/port/game/rac1/host/pad_state.c
 @@ -46,22 +46,22 @@ enum {
@@ -9552,6 +9753,8 @@ new file mode 100644
          }
      }
  
+diff --git a/port/game/rac1/host/particles.c b/port/game/rac1/host/particles.c
+index 2692ae1..585fa4d 100644
 --- a/port/game/rac1/host/particles.c
 +++ b/port/game/rac1/host/particles.c
 @@ -63,7 +63,7 @@ typedef gaddr (*SpawnShrinkFn)(
@@ -9572,6 +9775,8 @@ new file mode 100644
  
      return at;
  }
+diff --git a/port/game/rac1/host/play.c b/port/game/rac1/host/play.c
+index aab94f9..9ac0b09 100644
 --- a/port/game/rac1/host/play.c
 +++ b/port/game/rac1/host/play.c
 @@ -169,7 +169,7 @@ static int level_loaded(void) {
@@ -10091,6 +10296,8 @@ new file mode 100644
      const uint64_t total =
          (uint64_t)SAVE_HEADER + (uint64_t)parts[0] + SAVE_LEVEL_PARTS * (uint64_t)parts[1];
  
+diff --git a/port/game/rac1/host/render_native.c b/port/game/rac1/host/render_native.c
+index a1d248e..b2b67f4 100644
 --- a/port/game/rac1/host/render_native.c
 +++ b/port/game/rac1/host/render_native.c
 @@ -34,18 +34,18 @@ void func_00204340(gaddr a0, gaddr a1, gaddr a2, gaddr a3, int a4) {
@@ -10221,6 +10428,8 @@ new file mode 100644
      openrac_frame_world(OPENRAC_DRAW_TERRAIN);
  }
  
+diff --git a/port/game/rac1/host/render_panel.c b/port/game/rac1/host/render_panel.c
+index c17f391..0a95998 100644
 --- a/port/game/rac1/host/render_panel.c
 +++ b/port/game/rac1/host/render_panel.c
 @@ -83,37 +83,37 @@ void func_001FB608(int a, int b, int c) {
@@ -10322,6 +10531,8 @@ new file mode 100644
              openrac_frame_anchor_at(OPENRAC_DATA(LIST_CURSOR));
              openrac_frame_target_end();
          }
+diff --git a/port/game/rac1/host/save_marks.c b/port/game/rac1/host/save_marks.c
+index 381e8e2..3e0c046 100644
 --- a/port/game/rac1/host/save_marks.c
 +++ b/port/game/rac1/host/save_marks.c
 @@ -199,8 +199,8 @@ int func_00224C30(gaddr menu) {
@@ -10335,6 +10546,8 @@ new file mode 100644
      const int x = width - BADGE_RIGHT - badge_width();
  
      /* A panel too narrow for the badge gets none. */
+diff --git a/port/game/rac1/host/scene_actors.c b/port/game/rac1/host/scene_actors.c
+index b30dca6..5695c68 100644
 --- a/port/game/rac1/host/scene_actors.c
 +++ b/port/game/rac1/host/scene_actors.c
 @@ -114,7 +114,7 @@ static struct {
@@ -10528,6 +10741,8 @@ new file mode 100644
          }
      }
  
+diff --git a/port/game/rac1/host/scenes.c b/port/game/rac1/host/scenes.c
+index 6caa557..15cb80d 100644
 --- a/port/game/rac1/host/scenes.c
 +++ b/port/game/rac1/host/scenes.c
 @@ -77,12 +77,12 @@ static uint32_t level_scene_load;
@@ -10931,6 +11146,8 @@ new file mode 100644
          }
  
          func_L01_00309078__game(pickup.prop);
+diff --git a/port/game/rac1/host/screen_copy.c b/port/game/rac1/host/screen_copy.c
+index e42434a..3cd3387 100644
 --- a/port/game/rac1/host/screen_copy.c
 +++ b/port/game/rac1/host/screen_copy.c
 @@ -81,8 +81,8 @@ void func_L00_002A2258(int from, int frame, int bytes) {
@@ -10944,6 +11161,8 @@ new file mode 100644
              );
          }
      }
+diff --git a/port/game/rac1/host/screen_fade.c b/port/game/rac1/host/screen_fade.c
+index 99b03da..50a0b70 100644
 --- a/port/game/rac1/host/screen_fade.c
 +++ b/port/game/rac1/host/screen_fade.c
 @@ -52,11 +52,11 @@ static int s_tint_frame __attribute__((unused)) = -1;
@@ -11089,6 +11308,8 @@ new file mode 100644
      func_002348E8();
      func_001FB498();
      func_001FB530();
+diff --git a/port/game/rac1/host/strips.c b/port/game/rac1/host/strips.c
+index 71a7ba6..85dcc5d 100644
 --- a/port/game/rac1/host/strips.c
 +++ b/port/game/rac1/host/strips.c
 @@ -39,7 +39,7 @@
@@ -11167,6 +11388,8 @@ new file mode 100644
          pass_material(&d.material, 0x80);
          d.image = first;
          (void)openrac_frame_strip(&d);
+diff --git a/port/game/rac1/host/texts.c b/port/game/rac1/host/texts.c
+index efa3164..5981dc5 100644
 --- a/port/game/rac1/host/texts.c
 +++ b/port/game/rac1/host/texts.c
 @@ -47,9 +47,9 @@
@@ -11245,6 +11468,8 @@ new file mode 100644
 -    GREF(uint32_t, SEQUENCE + SEQUENCE_SUBS) = subs;
 +    ({ uint32_t v_ = ( subs); openrac_st_u32((void*)G(SEQUENCE + SEQUENCE_SUBS), v_); v_; });
  }
+diff --git a/port/game/rac1/host/touch.c b/port/game/rac1/host/touch.c
+index 086caf0..5e994c2 100644
 --- a/port/game/rac1/host/touch.c
 +++ b/port/game/rac1/host/touch.c
 @@ -74,7 +74,7 @@ static const char* seated(int level) {
@@ -11323,6 +11548,8 @@ new file mode 100644
                  hints[0] = "infobot";
                  return 1;
              }
+diff --git a/port/game/rac1/host/ui2d.c b/port/game/rac1/host/ui2d.c
+index 5d8e085..44149a9 100644
 --- a/port/game/rac1/host/ui2d.c
 +++ b/port/game/rac1/host/ui2d.c
 @@ -23,8 +23,8 @@
@@ -11367,6 +11594,8 @@ new file mode 100644
  static openrac_rac1_prompt_spot g_spots[OPENRAC_RAC1_PROMPT_SPOTS_MAX];
  static int g_spot_count = 0;
  static openrac_rac1_prompt_spot g_pending[OPENRAC_RAC1_PROMPT_SPOTS_MAX];
+diff --git a/port/game/rac1/host/variants.c b/port/game/rac1/host/variants.c
+index f494e4f..95cc331 100644
 --- a/port/game/rac1/host/variants.c
 +++ b/port/game/rac1/host/variants.c
 @@ -18,8 +18,8 @@
@@ -11724,6 +11953,8 @@ new file mode 100644
 -    return GREF(float, RAC1_ADDR(0x0015EE70u)) * x; /* gp-0x7E90 */
 +    return openrac_ld_f32((const void*)G(RAC1_ADDR(0x0015EE70u))) * x; /* gp-0x7E90 */
  }
+diff --git a/port/game/rac1/host/vector.c b/port/game/rac1/host/vector.c
+index ca1fa86..c4d7947 100644
 --- a/port/game/rac1/host/vector.c
 +++ b/port/game/rac1/host/vector.c
 @@ -18,12 +18,12 @@
@@ -11781,6 +12012,8 @@ new file mode 100644
 +    openrac_st_floats(out, r, 4);
  }
  #endif
+diff --git a/port/game/rac1/host/water.c b/port/game/rac1/host/water.c
+index 27ef873..a0d9544 100644
 --- a/port/game/rac1/host/water.c
 +++ b/port/game/rac1/host/water.c
 @@ -40,7 +40,7 @@ void func_L00_0025F4A8(
@@ -11792,6 +12025,8 @@ new file mode 100644
          }
  
          const float radius = fminf(4.f, fmaxf(.5f, a > 0 ? a : fabsf(scale) * 1.5f));
+diff --git a/port/game/rac1/host/water_bomb.h b/port/game/rac1/host/water_bomb.h
+index 117809c..16b387d 100644
 --- a/port/game/rac1/host/water_bomb.h
 +++ b/port/game/rac1/host/water_bomb.h
 @@ -16,7 +16,7 @@
@@ -11812,6 +12047,8 @@ new file mode 100644
      }
  
      openrac_game_water_explosion(point, 3.f, 1.6f);
+diff --git a/port/game/rac1/host/water_surfaces.c b/port/game/rac1/host/water_surfaces.c
+index d3e6db6..9915a3b 100644
 --- a/port/game/rac1/host/water_surfaces.c
 +++ b/port/game/rac1/host/water_surfaces.c
 @@ -62,17 +62,17 @@ static void cursor_seen(int which, int level, gaddr before, gaddr after) {
@@ -11876,6 +12113,8 @@ new file mode 100644
  
      /* The ocean's quads come back after this callback. */
      if (enhanced == 2) {
+diff --git a/port/game/rac1/host/wide_view.c b/port/game/rac1/host/wide_view.c
+index b9c27cb..cba8459 100644
 --- a/port/game/rac1/host/wide_view.c
 +++ b/port/game/rac1/host/wide_view.c
 @@ -137,9 +137,9 @@ static void run_callbacks(void) {
@@ -11891,6 +12130,8 @@ new file mode 100644
  
          rac1_effect_quad_id = arg != 0 && (arg & 0xFF) == 0 ? arg + 1 : 0;
  
+diff --git a/port/game/rac1/host/world.c b/port/game/rac1/host/world.c
+index c8d4750..e5b9556 100644
 --- a/port/game/rac1/host/world.c
 +++ b/port/game/rac1/host/world.c
 @@ -158,13 +158,13 @@ static int in_level(void) {
@@ -12373,6 +12614,8 @@ new file mode 100644
  
          sum += d * d;
      }
+diff --git a/port/renderer/direct/direct.cpp b/port/renderer/direct/direct.cpp
+index a703457..6387520 100644
 --- a/port/renderer/direct/direct.cpp
 +++ b/port/renderer/direct/direct.cpp
 @@ -88,10 +88,15 @@ bool is_colour_format(std::uint8_t psm) {
@@ -12520,6 +12763,8 @@ new file mode 100644
      m_background = background;
      m_world_depth = true;
      const auto& vertices = m_interpreter->vertices();
+diff --git a/port/renderer/direct/direct.h b/port/renderer/direct/direct.h
+index 30d9077..d12e1ba 100644
 --- a/port/renderer/direct/direct.h
 +++ b/port/renderer/direct/direct.h
 @@ -221,7 +221,11 @@ inline thread_local bool g_dump_draws = false;
@@ -12554,6 +12799,8 @@ new file mode 100644
      } m_uniforms{};  // those of the program in use
  
      // The plain program's uniforms, then the masked one's.
+diff --git a/port/renderer/textures/texture_pool.cpp b/port/renderer/textures/texture_pool.cpp
+index 34e3140..3b1b3e8 100644
 --- a/port/renderer/textures/texture_pool.cpp
 +++ b/port/renderer/textures/texture_pool.cpp
 @@ -2053,6 +2053,11 @@ unsigned TexturePool::gl_texture(TextureHandle texture) {
@@ -12568,6 +12815,8 @@ new file mode 100644
  std::pair<unsigned, unsigned> TexturePool::prepare_draw_texture(TextureHandle texture) {
      Entry& entry = m_entries[texture - 1];
      const unsigned name = draw_texture(entry, false);
+diff --git a/port/renderer/textures/texture_pool.h b/port/renderer/textures/texture_pool.h
+index 1eb7f3e..3ebc624 100644
 --- a/port/renderer/textures/texture_pool.h
 +++ b/port/renderer/textures/texture_pool.h
 @@ -301,6 +301,9 @@ public:
@@ -12580,6 +12829,8 @@ new file mode 100644
      // Prepares the image a draw would sample without starting an unseen animation.
      std::pair<unsigned, unsigned> prepare_draw_texture(TextureHandle texture);
  
+diff --git a/port/runtime/crash.cpp b/port/runtime/crash.cpp
+index b536fc4..a69cf05 100644
 --- a/port/runtime/crash.cpp
 +++ b/port/runtime/crash.cpp
 @@ -37,8 +37,13 @@
@@ -12790,6 +13041,8 @@ new file mode 100644
  }
  
  }  // namespace openrac::runtime
+diff --git a/port/runtime/guest.cpp b/port/runtime/guest.cpp
+index 760d1a8..dd45146 100644
 --- a/port/runtime/guest.cpp
 +++ b/port/runtime/guest.cpp
 @@ -1033,9 +1033,10 @@ std::uint32_t code_word(gaddr at) {
@@ -12916,6 +13169,8 @@ new file mode 100644
      // A carried word: what it was carried in as becomes this, so leave carries none of it back.
      const std::vector<ForeignBlock>& blocks = p.blocks[f.loaded];
      const std::vector<std::size_t>& first = p.first_words[f.loaded];
+diff --git a/port/runtime/host_env.cpp b/port/runtime/host_env.cpp
+index 2822e5c..2ada904 100644
 --- a/port/runtime/host_env.cpp
 +++ b/port/runtime/host_env.cpp
 @@ -13,6 +13,10 @@
@@ -12950,6 +13205,8 @@ new file mode 100644
 +           + static_cast<clock_t>(now.tv_nsec) / (1000000000 / CLOCKS_PER_SEC);
 +}
 +#endif
+diff --git a/port/runtime/include/openrac/guest.h b/port/runtime/include/openrac/guest.h
+index e78bc2c..f736b1f 100644
 --- a/port/runtime/include/openrac/guest.h
 +++ b/port/runtime/include/openrac/guest.h
 @@ -32,8 +32,54 @@ extern "C" {
@@ -13160,6 +13417,8 @@ new file mode 100644
  /* ---- Locals whose address is taken ----
   *
   * On the console such a local lives on the stack in game memory, and the
+diff --git a/port/runtime/memory.cpp b/port/runtime/memory.cpp
+index 01cc756..baf8706 100644
 --- a/port/runtime/memory.cpp
 +++ b/port/runtime/memory.cpp
 @@ -86,6 +86,8 @@ std::uint32_t page_size() {
@@ -13428,10 +13687,12 @@ new file mode 100644
  }
  
  }  // namespace openrac::runtime
+diff --git a/port/scene/gltf_read.h b/port/scene/gltf_read.h
 new file mode 100644
+index 0000000..a2ba3ec
 --- /dev/null
 +++ b/port/scene/gltf_read.h
-@@ -0,0 +1,187 @@
+@@ -0,0 +1,265 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +// Copyright (c) 2026 the OpenRAC contributors
 +//
@@ -13444,13 +13705,21 @@ new file mode 100644
 +
 +#pragma once
 +
++#include <algorithm>
 +#include <cstddef>
 +#include <cstdint>
 +#include <cstring>
++#include <optional>
++#include <utility>
++#include <vector>
 +
 +#include <cgltf.h>
 +
-+#if defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
++// The bytes are swapped only where the host reads them big-endian (the 360's PowerPC). A test on
++// a little-endian host defines OPENRAC_GLTF_FORCE_SWAPS and reads the swapped bytes a big-endian
++// host's memory holds, so this code is checked without the console.
++#if (defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__) \
++    || defined(OPENRAC_GLTF_FORCE_SWAPS)
 +#define OPENRAC_GLTF_SWAPS 1
 +#endif
 +
@@ -13545,6 +13814,76 @@ new file mode 100644
 +
 +}  // namespace gltf_read_detail
 +
++// A GLB's chunks: the JSON text cgltf parses as a .gltf, and the BIN data that becomes the
++// buffer of the parsed file (cgltf_data's bin), when the file has one.
++struct GlbChunks {
++    const std::uint8_t* json = nullptr;
++    std::size_t json_length = 0;
++    const std::uint8_t* bin = nullptr;
++    std::size_t bin_length = 0;
++};
++
++// The chunks of `bytes` when it is a GLB (version 2, with a JSON chunk), or nothing when it is a
++// .gltf (JSON text) or not whole. The header words are little-endian in the file whatever the
++// host reads, so they are assembled here byte by byte - cgltf reads them with memcpy instead,
++// which only works on a little-endian host.
++inline std::optional<GlbChunks> read_glb_chunks(const std::uint8_t* bytes, std::size_t size) {
++    const auto le32 = [](const std::uint8_t* at) {
++        return std::uint32_t{at[0]} | (std::uint32_t{at[1]} << 8) | (std::uint32_t{at[2]} << 16)
++            | (std::uint32_t{at[3]} << 24);
++    };
++
++    if (size < 20 || std::memcmp(bytes, "glTF", 4) != 0 || le32(bytes + 4) != 2) {
++        return std::nullopt;
++    }
++    GlbChunks chunks;
++    chunks.json_length = le32(bytes + 12);
++    if (le32(bytes + 16) != 0x4E4F534Au || chunks.json_length > size - 20) {
++        return std::nullopt;
++    }
++    chunks.json = bytes + 20;
++    // The BIN chunk, when the file has one whole: its header follows the JSON chunk's bytes.
++    if (size - 20 - chunks.json_length >= 8) {
++        const std::uint32_t bin_length = le32(bytes + 20 + chunks.json_length);
++        if (le32(bytes + 24 + chunks.json_length) == 0x004E4942u
++            && bin_length <= size - 28 - chunks.json_length) {
++            chunks.bin = bytes + 28 + chunks.json_length;
++            chunks.bin_length = bin_length;
++        }
++    }
++    return chunks;
++}
++
++// The mesh primitives' indices in the host's order, for cgltf's validation, which reads them as
++// the host's words to find the largest index: on a big-endian host it would read the file's
++// little-endian bytes wrong. The buffer is changed in place; a second call puts it back.
++inline void swap_mesh_indices(cgltf_data& data) {
++    std::vector<const cgltf_accessor*> swapped;  // each accessor once, however many share it
++    for (cgltf_size m = 0; m < data.meshes_count; ++m) {
++        for (cgltf_size p = 0; p < data.meshes[m].primitives_count; ++p) {
++            const cgltf_accessor* const indices = data.meshes[m].primitives[p].indices;
++            if (indices == nullptr || indices->is_sparse || indices->buffer_view == nullptr
++                || std::find(swapped.begin(), swapped.end(), indices) != swapped.end()) {
++                continue;
++            }
++            swapped.push_back(indices);
++            std::uint8_t* const view =
++                const_cast<std::uint8_t*>(cgltf_buffer_view_data(indices->buffer_view));
++            if (view == nullptr) {
++                continue;
++            }
++            const std::size_t size = gltf_read_detail::component_size(indices->component_type);
++            for (cgltf_size i = 0; i < indices->count; ++i) {
++                std::uint8_t* const element = view + indices->offset + i * indices->stride;
++                for (std::size_t c = 0; c < gltf_read_detail::component_count(indices->type); ++c) {
++                    std::uint8_t* const at = element + c * size;
++                    std::reverse(at, at + size);
++                }
++            }
++        }
++    }
++}
++
 +// The element at `index` of `accessor`, `count` components, as cgltf reads it.
 +inline bool read_gltf_float(const cgltf_accessor* accessor, std::size_t index, float* out, std::size_t count) {
 +#ifndef OPENRAC_GLTF_SWAPS
@@ -13619,6 +13958,8 @@ new file mode 100644
 +}
 +
 +}  // namespace openrac::scene
+diff --git a/port/scene/level.cpp b/port/scene/level.cpp
+index 04abca5..4c7d9ee 100644
 --- a/port/scene/level.cpp
 +++ b/port/scene/level.cpp
 @@ -9,6 +9,7 @@
@@ -13629,7 +13970,16 @@ new file mode 100644
  #include "scene/level.h"
  
  #include <algorithm>
-@@ -84,7 +85,7 @@ void retain_bones(Model& model, const cgltf_skin& skin) {
+@@ -24,6 +25,8 @@
+ #include <fstream>
+ #include <limits>
+ #include <map>
++#include <memory>
++#include <optional>
+ #include <stb_image.h>
+ #include <stdexcept>
+ #include <thread>
+@@ -84,7 +87,7 @@ void retain_bones(Model& model, const cgltf_skin& skin) {
          if (skin.inverse_bind_matrices) {
              // A bind matrix that cannot be read leaves the bone unnamed, so it is not used as an
              // attachment.
@@ -13638,21 +13988,35 @@ new file mode 100644
                  bone.name.clear();
                  continue;
              }
-@@ -867,8 +868,65 @@ Result<int> load_material_image(LevelData& level, const std::string& path) {
+@@ -867,13 +870,79 @@ Result<int> load_material_image(LevelData& level, const std::string& path) {
      }
  }
  
-+#if defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
 +namespace {
 +
 +// The bytes of a glTF cgltf reads: it keeps pointers into them until cgltf_free, which releases
-+// them through the file callbacks below.
++// them through file_release.
 +struct GltfBytes {
 +    std::vector<std::uint8_t> bytes;
 +};
 +
-+// cgltf reads a GLB's header words with memcpy, as the little-endian they are: on a big-endian
-+// host (the 360) those words are swapped here, the magic among them (cgltf compares it whole).
++void release_gltf_file(const cgltf_memory_options*, const cgltf_file_options*, void* data) {
++    delete static_cast<GltfBytes*>(data);
++}
++
++// A file's bytes, or nothing when it cannot be opened.
++std::unique_ptr<GltfBytes> read_gltf_bytes(const std::string& path) {
++    std::ifstream file(path, std::ios::binary);
++    if (!file) {
++        return nullptr;
++    }
++    auto kept = std::make_unique<GltfBytes>();
++    kept->bytes.assign(std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>());
++    return kept;
++}
++
++// The buffers a .gltf names beside it: cgltf reads them through this, as GltfBytes too, so one
++// release frees them all.
 +cgltf_result read_gltf_file(
 +    const cgltf_memory_options*,
 +    const cgltf_file_options*,
@@ -13660,52 +14024,75 @@ new file mode 100644
 +    cgltf_size* size,
 +    void** data
 +) {
-+    std::ifstream file(path, std::ios::binary);
-+    if (!file) {
++    std::unique_ptr<GltfBytes> kept = read_gltf_bytes(path);
++    if (!kept) {
 +        return cgltf_result_file_not_found;
 +    }
-+    auto* const kept = new GltfBytes;
-+    kept->bytes.assign(std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>());
-+    const auto swap_at = [&kept](std::size_t at) {
-+        if (at + 4 <= kept->bytes.size()) {
-+            std::swap(kept->bytes[at], kept->bytes[at + 3]);
-+            std::swap(kept->bytes[at + 1], kept->bytes[at + 2]);
-+        }
-+    };
-+    if (kept->bytes.size() > 20 && std::memcmp(kept->bytes.data(), "glTF", 4) == 0) {
-+        swap_at(0);   // magic
-+        swap_at(4);   // version
-+        swap_at(8);   // total length
-+        swap_at(12);  // JSON chunk length
-+        swap_at(16);  // JSON chunk type
-+        std::uint32_t json_length = 0;
-+        std::memcpy(&json_length, kept->bytes.data() + 12, sizeof json_length);
-+        swap_at(20 + json_length);  // BIN chunk length
-+        swap_at(24 + json_length);  // BIN chunk type
-+    }
 +    *size = kept->bytes.size();
-+    *data = kept;
++    *data = kept.release();
 +    return cgltf_result_success;
 +}
 +
-+void release_gltf_file(const cgltf_memory_options*, const cgltf_file_options*, void* data) {
-+    delete static_cast<GltfBytes*>(data);
-+}
-+
 +}  // namespace
-+#endif
 +
  cgltf_data* open_gltf(const std::string& name, std::string& error) {
 -    const cgltf_options options{};
 +    cgltf_options options{};
-+#if defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
-+    options.file.read = &read_gltf_file;
-+    options.file.release = &release_gltf_file;
-+#endif
      cgltf_data* data = nullptr;
  
++    // The file is read here and a GLB taken apart: its JSON chunk is parsed as a .gltf and its
++    // BIN chunk attached as the buffer. cgltf's own GLB path reads the header words with memcpy,
++    // as the little-endian they are, which a big-endian host (the 360) reads wrong. The bytes
++    // live until cgltf_free, which releases them through file_release.
++    options.file.read = &read_gltf_file;
++    options.file.release = &release_gltf_file;
++    std::unique_ptr<GltfBytes> kept = read_gltf_bytes(name);
++    if (!kept) {
++        error = std::format("cannot open {}", name);
++        return nullptr;
++    }
++    const std::optional<GlbChunks> chunks = read_glb_chunks(kept->bytes.data(), kept->bytes.size());
++    const cgltf_result parsed = chunks.has_value()
++        ? cgltf_parse(&options, chunks->json, chunks->json_length, &data)
++        : cgltf_parse(&options, kept->bytes.data(), kept->bytes.size(), &data);
++    if (parsed == cgltf_result_success) {
++        if (chunks.has_value()) {
++            data->bin = chunks->bin;
++            data->bin_size = chunks->bin_length;
++        }
++        data->file_data = kept.release();
++    }
++
      // A file that does not parse fails the load.
-@@ -981,8 +1039,8 @@ void read_vertex_skin(
+-    if (cgltf_parse_file(&options, name.c_str(), &data) != cgltf_result_success) {
+-        error = std::format("cannot read glTF {}", name);
++    if (parsed != cgltf_result_success) {
++        error = std::format("cannot read glTF {} (result {})", name, static_cast<int>(parsed));
+         return nullptr;
+     }
+ 
+@@ -885,9 +954,18 @@ cgltf_data* open_gltf(const std::string& name, std::string& error) {
+     }
+ 
+     // Accessors past their buffers, joints with no matrix: read nothing of a broken file.
+-    if (cgltf_validate(data) != cgltf_result_success) {
++#if defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
++    // cgltf's validation reads the indices as the host's words: swapped around it, as the
++    // readers swap each value.
++    swap_mesh_indices(*data);
++#endif
++    const cgltf_result validated = cgltf_validate(data);
++#if defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
++    swap_mesh_indices(*data);
++#endif
++    if (validated != cgltf_result_success) {
+         cgltf_free(data);
+-        error = std::format("{} is not valid glTF", name);
++        error = std::format("{} is not valid glTF (result {})", name, static_cast<int>(validated));
+         return nullptr;
+     }
+ 
+@@ -981,8 +1059,8 @@ void read_vertex_skin(
  ) {
      cgltf_uint js[4] = {0, 0, 0, 0};
  
@@ -13716,7 +14103,7 @@ new file mode 100644
  
      // Map each of the four skin joints to the game's joint number.
      for (int k = 0; k < 4; ++k) {
-@@ -1005,7 +1063,7 @@ void read_vertex_place(
+@@ -1005,7 +1083,7 @@ void read_vertex_place(
  ) {
      Vec3 position{};
  
@@ -13725,7 +14112,7 @@ new file mode 100644
      position = renderer::transform_point(world, position);
      std::copy(position.begin(), position.end(), v.position);
      grow(model.min, model.max, position);
-@@ -1013,7 +1071,7 @@ void read_vertex_place(
+@@ -1013,7 +1091,7 @@ void read_vertex_place(
  
      // A vertex without a normal faces +z; a normal is turned by the node's rotation only.
      if (sources.normals != nullptr) {
@@ -13734,7 +14121,7 @@ new file mode 100644
          Mat4 rotation = world;
  
          rotation[12] = rotation[13] = rotation[14] = 0.0f;
-@@ -1037,14 +1095,14 @@ Vertex read_vertex(
+@@ -1037,14 +1115,14 @@ Vertex read_vertex(
  
      // Texture coordinates, when the primitive has them.
      if (sources.uvs != nullptr) {
@@ -13751,7 +14138,7 @@ new file mode 100644
              sources.colours, i, v.colour, sources.colours->type == cgltf_type_vec3 ? 3 : 4
          );
      }
-@@ -1053,7 +1111,7 @@ Vertex read_vertex(
+@@ -1053,7 +1131,7 @@ Vertex read_vertex(
  
      // A tie vertex's light slot; -1 when the primitive has none.
      if (sources.light_slots != nullptr) {
@@ -13760,7 +14147,7 @@ new file mode 100644
      }
  
      // A skinned vertex takes its joints and weights.
-@@ -1077,7 +1135,7 @@ void add_indices(
+@@ -1077,7 +1155,7 @@ void add_indices(
          // One index per index of the primitive.
          for (cgltf_size i = 0; i < prim.indices->count; ++i) {
              level.indices.push_back(
@@ -13769,7 +14156,7 @@ new file mode 100644
              );
          }
      } else {
-@@ -1292,7 +1350,7 @@ std::optional<float> clip_duration(const cgltf_animation& animation) {
+@@ -1292,7 +1370,7 @@ std::optional<float> clip_duration(const cgltf_animation& animation) {
          float last = 0;
  
          // The last key's time has to be a real number.
@@ -13778,7 +14165,7 @@ new file mode 100644
              || !std::isfinite(last)) {
              return std::nullopt;
          }
-@@ -1307,11 +1365,11 @@ std::optional<float> clip_duration(const cgltf_animation& animation) {
+@@ -1307,11 +1385,11 @@ std::optional<float> clip_duration(const cgltf_animation& animation) {
  KeyPair keys_around(const cgltf_animation_sampler& sampler, float time) {
      KeyPair keys;
  
@@ -13792,7 +14179,7 @@ new file mode 100644
  
          // The next key is past `time`, so `a` is the key before it.
          if (keys.tb > time) {
-@@ -1323,7 +1381,7 @@ KeyPair keys_around(const cgltf_animation_sampler& sampler, float time) {
+@@ -1323,7 +1401,7 @@ KeyPair keys_around(const cgltf_animation_sampler& sampler, float time) {
      }
  
      keys.b = std::min(keys.a + 1, sampler.input->count - 1);
@@ -13801,7 +14188,7 @@ new file mode 100644
      keys.weight = sampler.interpolation == cgltf_interpolation_type_step || keys.tb <= keys.ta
                        ? 0
                        : std::clamp((time - keys.ta) / (keys.tb - keys.ta), 0.0f, 1.0f);
-@@ -1346,8 +1404,8 @@ bool blend_keys(
+@@ -1346,8 +1424,8 @@ bool blend_keys(
      float to[4]{};
  
      // Read the values of the keys on either side of the time.
@@ -13812,7 +14199,7 @@ new file mode 100644
          return false;
      }
  
-@@ -1449,7 +1507,7 @@ std::optional<std::vector<Mat4>> skin_pose(const cgltf_skin& skin, std::size_t b
+@@ -1449,7 +1527,7 @@ std::optional<std::vector<Mat4>> skin_pose(const cgltf_skin& skin, std::size_t b
  
          // An inverse bind that cannot be read fails the clip; without one it is identity.
          if (skin.inverse_bind_matrices
@@ -13821,6 +14208,8 @@ new file mode 100644
              return std::nullopt;
          }
  
+diff --git a/port/scene/level_instances.cpp b/port/scene/level_instances.cpp
+index a44055a..20d9a01 100644
 --- a/port/scene/level_instances.cpp
 +++ b/port/scene/level_instances.cpp
 @@ -186,7 +186,9 @@ LevelScene::Group LevelScene::make_group(std::uint32_t model) {
@@ -13834,6 +14223,8 @@ new file mode 100644
      glEnableVertexAttribArray(12);
      glVertexAttribPointer(12, 1, GL_FLOAT, GL_FALSE, kStride, offset(offsetof(Vertex, light_slot)));
      glEnableVertexAttribArray(11);
+diff --git a/port/scene/level_renderer.cpp b/port/scene/level_renderer.cpp
+index 979c178..e9013d1 100644
 --- a/port/scene/level_renderer.cpp
 +++ b/port/scene/level_renderer.cpp
 @@ -3514,6 +3514,18 @@ void LevelScene::bind_prepass_uniforms(const VisibleLayer& drawn, const renderer
@@ -13874,6 +14265,8 @@ new file mode 100644
      bind_light_sets(shader);
      std::array<float, 32> point_positions{};
      std::array<float, 32> point_colours{};
+diff --git a/port/scene/level_renderer.h b/port/scene/level_renderer.h
+index 47fb5b9..239400a 100644
 --- a/port/scene/level_renderer.h
 +++ b/port/scene/level_renderer.h
 @@ -1817,7 +1817,7 @@ private:
@@ -13885,6 +14278,8 @@ new file mode 100644
      // The ambient visibility uniforms, and its texture on unit 11 when there is one.
      static void bind_ambient_visibility(
          const renderer::RenderState& state, const renderer::Shader& shader
+diff --git a/port/scene/prop_rig.cpp b/port/scene/prop_rig.cpp
+index 6f22de9..eb8bf15 100644
 --- a/port/scene/prop_rig.cpp
 +++ b/port/scene/prop_rig.cpp
 @@ -4,6 +4,7 @@
@@ -13922,6 +14317,8 @@ new file mode 100644
      }
  
      return out;
+diff --git a/port/tests/ee_ops_test.cpp b/port/tests/ee_ops_test.cpp
+index 8275408..ed05caf 100644
 --- a/port/tests/ee_ops_test.cpp
 +++ b/port/tests/ee_ops_test.cpp
 @@ -613,7 +613,7 @@ void test_unknown_pmul_changes_nothing() {
@@ -13933,6 +14330,8 @@ new file mode 100644
  }
  
  // Fills the `count` bytes at game address `address` with `first`, `first + 1`, and so on.
+diff --git a/port/tests/expanded_memory_test.cpp b/port/tests/expanded_memory_test.cpp
+index b53754e..0a6cbd8 100644
 --- a/port/tests/expanded_memory_test.cpp
 +++ b/port/tests/expanded_memory_test.cpp
 @@ -12,7 +12,7 @@ namespace {
@@ -13944,6 +14343,624 @@ new file mode 100644
  }
  
  }  // namespace
+diff --git a/port/tests/gltf_levels_test.cpp b/port/tests/gltf_levels_test.cpp
+new file mode 100644
+index 0000000..676346a
+--- /dev/null
++++ b/port/tests/gltf_levels_test.cpp
+@@ -0,0 +1,203 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++// Copyright (c) 2026 the OpenRAC contributors
++//
++// Every glTF of the game's exported levels, loaded by the port (scene/gltf_file.h's open_gltf)
++// and every accessor read both ways: cgltf reads the file's little-endian bytes as this host
++// does, and the port's readers (scene/gltf_read.h) read the same element with its component
++// bytes reversed in place - what the console's big-endian memory holds - and must give the same
++// value bit a bit. The folders are arguments; with none found the test skips (77).
++
++#define OPENRAC_GLTF_FORCE_SWAPS 1
++
++#include <algorithm>
++#include <cstddef>
++#include <cstdint>
++#include <cstring>
++#include <filesystem>
++#include <string>
++#include <vector>
++
++#include "check.h"
++#include "scene/gltf_file.h"
++#include "scene/gltf_read.h"
++
++namespace {
++
++using namespace openrac;
++
++constexpr cgltf_size kMaxComponents = 16;
++
++// The count of what was read, for the summary.
++struct Counts {
++    std::size_t files = 0;
++    std::size_t accessors = 0;
++    std::size_t elements = 0;
++};
++
++std::size_t component_size(cgltf_component_type type) {
++    switch (type) {
++        case cgltf_component_type_r_8:
++        case cgltf_component_type_r_8u: return 1;
++        case cgltf_component_type_r_16:
++        case cgltf_component_type_r_16u: return 2;
++        default: return 4;
++    }
++}
++
++std::size_t component_count(cgltf_type type) {
++    switch (type) {
++        case cgltf_type_scalar: return 1;
++        case cgltf_type_vec2: return 2;
++        case cgltf_type_vec3: return 3;
++        case cgltf_type_vec4: return 4;
++        case cgltf_type_mat2: return 4;
++        case cgltf_type_mat3: return 9;
++        case cgltf_type_mat4: return 16;
++        default: return 0;
++    }
++}
++
++// Whether two floats hold the same bits, which == does not tell for 0 and -0.
++bool same_bits(float a, float b) {
++    std::uint32_t x = 0;
++    std::uint32_t y = 0;
++
++    std::memcpy(&x, &a, sizeof x);
++    std::memcpy(&y, &b, sizeof y);
++    return x == y;
++}
++
++// Reverses the bytes of each component of element `index` in place, as the console's big-endian
++// memory holds them; a second call restores them, so shared buffer views are left as they were.
++void reverse_components(const cgltf_accessor& accessor, cgltf_size index) {
++    std::uint8_t* const view =
++        const_cast<std::uint8_t*>(cgltf_buffer_view_data(accessor.buffer_view));
++    const std::size_t size = component_size(accessor.component_type);
++    std::uint8_t* const element = view + accessor.offset + index * accessor.stride;
++
++    for (std::size_t i = 0; i < component_count(accessor.type); ++i) {
++        std::uint8_t* const at = element + i * size;
++
++        std::reverse(at, at + size);
++    }
++}
++
++// One accessor: each element read by cgltf, then with its bytes reversed by the port's readers.
++void check_accessor(const cgltf_accessor& accessor, Counts& counts) {
++    // Sparse accessors and the padded matrices are cgltf's in both paths: nothing to compare.
++    if (accessor.is_sparse || accessor.buffer_view == nullptr) {
++        return;
++    }
++    const std::size_t size = component_size(accessor.component_type);
++
++    if ((accessor.type == cgltf_type_mat2 || accessor.type == cgltf_type_mat3) && size < 4) {
++        return;
++    }
++    ++counts.accessors;
++    for (cgltf_size i = 0; i < accessor.count; ++i) {
++        ++counts.elements;
++        float floats_file[kMaxComponents] = {};
++        float floats_console[kMaxComponents] = {};
++        const bool floats_ok = cgltf_accessor_read_float(&accessor, i, floats_file, kMaxComponents);
++
++        reverse_components(accessor, i);
++        const bool floats_console_ok =
++            scene::read_gltf_float(&accessor, i, floats_console, kMaxComponents);
++        reverse_components(accessor, i);
++        CHECK(floats_ok != 0 && floats_console_ok);
++        for (cgltf_size c = 0; c < kMaxComponents; ++c) {
++            CHECK(same_bits(floats_file[c], floats_console[c]));
++        }
++
++        // The unsigned read, for the component types cgltf reads as unsigned (the skin's
++        // joints); the index read, for the types an index may have.
++        const bool unsigned_read = accessor.component_type == cgltf_component_type_r_8
++            || accessor.component_type == cgltf_component_type_r_8u
++            || accessor.component_type == cgltf_component_type_r_16
++            || accessor.component_type == cgltf_component_type_r_16u
++            || accessor.component_type == cgltf_component_type_r_32u;
++        const bool index_read = accessor.component_type == cgltf_component_type_r_8u
++            || accessor.component_type == cgltf_component_type_r_16u
++            || accessor.component_type == cgltf_component_type_r_32u;
++
++        if (unsigned_read) {
++            unsigned uints_file[kMaxComponents] = {};
++            unsigned uints_console[kMaxComponents] = {};
++
++            const bool uints_ok = cgltf_accessor_read_uint(&accessor, i, uints_file, kMaxComponents);
++
++            reverse_components(accessor, i);
++            const bool uints_console_ok =
++                scene::read_gltf_uint(&accessor, i, uints_console, kMaxComponents);
++            reverse_components(accessor, i);
++            CHECK(uints_ok != 0 && uints_console_ok);
++            for (cgltf_size c = 0; c < kMaxComponents; ++c) {
++                CHECK(uints_file[c] == uints_console[c]);
++            }
++        }
++        if (index_read) {
++            const std::size_t index_file = cgltf_accessor_read_index(&accessor, i);
++
++            reverse_components(accessor, i);
++            const std::size_t index_console = scene::read_gltf_index(&accessor, i);
++            reverse_components(accessor, i);
++            CHECK(index_file == index_console);
++        }
++    }
++}
++
++// Every glTF under `folder`, loaded and checked.
++void check_folder(const std::filesystem::path& folder, Counts& counts) {
++    std::vector<std::filesystem::path> files;
++
++    for (const auto& entry : std::filesystem::recursive_directory_iterator(folder)) {
++        if (entry.is_regular_file()
++            && (entry.path().extension() == ".glb" || entry.path().extension() == ".gltf")) {
++            files.push_back(entry.path());
++        }
++    }
++    std::sort(files.begin(), files.end());
++    for (const std::filesystem::path& path : files) {
++        std::string error;
++        cgltf_data* const data = scene::open_gltf(path.string(), error);
++
++        if (data == nullptr) {
++            std::fprintf(stderr, "%s: %s\n", path.string().c_str(), error.c_str());
++            CHECK(data != nullptr);
++            continue;
++        }
++        ++counts.files;
++        for (cgltf_size a = 0; a < data->accessors_count; ++a) {
++            check_accessor(data->accessors[a], counts);
++        }
++        cgltf_free(data);
++    }
++}
++
++}  // namespace
++
++// Each folder given is loaded whole: every glTF, every accessor, every element, both byte orders.
++int main(int argc, char** argv) {
++    Counts counts;
++    bool found = false;
++
++    for (int i = 1; i < argc; ++i) {
++        const std::filesystem::path folder = argv[i];
++
++        if (!std::filesystem::is_directory(folder)) {
++            continue;
++        }
++        found = true;
++        std::printf("reading %s\n", argv[i]);
++        check_folder(folder, counts);
++    }
++    if (!found) {
++        std::printf("no level folder given or found: skipping\n");
++        return 77;
++    }
++    std::printf(
++        "%zu file(s), %zu accessor(s), %zu element(s) read in both byte orders\n", counts.files,
++        counts.accessors, counts.elements
++    );
++    return test::result();
++}
+diff --git a/port/tests/gltf_read_test.cpp b/port/tests/gltf_read_test.cpp
+new file mode 100644
+index 0000000..033deb8
+--- /dev/null
++++ b/port/tests/gltf_read_test.cpp
+@@ -0,0 +1,401 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++// Copyright (c) 2026 the OpenRAC contributors
++//
++// scene/gltf_read.h: the glTF reads in the host's byte order, as the 360's big-endian PowerPC
++// does them. The test makes one glTF whose components are little-endian (the file's order) and
++// the same one with them big-endian (what the console's memory holds after the raw read), reads
++// the first with cgltf and the second with the swapping readers, and compares every value bit a
++// bit. The GLB header swap is checked word by word.
++
++#define OPENRAC_GLTF_FORCE_SWAPS 1
++
++#include <cgltf.h>
++
++#include <algorithm>
++#include <cstddef>
++#include <cstdint>
++#include <cstdio>
++#include <cstring>
++#include <optional>
++#include <string>
++#include <vector>
++
++#include "check.h"
++#include "scene/gltf_read.h"
++
++namespace {
++
++using namespace openrac;
++
++constexpr cgltf_size kMaxComponents = 16;
++
++// Returns `bytes` as base64 (RFC 4648), padded with '=' to whole groups of four.
++std::string base64(const std::vector<std::uint8_t>& bytes) {
++    static const char* table =
++        "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
++    std::string out;
++
++    // Three bytes make four characters of six bits each; a short last group is padded.
++    for (std::size_t i = 0; i < bytes.size(); i += 3) {
++        const unsigned v = static_cast<unsigned>(bytes[i]) << 16
++            | (i + 1 < bytes.size() ? static_cast<unsigned>(bytes[i + 1]) << 8 : 0)
++            | (i + 2 < bytes.size() ? static_cast<unsigned>(bytes[i + 2]) : 0);
++        out += table[(v >> 18) & 63];
++        out += table[(v >> 12) & 63];
++        out += i + 1 < bytes.size() ? table[(v >> 6) & 63] : '=';
++        out += i + 2 < bytes.size() ? table[v & 63] : '=';
++    }
++
++    return out;
++}
++
++// The test's binary chunk, written in the file's little-endian order (`big` false) or in the
++// big-endian order a big-endian host's memory holds it in.
++struct Buffer {
++    std::vector<std::uint8_t> bytes;
++    bool big = false;
++
++    void put(std::uint32_t value, int size) {
++        for (int i = 0; i < size; ++i) {
++            const int shift = 8 * (big ? size - 1 - i : i);
++            bytes.push_back(static_cast<std::uint8_t>((value >> shift) & 0xFFu));
++        }
++    }
++    void u8(std::uint8_t value) { bytes.push_back(value); }
++    void u16(std::uint16_t value) { put(value, 2); }
++    void i16(std::int16_t value) { put(static_cast<std::uint16_t>(value), 2); }
++    void u32(std::uint32_t value) { put(value, 4); }
++    void f32(float value) {
++        std::uint32_t bits = 0;
++
++        std::memcpy(&bits, &value, sizeof bits);
++        put(bits, 4);
++    }
++};
++
++// The layout of the buffer: four interleaved vertices (position, normal, uv), then the weights,
++// the joints, two index lists, a second uv set and a matrix. Each view's offset is a multiple of
++// its component size, as the format asks.
++constexpr int kVertices = 4;
++constexpr std::size_t kVertexStride = 32;  // 3 + 3 + 2 floats
++constexpr std::size_t kVerticesBytes = kVertices * kVertexStride;
++constexpr std::size_t kWeights = kVerticesBytes;
++constexpr std::size_t kJoints = kWeights + kVertices * 4;
++constexpr std::size_t kIndices16 = kJoints + kVertices * 4;
++constexpr std::size_t kIndices32 = kIndices16 + 6 * 2;
++constexpr std::size_t kUv1 = kIndices32 + 6 * 4;
++constexpr std::size_t kMatrix = kUv1 + kVertices * 2 * 2;
++constexpr std::size_t kBufferBytes = kMatrix + 16 * 4;
++
++// The same values in both orders: a little-endian file and the console's big-endian memory.
++Buffer make_buffer(bool big) {
++    Buffer buffer;
++
++    buffer.big = big;
++    const float positions[kVertices][3] = {
++        {1.0f, 2.0f, 3.0f}, {-4.5f, 0.25f, 100.0f}, {0.1f, -0.2f, 0.3f}, {7.0f, 8.0f, 9.0f}
++    };
++    const float normals[kVertices][3] = {
++        {0.0f, 0.0f, 1.0f}, {0.0f, 1.0f, 0.0f}, {-1.0f, 0.0f, 0.0f}, {0.0f, 0.0f, -1.0f}
++    };
++    const float uvs[kVertices][2] = {{0.0f, 0.0f}, {0.5f, 1.0f}, {0.25f, 0.75f}, {1.0f, 0.5f}};
++
++    for (int i = 0; i < kVertices; ++i) {
++        for (const float value : positions[i]) {
++            buffer.f32(value);
++        }
++        for (const float value : normals[i]) {
++            buffer.f32(value);
++        }
++        for (const float value : uvs[i]) {
++            buffer.f32(value);
++        }
++    }
++
++    const std::uint8_t weights[kVertices][4] = {
++        {0, 255, 128, 64}, {1, 2, 3, 4}, {255, 0, 127, 128}, {10, 20, 30, 40}
++    };
++    for (const auto& element : weights) {
++        for (const std::uint8_t value : element) {
++            buffer.u8(value);
++        }
++    }
++
++    const std::uint8_t joints[kVertices][4] = {
++        {0, 1, 2, 3}, {3, 2, 1, 0}, {7, 6, 5, 4}, {255, 128, 64, 0}
++    };
++    for (const auto& element : joints) {
++        for (const std::uint8_t value : element) {
++            buffer.u8(value);
++        }
++    }
++
++    const std::uint16_t indices16[6] = {0, 1, 2, 2, 3, 0};
++    for (const std::uint16_t index : indices16) {
++        buffer.u16(index);
++    }
++    for (const std::uint32_t index : {0u, 3u, 1u, 1u, 2u, 0u}) {
++        buffer.u32(index);
++    }
++
++    const std::int16_t uv1[kVertices][2] = {
++        {0, 32767}, {-32768, 16384}, {1234, -1234}, {32767, -32768}
++    };
++    for (const auto& element : uv1) {
++        for (const std::int16_t value : element) {
++            buffer.i16(value);
++        }
++    }
++
++    for (int i = 0; i < 16; ++i) {
++        buffer.f32(static_cast<float>(i) * 0.5f - 3.0f);
++    }
++
++    return buffer;
++}
++
++// The glTF reading the buffer: one interleaved view (stride 32) and tight ones, the accessors
++// covering every component type cgltf converts (float, normalized and plain 8/16-bit, indices).
++std::string gltf_json(const Buffer& buffer) {
++    const auto view = [](std::size_t offset, std::size_t bytes, const char* stride) {
++        return "{\"buffer\": 0, \"byteOffset\": " + std::to_string(offset)
++            + ", \"byteLength\": " + std::to_string(bytes) + stride + "}";
++    };
++    const auto accessor = [](int view_index, std::size_t offset, int component, int count,
++                             const char* type, const char* normalized) {
++        return "{\"bufferView\": " + std::to_string(view_index)
++            + ", \"byteOffset\": " + std::to_string(offset) + ", \"componentType\": "
++            + std::to_string(component) + ", \"count\": " + std::to_string(count) + ", \"type\": \""
++            + type + "\"" + normalized + "}";
++    };
++
++    return "{\n \"asset\": {\"version\": \"2.0\"},\n \"buffers\": [{\"byteLength\": "
++        + std::to_string(buffer.bytes.size())
++        + ", \"uri\": \"data:application/octet-stream;base64," + base64(buffer.bytes) + "\"}],\n"
++        + " \"bufferViews\": [\n  " + view(0, kVerticesBytes, ", \"byteStride\": 32") + ",\n  "
++        + view(kWeights, kVertices * 4, "") + ",\n  " + view(kJoints, kVertices * 4, "") + ",\n  "
++        + view(kIndices16, 6 * 2, "") + ",\n  " + view(kIndices32, 6 * 4, "") + ",\n  "
++        + view(kUv1, kVertices * 2 * 2, "") + ",\n  " + view(kMatrix, 16 * 4, "") + "],\n"
++        + " \"accessors\": [\n  " + accessor(0, 0, 5126, kVertices, "VEC3", "") + ",\n  "
++        + accessor(0, 12, 5126, kVertices, "VEC3", "") + ",\n  "
++        + accessor(0, 24, 5126, kVertices, "VEC2", "") + ",\n  "
++        + accessor(1, 0, 5121, kVertices, "VEC4", ", \"normalized\": true") + ",\n  "
++        + accessor(2, 0, 5121, kVertices, "VEC4", "") + ",\n  "
++        + accessor(3, 0, 5123, 6, "SCALAR", "") + ",\n  "
++        + accessor(4, 0, 5125, 6, "SCALAR", "") + ",\n  "
++        + accessor(5, 0, 5122, kVertices, "VEC2", ", \"normalized\": true") + ",\n  "
++        + accessor(6, 0, 5126, 1, "MAT4", "") + "],\n"
++        + " \"meshes\": [{\"primitives\": [\n  "
++        + "{\"attributes\": {\"POSITION\": 0}, \"indices\": 5},\n  "
++        + "{\"attributes\": {\"POSITION\": 0}, \"indices\": 5},\n  "
++        + "{\"attributes\": {\"POSITION\": 0}, \"indices\": 6}]}]}";
++}
++
++// The glTF parsed and its buffer decoded, or nullptr (with the result printed).
++cgltf_data* parse_gltf(const std::string& json) {
++    cgltf_options options{};
++    cgltf_data* data = nullptr;
++    const cgltf_result parsed = cgltf_parse(&options, json.data(), json.size(), &data);
++
++    if (parsed != cgltf_result_success) {
++        std::fprintf(stderr, "cgltf_parse: %d\n", static_cast<int>(parsed));
++        return nullptr;
++    }
++    if (cgltf_load_buffers(&options, data, nullptr) != cgltf_result_success) {
++        std::fprintf(stderr, "cgltf_load_buffers failed\n");
++        cgltf_free(data);
++        return nullptr;
++    }
++
++    return data;
++}
++
++// Whether two floats hold the same bits, which == does not tell for 0 and -0.
++bool same_bits(float a, float b) {
++    std::uint32_t x = 0;
++    std::uint32_t y = 0;
++
++    std::memcpy(&x, &a, sizeof x);
++    std::memcpy(&y, &b, sizeof y);
++    return x == y;
++}
++
++// The file's accessor read by cgltf against the console's byte-swapped one read by the port.
++void compare_floats(const cgltf_accessor* file, const cgltf_accessor* console, const char* what) {
++    CHECK(file != nullptr && console != nullptr);
++    if (file == nullptr || console == nullptr) {
++        return;
++    }
++    CHECK(file->count == console->count);
++    for (cgltf_size i = 0; i < file->count; ++i) {
++        float from_file[kMaxComponents] = {};
++        float from_console[kMaxComponents] = {};
++        const bool file_ok = cgltf_accessor_read_float(file, i, from_file, kMaxComponents) != 0;
++        const bool console_ok = scene::read_gltf_float(console, i, from_console, kMaxComponents);
++
++        CHECK(file_ok && console_ok);
++        for (cgltf_size c = 0; c < kMaxComponents; ++c) {
++            if (!same_bits(from_file[c], from_console[c])) {
++                std::fprintf(
++                    stderr, "%s: element %zu component %zu: %.9g != %.9g\n", what, i,
++                    static_cast<std::size_t>(c), static_cast<double>(from_file[c]),
++                    static_cast<double>(from_console[c])
++                );
++            }
++            CHECK(same_bits(from_file[c], from_console[c]));
++        }
++    }
++}
++
++// The same for the unsigned components (the skin's joints).
++void compare_uints(const cgltf_accessor* file, const cgltf_accessor* console) {
++    CHECK(file != nullptr && console != nullptr);
++    if (file == nullptr || console == nullptr) {
++        return;
++    }
++    CHECK(file->count == console->count);
++    for (cgltf_size i = 0; i < file->count; ++i) {
++        unsigned from_file[kMaxComponents] = {};
++        unsigned from_console[kMaxComponents] = {};
++        const bool file_ok = cgltf_accessor_read_uint(file, i, from_file, kMaxComponents) != 0;
++        const bool console_ok = scene::read_gltf_uint(console, i, from_console, kMaxComponents);
++
++        CHECK(file_ok && console_ok);
++        for (cgltf_size c = 0; c < kMaxComponents; ++c) {
++            CHECK(from_file[c] == from_console[c]);
++        }
++    }
++}
++
++// The same for the indices.
++void compare_indices(const cgltf_accessor* file, const cgltf_accessor* console) {
++    CHECK(file != nullptr && console != nullptr);
++    if (file == nullptr || console == nullptr) {
++        return;
++    }
++    CHECK(file->count == console->count);
++    for (cgltf_size i = 0; i < file->count; ++i) {
++        CHECK(cgltf_accessor_read_index(file, i) == scene::read_gltf_index(console, i));
++    }
++}
++
++// A GLB made here from the test's JSON and a BIN chunk of `bin` bytes; `with_bin` false leaves
++// the BIN chunk out.
++std::vector<std::uint8_t> make_glb(const std::string& json, std::size_t bin, bool with_bin = true) {
++    const std::size_t json_padded = (json.size() + 3) & ~std::size_t{3};
++    std::vector<std::uint8_t> glb;
++
++    const auto put32 = [&glb](std::uint32_t value) {
++        for (int i = 0; i < 4; ++i) {
++            glb.push_back(static_cast<std::uint8_t>(value >> (8 * i)));
++        }
++    };
++    const std::size_t total = 12 + 8 + json_padded + (with_bin ? 8 + bin : 0);
++
++    put32(0x46546C67u);  // "glTF"
++    put32(2u);          // version
++    put32(static_cast<std::uint32_t>(total));
++    put32(static_cast<std::uint32_t>(json_padded));
++    put32(0x4E4F534Au);  // JSON
++    glb.insert(glb.end(), json.begin(), json.end());
++    glb.resize(glb.size() + (json_padded - json.size()), static_cast<std::uint8_t>(' '));
++    if (with_bin) {
++        put32(static_cast<std::uint32_t>(bin));
++        put32(0x004E4942u);  // BIN
++        glb.resize(glb.size() + bin, 0xAB);
++    }
++    return glb;
++}
++
++// The GLB taken apart by read_glb_chunks: the chunks it gives are the ones cgltf reads from the
++// same file on this little-endian host, and a .gltf or a short file is refused.
++void check_glb_chunks() {
++    const std::string json = gltf_json(make_buffer(false));
++    const std::size_t json_padded = (json.size() + 3) & ~std::size_t{3};
++    const std::vector<std::uint8_t> glb = make_glb(json, 16);
++
++    const std::optional<scene::GlbChunks> chunks = scene::read_glb_chunks(glb.data(), glb.size());
++
++    CHECK(chunks.has_value());
++    if (!chunks.has_value()) {
++        return;
++    }
++    CHECK(chunks->json == glb.data() + 20);
++    CHECK(chunks->json_length == json_padded);
++    CHECK(chunks->bin == glb.data() + 28 + json_padded);
++    CHECK(chunks->bin_length == 16);
++
++    // cgltf's own reading of the same GLB finds the same BIN chunk.
++    cgltf_options options{};
++    cgltf_data* data = nullptr;
++
++    CHECK(cgltf_parse(&options, glb.data(), glb.size(), &data) == cgltf_result_success);
++    if (data != nullptr) {
++        CHECK(data->bin_size == chunks->bin_length);
++        CHECK(static_cast<const std::uint8_t*>(data->bin) == chunks->bin);
++        cgltf_free(data);
++    }
++
++    // A GLB with no BIN chunk: the JSON alone, no buffer.
++    const std::vector<std::uint8_t> json_only = make_glb(json, 0, false);
++
++    const std::optional<scene::GlbChunks> json_chunks = scene::read_glb_chunks(json_only.data(), json_only.size());
++    CHECK(json_chunks.has_value() && json_chunks->bin == nullptr
++          && json_chunks->json_length == json_padded);
++
++    // A .gltf is JSON text, not a GLB.
++    const std::vector<std::uint8_t> text(json.begin(), json.end());
++    CHECK(!scene::read_glb_chunks(text.data(), text.size()).has_value());
++
++    // A file shorter than the header, or whose JSON chunk runs past it, is refused.
++    CHECK(!scene::read_glb_chunks(glb.data(), 10).has_value());
++    CHECK(!scene::read_glb_chunks(glb.data(), 25).has_value());
++}
++
++}  // namespace
++
++// Every accessor reads the same values from the console's bytes as cgltf reads from the file's.
++int main() {
++    cgltf_data* const file = parse_gltf(gltf_json(make_buffer(false)));
++    cgltf_data* const console = parse_gltf(gltf_json(make_buffer(true)));
++
++    CHECK(file != nullptr && console != nullptr);
++
++    if (file != nullptr && console != nullptr) {
++        CHECK(file->accessors_count == console->accessors_count);
++        // The made glTF is well formed: every accessor fits the view the JSON gives it.
++        CHECK(cgltf_validate(file) == cgltf_result_success);
++        // Positions, normals, uvs (interleaved), the weights, the matrix.
++        for (const int i : {0, 1, 2, 3, 8}) {
++            compare_floats(
++                &file->accessors[i], &console->accessors[i], "float accessor"
++            );
++        }
++        // The joints; the second uv set is normalized 16-bit.
++        compare_uints(&file->accessors[4], &console->accessors[4]);
++        compare_floats(&file->accessors[7], &console->accessors[7], "normalized 16-bit");
++        compare_indices(&file->accessors[5], &console->accessors[5]);
++        compare_indices(&file->accessors[6], &console->accessors[6]);
++
++        // cgltf's validation reads the indices as the host's words: the swap around it reverses
++        // them once per accessor (two primitives share the first) and twice restores them.
++        const cgltf_accessor* const indices = file->meshes[0].primitives[0].indices;
++
++        CHECK(indices != nullptr && file->meshes[0].primitives[1].indices == indices);
++        if (indices != nullptr) {
++            const std::size_t before = cgltf_accessor_read_index(indices, 1);
++
++            scene::swap_mesh_indices(*file);
++            const std::size_t swapped = cgltf_accessor_read_index(indices, 1);
++            scene::swap_mesh_indices(*file);
++            CHECK(cgltf_accessor_read_index(indices, 1) == before);
++            CHECK(swapped == (((before & 0xFFu) << 8) | (before >> 8)));
++        }
++    }
++    cgltf_free(file);
++    cgltf_free(console);
++
++    check_glb_chunks();
++
++    return test::result();
++}
+diff --git a/port/tests/guest_split_test.cpp b/port/tests/guest_split_test.cpp
+index d85996c..d03ef77 100644
 --- a/port/tests/guest_split_test.cpp
 +++ b/port/tests/guest_split_test.cpp
 @@ -50,7 +50,7 @@ using openrac::runtime::Memory;
@@ -13981,6 +14998,8 @@ new file mode 100644
  
      return openrac::test::result();
  }
+diff --git a/port/tests/hud_panels_stub/openrac/game_host.h b/port/tests/hud_panels_stub/openrac/game_host.h
+index e105fe5..3b994d4 100644
 --- a/port/tests/hud_panels_stub/openrac/game_host.h
 +++ b/port/tests/hud_panels_stub/openrac/game_host.h
 @@ -4,6 +4,9 @@
@@ -14012,6 +15031,8 @@ new file mode 100644
 +}
 +#define openrac_ld_s32(p) test_ld_s32(p)
 +#define openrac_st_s32(p, v) test_st_s32((p), (v))
+diff --git a/port/tests/memory_elf_test.cpp b/port/tests/memory_elf_test.cpp
+index fed941a..8733523 100644
 --- a/port/tests/memory_elf_test.cpp
 +++ b/port/tests/memory_elf_test.cpp
 @@ -42,13 +42,13 @@ using openrac::runtime::read_elf;
@@ -14098,6 +15119,8 @@ new file mode 100644
      CHECK(all_bytes(block, 24, 0x5A));
      CHECK(all_bytes(now.static_sites_begin, saved.static_sites_begin - now.static_sites_begin, 0));
      CHECK(allocation_state().strings_end == now.strings_end);
+diff --git a/port/tests/play_card_test.c b/port/tests/play_card_test.c
+index d2c9424..05d98d9 100644
 --- a/port/tests/play_card_test.c
 +++ b/port/tests/play_card_test.c
 @@ -26,6 +26,10 @@
@@ -14129,6 +15152,8 @@ new file mode 100644
      CHECK(game_would_save());
      /* A game started from code: none of the player's saves is its own. */
      CHECK(start(4, NULL, 0) == 1 && started == 4);
+diff --git a/port/tests/runtime_test.cpp b/port/tests/runtime_test.cpp
+index 152f00b..071a678 100644
 --- a/port/tests/runtime_test.cpp
 +++ b/port/tests/runtime_test.cpp
 @@ -59,7 +59,7 @@ void test_memory_map() {
@@ -14140,6 +15165,8 @@ new file mode 100644
  
      // Uncached aliases exist only where the platform could map them.
      if (m.has_aliases()) {
+diff --git a/port/tools/hostgen/lower.py b/port/tools/hostgen/lower.py
+index 7397125..c15aaa4 100644
 --- a/port/tools/hostgen/lower.py
 +++ b/port/tools/hostgen/lower.py
 @@ -467,6 +467,13 @@ class Unit:
@@ -14446,6 +15473,8 @@ new file mode 100644
      def _cast_to(self, v: str, p: ctype.Type) -> str:
          canon = self.canon(p)
          if canon is None:
+diff --git a/port/tools/hostgen/prep.py b/port/tools/hostgen/prep.py
+index 57f6f55..7f92779 100644
 --- a/port/tools/hostgen/prep.py
 +++ b/port/tools/hostgen/prep.py
 @@ -529,6 +529,35 @@ def rename_va_builtins(text: str) -> str:
@@ -14493,6 +15522,8 @@ new file mode 100644
      return vu0_register_clobbers(text)
  
  
+diff --git a/port/tools/hostgen/program.py b/port/tools/hostgen/program.py
+index 9405531..77bc02c 100644
 --- a/port/tools/hostgen/program.py
 +++ b/port/tools/hostgen/program.py
 @@ -1660,6 +1660,12 @@ def canon(t: ctype.Type, typedefs: dict | None = None, depth: int = 0) -> str |
@@ -14508,6 +15539,8 @@ new file mode 100644
      if name in ctype.INT_NAMES or name in ctype.FLOAT_NAMES or name in ("void", "double", "long double"):
          return name
      if typedefs and name in typedefs and depth < 16:
+diff --git a/port/tools/hostgen/test_hostgen.py b/port/tools/hostgen/test_hostgen.py
+index 98cf77b..33bb82e 100644
 --- a/port/tools/hostgen/test_hostgen.py
 +++ b/port/tools/hostgen/test_hostgen.py
 @@ -5565,6 +5565,29 @@ class FromAssembly(unittest.TestCase):
@@ -14540,6 +15573,8 @@ new file mode 100644
      def test_a_register_taken_from_itself_is_no_input(self):
          # $f0 - $f0 is zero whatever $f0 held; refused as an input, the routine had no translation.
          out = self.run_program({"a.c": """
+diff --git a/port/viewer/shaders/mesh.frag b/port/viewer/shaders/mesh.frag
+index bbe8bcb..db59a17 100644
 --- a/port/viewer/shaders/mesh.frag
 +++ b/port/viewer/shaders/mesh.frag
 @@ -26,6 +26,8 @@ in vec3 v_emission_colour;
@@ -14817,6 +15852,8 @@ new file mode 100644
                  discard;
              }
  #endif
+diff --git a/port/viewer/shaders/mesh.vert b/port/viewer/shaders/mesh.vert
+index 7ad0b04..5aea1e8 100644
 --- a/port/viewer/shaders/mesh.vert
 +++ b/port/viewer/shaders/mesh.vert
 @@ -19,13 +19,29 @@ layout(location = 0) in vec3 position;
@@ -14991,6 +16028,8 @@ new file mode 100644
          float shine = clamp((reach - centre) / 16.0, 0.0, 1.0);
          v_colour = vec4(vec3(112.0 / 128.0), shine);
          // MobyProc's pull toward the camera (GS Z + 1000 Q): a little nearer, so the shine is not
+diff --git a/port/viewer/shaders/mesh_depth.frag b/port/viewer/shaders/mesh_depth.frag
+index a390f46..6920d18 100644
 --- a/port/viewer/shaders/mesh_depth.frag
 +++ b/port/viewer/shaders/mesh_depth.frag
 @@ -18,6 +18,11 @@ uniform int opacity_split;
@@ -15013,6 +16052,8 @@ new file mode 100644
 +    surface_normal = vec4(0.0);
  #endif
  }
+diff --git a/port/viewer/shaders/mesh_depth.vert b/port/viewer/shaders/mesh_depth.vert
+index f620ee8..9aebb6c 100644
 --- a/port/viewer/shaders/mesh_depth.vert
 +++ b/port/viewer/shaders/mesh_depth.vert
 @@ -3,10 +3,22 @@
@@ -15144,6 +16185,8 @@ new file mode 100644
                    * (255.0 / 128.0) * tint.a;
      }
      if (abs(moby_light.w) > 0.5) {
+diff --git a/port/viewer/shaders/shadow_depth.vert b/port/viewer/shaders/shadow_depth.vert
+index de06197..1d7dbe5 100644
 --- a/port/viewer/shaders/shadow_depth.vert
 +++ b/port/viewer/shaders/shadow_depth.vert
 @@ -9,7 +9,9 @@ layout(location = 3) in vec4 colour;
