@@ -1,0 +1,211 @@
+#include "app.h"
+#include "../d3d9_gl.h"
+#include "../gltf_load_360.h"
+#include "../xdk_file_360.h"
+#include "renderer/gl/gl.h"
+
+#ifdef _XBOX
+#include <xtl.h>
+#endif
+#include <stdio.h>
+#include <string.h>
+#include <math.h>
+#include <vector>
+#include <string>
+
+namespace xdkapp {
+using namespace openrac::gl;
+
+static void logmsg(const char* msg) {
+#ifdef _XBOX
+    OutputDebugStringA(msg); OutputDebugStringA("\n");
+    HANDLE f = CreateFileA("game:\\openrac_d3d9.log", FILE_APPEND_DATA, FILE_SHARE_READ, NULL,
+                           OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (f != INVALID_HANDLE_VALUE) {
+        SetFilePointer(f, 0, NULL, FILE_END);
+        DWORD w = 0; WriteFile(f, msg, (DWORD)strlen(msg), &w, NULL);
+        WriteFile(f, "\r\n", 2, &w, NULL); CloseHandle(f);
+    }
+#else
+    printf("%s\n", msg);
+#endif
+}
+
+struct DrawItem { std::vector<float> vbo; std::vector<unsigned short> ibo; };
+
+struct World {
+    std::vector<DrawItem> items;
+    float cx, cy, cz, scale;
+    bool loaded;
+    int level;
+    World(): cx(0),cy(0),cz(0),scale(1),loaded(false),level(-1) {}
+};
+
+static World g_world;
+static float g_cam_yaw = 0.0f;
+static float g_cam_pitch = 0.2f;
+static float g_cam_dist = 1.0f;
+
+static void build_item(const gltf360::Mesh& m, float tcx,float tcy,float tcz,float tsc, DrawItem& it) {
+    it.vbo.resize(m.verts.size()*10);
+    for(size_t i=0;i<m.verts.size();i++){ const gltf360::Vertex& v=m.verts[i]; float* d=&it.vbo[i*10];
+        float x=(v.x-tcx)*tsc, y=(v.y-tcy)*tsc, z=(v.z-tcz)*tsc;
+        d[0]=x; d[1]=y; d[2]=z; d[3]=v.u; d[4]=v.v; d[5]=v.w; d[6]=v.r; d[7]=v.g; d[8]=v.b; d[9]=v.a; }
+    it.ibo = m.indices;
+}
+
+static void draw_item(const DrawItem& it) {
+    if (it.vbo.empty() || it.ibo.empty()) return;
+    GLuint vbo=0,ebo=0; glGenBuffers(1,&vbo); glGenBuffers(1,&ebo);
+    glBindBuffer(GL_ARRAY_BUFFER,vbo);
+    glBufferData(GL_ARRAY_BUFFER,(GLsizeiptr)(it.vbo.size()*sizeof(float)),&it.vbo[0],GL_STATIC_DRAW);
+    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER,ebo);
+    glBufferData(GL_ELEMENT_ARRAY_BUFFER,(GLsizeiptr)(it.ibo.size()*sizeof(unsigned short)),&it.ibo[0],GL_STATIC_DRAW);
+    const GLsizei stride = 10*sizeof(float);
+    glEnableVertexAttribArray(0); glVertexAttribPointer(0,3,GL_FLOAT,GL_FALSE,stride,(const void*)0);
+    glEnableVertexAttribArray(1); glVertexAttribPointer(1,3,GL_FLOAT,GL_FALSE,stride,(const void*)(3*sizeof(float)));
+    glEnableVertexAttribArray(2); glVertexAttribPointer(2,4,GL_FLOAT,GL_FALSE,stride,(const void*)(6*sizeof(float)));
+    glUniform1f(glGetUniformLocation(0,"textured"),0.0f);
+    glUniform1f(glGetUniformLocation(0,"tcc"),0.0f);
+    glUniform1f(glGetUniformLocation(0,"tfx"),0.0f);
+    glUniform1f(glGetUniformLocation(0,"tex_alpha_scale"),1.0f);
+    glDrawElements(GL_TRIANGLES,(GLsizei)it.ibo.size(),GL_UNSIGNED_SHORT,(const void*)0);
+    glDeleteBuffers(1,&vbo); glDeleteBuffers(1,&ebo);
+}
+
+App::App() : running_(false) {}
+App::~App() { shutdown(); }
+
+bool App::init(const Config& cfg) {
+    cfg_ = cfg;
+    openrac::d3d9_gl::set_screen(cfg_.width, cfg_.height);
+    logmsg("xdkapp: init");
+    running_ = true;
+    return init_world(cfg_.start_level);
+}
+
+static std::string level_dir(const Config& cfg, int level) {
+    char buf[32]; sprintf(buf, "level_%02d", level);
+    return std::string(cfg.level_root) + "\\" + buf;
+}
+
+bool App::init_world(int level) {
+    g_world = World();
+    g_world.level = level;
+    std::string dir = level_dir(cfg_, level);
+    char msg[256]; sprintf(msg, "xdkapp: loading %s", dir.c_str()); logmsg(msg);
+
+    std::vector<std::string> files;
+    files.push_back(dir + "\\terrain.glb");
+    files.push_back(dir + "\\sky.glb");
+    {
+        std::vector<std::string> ties = xdk360::list_files((dir + "\\ties").c_str(), ".glb");
+        for (size_t i=0;i<ties.size() && i<120;i++) files.push_back(ties[i]);
+        std::vector<std::string> shrubs = xdk360::list_files((dir + "\\shrubs").c_str(), ".glb");
+        for (size_t i=0;i<shrubs.size() && i<80;i++) files.push_back(shrubs[i]);
+    }
+
+    std::vector<gltf360::Mesh> meshes;
+    for (size_t i=0;i<files.size();i++) {
+        gltf360::Mesh m; char err[256]; err[0]=0;
+        bool ok = gltf360::load_first_mesh(files[i].c_str(), m, err, sizeof(err));
+        if (ok && !m.verts.empty()) meshes.push_back(m);
+        if (i==0 || (i%25)==0) { sprintf(msg, "xdkapp: %u/%u %s", (unsigned)i, (unsigned)files.size(), ok?"ok":"fail"); logmsg(msg); }
+    }
+    if (meshes.empty()) { logmsg("xdkapp: no meshes"); return false; }
+
+    /* bounds from first mesh (terrain) */
+    float minx=1e9f,miny=1e9f,minz=1e9f,maxx=-1e9f,maxy=-1e9f,maxz=-1e9f;
+    const gltf360::Mesh& terrain = meshes[0];
+    for (size_t i=0;i<terrain.verts.size();i++){ const gltf360::Vertex& v=terrain.verts[i];
+        if(v.x<minx)minx=v.x; if(v.y<miny)miny=v.y; if(v.z<minz)minz=v.z;
+        if(v.x>maxx)maxx=v.x; if(v.y>maxy)maxy=v.y; if(v.z>maxz)maxz=v.z; }
+    g_world.cx=(minx+maxx)*0.5f; g_world.cy=(miny+maxy)*0.5f; g_world.cz=(minz+maxz)*0.5f;
+    float ext=maxx-minx; if(maxy-miny>ext)ext=maxy-miny; if(maxz-minz>ext)ext=maxz-minz;
+    if(ext<1e-3f) ext=1.0f; g_world.scale = 1.8f/ext;
+
+    for (size_t i=0;i<meshes.size();i++) {
+        DrawItem it; build_item(meshes[i], g_world.cx,g_world.cy,g_world.cz,g_world.scale, it);
+        g_world.items.push_back(it);
+    }
+    g_world.loaded = true;
+    sprintf(msg, "xdkapp: level %d ready (%u meshes)", level, (unsigned)g_world.items.size()); logmsg(msg);
+    return true;
+}
+
+void App::handle_input() {
+#ifdef _XBOX
+    XINPUT_STATE st; memset(&st,0,sizeof(st));
+    if (XInputGetState(0, &st) == ERROR_SUCCESS) {
+        float lx = (float)st.Gamepad.sThumbLX / 32767.0f;
+        float ry = (float)st.Gamepad.sThumbRY / 32767.0f;
+        if (fabs(lx) < 0.2f) lx = 0;
+        if (fabs(ry) < 0.2f) ry = 0;
+        g_cam_yaw += lx * 0.03f;
+        g_cam_pitch += ry * 0.02f;
+        if (g_cam_pitch > 1.2f) g_cam_pitch = 1.2f;
+        if (g_cam_pitch < -1.2f) g_cam_pitch = -1.2f;
+        if (st.Gamepad.wButtons & XINPUT_GAMEPAD_START) running_ = false;
+        if (st.Gamepad.wButtons & XINPUT_GAMEPAD_DPAD_RIGHT) { init_world(g_world.level + 1); }
+        if (st.Gamepad.wButtons & XINPUT_GAMEPAD_DPAD_LEFT) { if (g_world.level>0) init_world(g_world.level - 1); }
+    }
+#else
+    (void)0;
+#endif
+}
+
+void App::frame(float /*dt*/) {
+    float ca = (float)cos(g_cam_yaw), sa = (float)sin(g_cam_yaw);
+    float cp = (float)cos(g_cam_pitch), sp = (float)sin(g_cam_pitch);
+    glViewport(0,0,cfg_.width,cfg_.height);
+    glEnable(GL_DEPTH_TEST); glDepthFunc(GL_LEQUAL); glDepthMask(GL_TRUE);
+    glDisable(GL_BLEND); glDisable(GL_SCISSOR_TEST); glDisable(GL_CULL_FACE);
+    glColorMask(GL_TRUE,GL_TRUE,GL_TRUE,GL_TRUE);
+    glUniform2f(glGetUniformLocation(0,"pixel_offset"),0.0f,0.0f);
+    glUniform1f(glGetUniformLocation(0,"fog_enable"),0.0f);
+    glUniform3f(glGetUniformLocation(0,"fog_colour"),0.0f,0.0f,0.0f);
+    glUniform1f(glGetUniformLocation(0,"alpha_test"),0.0f);
+    glUniform1f(glGetUniformLocation(0,"alpha_ref"),0.0f);
+    glUniform1f(glGetUniformLocation(0,"alpha_keep_failing"),0.0f);
+    glUniform1i(glGetUniformLocation(0,"tex_T0"),0);
+    glClearColor(0.10f,0.12f,0.20f,1.0f); glClearDepth(1.0);
+    glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
+
+    for (size_t mi=0; mi<g_world.items.size(); mi++) {
+        /* apply camera rotation on CPU (shader is pass-through) */
+        DrawItem it = g_world.items[mi];
+        for (size_t i=0;i+9<it.vbo.size(); i+=10) {
+            float x=it.vbo[i+0], y=it.vbo[i+1], z=it.vbo[i+2];
+            /* yaw around Y */
+            float x1=x*ca + z*sa;
+            float z1=-x*sa + z*ca;
+            /* pitch around X */
+            float y2=y*cp - z1*sp;
+            float z2=y*sp + z1*cp;
+            it.vbo[i+0]=x1; it.vbo[i+1]=y2; it.vbo[i+2]=z2*0.3f + 0.5f;
+        }
+        draw_item(it);
+    }
+    glFinish();
+    openrac::d3d9_gl::present();
+}
+
+void App::run() {
+    logmsg("xdkapp: run");
+    int frame_no = 0;
+    while (running_) {
+        handle_input();
+        frame(1.0f/60.0f);
+        frame_no++;
+        if (frame_no==1 || frame_no%300==0) { char msg[64]; sprintf(msg, "xdkapp: frame %d", frame_no); logmsg(msg); }
+#ifdef _XBOX
+        Sleep(16);
+#endif
+    }
+}
+
+void App::shutdown() {
+    g_world = World();
+}
+
+} // namespace xdkapp
