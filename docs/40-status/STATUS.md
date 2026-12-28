@@ -4,65 +4,29 @@ Atualizado em: **2026-12-19**
 
 ## Handoff (retomar daqui)
 
-- **Última sessão:** 2026-12-21 · Sessão 92 (continuação longa): o caminho GPU inteiro no
-  console - presente na GPU, raster Vulkan do replay, glslang-xenon e o par de shaders dentro
-  do subconjunto da xost; mundo 3D compilando para o 360; memória da GPU estabilizada; P31
-  fechado.
-- **Estado:** o port **roda no console** com o desenho na Xenos (raster Vulkan + presente na
-  GPU pela vulkan4xenon), sem crash nas corridas longas depois das correções de memória. O
-  desenho por frame mede 0,5-7,2 ms (P32, dentro do alvo de 16 ms para essa parcela). O M8.2
-  (endianness) está no modelo A e o P31 está fechado. O mundo 3D está ligado ao jogo no build
-  do 360 (`OPENRAC_WORLD_360`), a cena compila para o console e os 10 programas que o nível 0
-  liga passam no `xsc` do host; a leitura dos glTF no console está em ordem de bytes em
-  andamento (cabeçalho e accessors corrigidos; falta um diagnóstico do parse).
+- **Última sessão:** 2026-12-27 · Sessão 94 (XDK smoke compila com XDK real): `d3d9_probe.xex`
+  recompilado com XDK real e `d3d9_gl_smoke.xex` compilado/linkado/imagexex pelo lane
+  `tools/xdk-wine/` (XDK 21256 + VS2010 + WinSDK 7.0A montados em
+  `/media/gabriel/626ACFAE6ACF7CF3/Program Files (x86)`).
+- **Estado:** lane XDK+Wine funcional para compilar com o XDK oficial (Docker+Wine, cl.exe/link.exe/imagexex).
+  Artefatos: `build-xdk-wine/d3d9_probe/d3d9_probe.xex` e `build-xdk-wine/d3d9_gl_smoke/d3d9_gl_smoke.xex`
+  (cópia em `/tmp/opencode/d3d9_gl_smoke.xex`). O backend `tools/port-build/src/gl360/d3d9_gl.{h,cpp}`
+  foi adaptado para compilar no XDK (VS2010/C++03) e expõe os PFNs de `openrac::gl` usados pelo renderer direto.
+  **Não validado no console nesta sessão.** Limitação conhecida: `glReadPixels` do backend D3D9 é stub
+  (retorna zeros; readback real no Xenos/TILED pendente), então o smoke atual não confirma pixel vermelho.
 - **Próximo passo exato:**
-  1. **Mundo no console**: ligar o console na dashboard e subir o XEX de diagnóstico já
-     buildado (o `read_gltf_file` loga os words do cabeçalho e o erro traz o código do
-     `cgltf_result`); puxar o log por FTP (`xboxftp:xboxftp` em 192.168.1.9, pasta
-     `Hdd1/Jogos/OpenRAC - Ratchet & Clank (PAL)`) e fechar a ordem de bytes dos glTF.
-  2. **P33/b**: os 10 programas da cena passam no `xsc`; falta o XEX no console com o mundo
-     desenhando de fato.
-  3. **P31/P32**: fechados os números - a escala saiu da CPU e o desenho está em 0,5-7,2 ms.
+  1. **P34 (validação console):** copiar `build-xdk-wine/d3d9_probe/d3d9_probe.xex` e/ou
+     `build-xdk-wine/d3d9_gl_smoke/d3d9_gl_smoke.xex` ao console e coletar log (`game:\d3d9_probe.log` /
+     `game:\d3d9_gl_smoke.log`) + resultado visual.
+  2. **P34b (D3D9 real):** implementar readback D3D9 real (Resolve/tile) e ampliar o backend para o subset
+     usado pelo renderer do jogo; depois plugar como caminho de renderer no build XDK.
+  3. **Mundo no console (xsdk):** rodar o XEX atual e puxar `default.log` por FTP
+     (`xboxftp:xboxftp@192.168.1.9`, `Hdd1/Jogos/OpenRAC - Ratchet & Clank (PAL)/default.log`) para confirmar
+     o carregamento do mundo glTF após o fix de índices.
   4. Simbolizar faults com
      `~/xsdk-gcc/bin/powerpc-xsdk-elf-addr2line -f -C -e /tmp/opencode/port-build-360b/openrac-rac1-pal 0x....`.
-- **Validação feita nesta máquina (sem console):** `test_soft_raster` (VMX x escalar bit a bit,
-  incluindo alpha test, source scale, filtro, wrap e blends), `test_soft_gl` (incluindo o
-  programa do céu, o stencil e as sombras) e `test_soft_vif` PASS; harness do replay com
-  checksums iguais em `OPENRAC_VMX=0/1`; builds 360, replay, híbrido e PC linkando; `--check-levels` nos 21
-  níveis; frame OpenGL do título capturado sob Xvfb; cena do título desenhada pelo harness em
-  software. Sessão 79: build PC completo (437 arestas) e 27 testes PASS (`sky_chain` skipa:
-  precisa dos dados do jogo); build 360 do jogo linkando com os conversores de endianness
-  novos no caminho big-endian. Sessão 80: PPM do display do replay conferido em 16:9 e 4:3 no
-  harness do PC (bilinear); o XEX de `87550f6` foi empacotado na pasta de jogo. Sessão 81: os
-  cinco testes do caminho de 32 bits no host PASS (e `guest_split`/`memory_elf` no 64 bits);
-  `python3 tools/test_elf2xex.py` 4 testes OK. Sessão 91: o crash do console reproduzido no PC
-  com as leituras de código em big-endian simuladas (a mesma linha `789 functions and 0 global
-  addresses relocated` e o mesmo `func_L00_00244AE0`); depois da correção,
-  `runtime`/`expanded_memory`/`guest_split`/`ee_ops`/`memory_elf`/`rac3_program` PASS no 64 bits,
-  os cinco do runtime PASS no modelo de janelas (`OPENRAC_32BIT=ON`), a corrida do nível 0 no
-  harness sem crash, e o `0003-xsdk-host-gaps.patch` regenerado e conferido contra a árvore. 2ª
-  rodada no console: a linha do programa de nível 0 foi de 0 para 1523 globais (igual ao PC);
-  o crash seguinte (slot de frame gravado nativo) foi corrigido no hostgen - suíte de
-  `port/tools/hostgen` com 535 testes e 0 falhas (5 erros de ambiente do `test_retail`), mais 2
-  testes novos, `rac1-pal_call_abi`/`rac1-pal_host_table` PASS e o nível 0 no harness sem crash
-  depois da mudança. A suíte completa do PC (`ctest`, 239 testes): 232 passam; os 7 que falham
-  são de ambiente e já falhavam antes (`rac2_save`/`rac3_save` sem os dados dos jogos,
-  `xcheck_tool` e o hostgen de `rac1-ntsc`/`rac1-jp` pelo decomp ausente - os symlinks apontam
-  para o decomp PAL -, `env` com o DEBUGGING.md defasado, `mod_binding` com o hook_ids.json do
-  launcher defasado, `editor_runtime_cutscenes`). `test_soft_scale` (a escala nova contra a
-  antiga, todos os pixels iguais) e a medição 37,2 → 7,9 ms (4,7x) no PC. No console: o título
-  de teste da vulkan4xenon passou 570 de 570 checagens. Suíte completa do PC (`ctest`, 239 testes): 232 passam; os 7 que falham são
-  de ambiente e já falhavam antes desta sessão (`rac2_save`/`rac3_save` sem os dados dos jogos,
-  `xcheck_tool` e o hostgen de `rac1-ntsc`/`rac1-jp` pelo decomp ausente - os symlinks apontam
-  para o decomp PAL -, `env` com o DEBUGGING.md defasado, `mod_binding` com o hook_ids.json do
-  launcher defasado, `editor_runtime_cutscenes`). Sessão 92: `openrac-rac1-pal` linka no PC e no
-  360 com o presente na GPU; o harness do replay roda 600 frames (58/s); o `xsc` do host aceita
-  os dois shaders do presente; o teste `vk_gl` (backend Vulkan de `openrac::gl`, `-DOPENRAC_VK_GL=ON`)
-  PASS no lavapipe, o `direct_vk` (o DirectRenderer real sobre ele) PASS, e o `vk_gl.cpp` compila
-  para `powerpc-xsdk-elf` contra a vulkan4xenon.
-- **Bloqueio:** nenhum de build; os de semântica estão em P13/P21. O ganho do VMX no console
-  segue sem medição (precisa de uma corrida com `OPENRAC_VMX=0`).
-- **Ambiente:** Linux Mint 22.2 (Ubuntu 24.04), `remux-server`, 4 núcleos.
+- **Bloqueio:** readback D3D9 real (Xenos tiled/Resolve) pendente para smoke visual completo; P13/P21 semânticos.
+- **Ambiente:** Linux Mint 22.2 (Ubuntu 24.04), `remux-server`, 4 núcleos, Docker/Wine presentes.
   Toolchain xsdk em `~/xsdk-gcc` (GCC 15.3.0); árvore do xsdk em
   `out/work/xsdk`; clone do xsdk em `/tmp/opencode/refs/xsdk`; decomp em
   `/tmp/opencode/refs/rac1-decomp`, ligada por symlink em `games/rac1/decomp` e
@@ -82,6 +46,12 @@ Atualizado em: **2026-12-19**
   -DOPENRAC_ENHANCED_RENDERING=OFF`; no harness do M11: `-DOPENRAC_PORT_WINDOW=ON
   -DOPENRAC_SOFT_GL=ON -DOPENRAC_ENHANCED_RENDERING=OFF -DOPENRAC_VULKAN=OFF`;
   os `-include` cobrem headers que a newlib do 360 não puxa sozinha).
+  no 360 `libvulkan4xenon.a` em `out/work/vulkan4xenon/xsdk`; shader pack do replay em
+  `out/work/replay-shaders/vk360.spv.bin` + `vk360.meta.h` (gerado por
+  `out/work/glslang-xenon/install-xenon/bin/xsc` de `tools/port-build/src/shaders/*vk360*`).
+  Lane XDK oficial (opt-in): `tools/xdk-wine/` (Docker+Wine) — saída em `build-xdk-wine/`.
+- **Referências:** `/tmp/opencode/refs` (restaurar com `tools/fetch-references.sh`);
+  referência local Omni360 em `/home/gabriel/Documentos/Omni360/`.
 - **Patches aplicados em `port/` agora (reverter quando não precisar):**
   `tools/port-build/patches/0001-skip-parity-with-one-decomp.patch`,
   `0002-allow-32bit-build.patch` e `0003-xsdk-host-gaps.patch`

@@ -1,5 +1,15 @@
 # Devlog
 
+## 2026-12-27 (sessao 94) — XDK D3D9 smoke compila (lane oficial XDK+Wine)
+
+- Confirmado XDK real montado em `/media/gabriel/626ACFAE6ACF7CF3/Program Files (x86)` (XDK 21256 + VS2010 + WinSDK 7.0A).
+- `d3d9_probe` (XDK puro) recompilado com XDK real: **OK** (`build-xdk-wine/d3d9_probe/d3d9_probe.xex`).
+- `d3d9_gl_smoke` (backend `tools/port-build/src/gl360/d3d9_gl.{h,cpp}` + `test_direct_d3d9.cpp`) compilado/linkado/imagexex com XDK real: **OK** (`build-xdk-wine/d3d9_gl_smoke/d3d9_gl_smoke.xex`, copiado para `/tmp/opencode/d3d9_gl_smoke.xex`).
+- Fixes para compilar no cl.exe/CRT do XDK (VS2010/C++03): `d3d9_gl.cpp` deixou de usar headers STL problemáticos no XDK (`<cmath>` via CRT), trocou `nullptr/auto/brace-init/raw string/using-alias` por C++03, e adicionou bind explícito dos PFNs de `openrac::gl`.
+- `d3d9_gl.h` ajustado para C++03 (`namespace openrac { namespace d3d9_gl { ... } }`, `stdint.h`).
+- Compat de build versionado em `tools/xdk-wine/compat/` (shim `cmath` + `renderer/gl/gl.h` compat C++03 para o XDK); `run.sh` monta automaticamente em `/xdk-compat`; `build.py` prioriza `/xdk-compat` e não injeta `port/renderer` (evita conflito com `renderer/math.h`).
+- Limitação atual do smoke: `glReadPixels` no backend D3D9 é stub (retorna zeros; readback real no Xenos/TILED ainda pendente), então o teste de pixel vermelho do smoke **não** deve passar no console até implementar readback/Resolve correto.
+
 ## 2026-12-15 · Sessão 1 — Fundação e referências Xbox 360
 
 ### Objetivo
@@ -2916,3 +2926,99 @@ Os accessors do glTF têm a mesma ordem de bytes do cabeçalho: `scene/gltf_read
 com as conversões do cgltf, mas com os componentes na ordem do host (no PC ele simplesmente
 chama o cgltf). Os 19 usos do `level.cpp` e do `prop_rig.cpp` passaram por ele. O mundo no host
 segue idêntico (68808). XEX reempacotado (32.194.560 bytes) e subido ao console por FTP.
+
+### O glTF no console: o GLB desmontado na carga (sessão 92)
+
+O XEX de diagnóstico (com o cabeçalho do GLB trocado e os accessors lidos na ordem do host) foi
+ao console. O log mostrou o cabeçalho certo (`46546c67 00000002 0003fdac 00001768`), os blocos
+do JSON com os mesmos hashes do arquivo no PC, e o JSON sozinho parseando (`result 0`) em todas
+as tentativas - mas o mesmo JSON pelo caminho GLB do cgltf falhava (`invalid_json`, e mais tarde
+`invalid_gltf`), de forma não determinística. Ou seja: os bytes chegam certos à memória do
+console e o problema é o wrapper GLB do cgltf em host big-endian (ele lê as palavras do
+cabeçalho por memcpy e assume little-endian em todo lugar).
+
+A correção: `read_glb_chunks` (scene/gltf_read.h) monta as palavras do cabeçalho byte a byte, na
+ordem little-endian do arquivo, e o `open_gltf` desmonta o GLB na carga - o chunk JSON é
+parseado como um `.gltf` e o chunk BIN vira o buffer (`cgltf_data.bin`), com os bytes vivos até
+o `cgltf_free` pelo `file_release`. Esse caminho passou a ser o único, em qualquer host: o PC
+roda exatamente o mesmo código que o console, e o caminho GLB do cgltf deixa de existir no port.
+
+Validação no PC:
+- `gltf_read` (novo): o leitor de chunks contra a leitura do próprio cgltf do mesmo GLB
+  sintético, e os accessors com a troca de bytes forçada contra o cgltf, bit a bit;
+- `gltf_levels` (novo): todos os glTF dos 21 níveis exportados pelo `open_gltf` real, com cada
+  accessor lido nas duas ordens - 6042 arquivos, 764.147 accessors, 60.167.915 elementos, zero
+  divergências (o teste skipa sem os dados do jogo);
+- o `world_vk` no nível 0 desenha o PPM idêntico ao de antes da mudança (68808 acesos).
+- o `world_vk` nos 21 níveis exportados: todos desenham (nível 0: 68808 acesos, nível 99:
+  118294, nível 1: 126086, ...); só o nível 98 sai todo preto - uma cena pequena (2,2 MB) em que
+  a câmera heurística do harness não enquadra nada, e cuja carga de arquivos passa no
+  `gltf_levels`.
+
+### A build completa e a suíte do PC (sessão 92)
+
+- `water_host` não linkava: faltava `MATH` (libm) na declaração do teste - o `water.c` do rac1
+  chama `fmaxf`/`fminf`. Corrigido em `Window.cmake`; o teste passa.
+- O build de janela com `OPENRAC_VK_GL=ON` não é autocontido: o `gl.cpp` sai do
+  `openrac_renderer` (o backend Vulkan o substitui no replay) e os testes da janela não ligam
+  esse backend, então ~50 alvos ficam sem a tabela `openrac::gl`. A suíte foi rodada com
+  `OPENRAC_VK_GL=OFF` (os testes `vk_gl`/`direct_vk` seguem no `port-build-world`, que é o build
+  do replay/mundo).
+- Suíte completa nessa configuração (385 testes): 369 passam (96%), 47 skip e 16 falhas:
+  - as 7 de ambiente já conhecidas (`rac2_save`/`rac3_save` sem os dados, `xcheck_tool`, o
+    hostgen de `rac1-ntsc` pelo decomp ausente, `env`, `mod_binding`, `editor_runtime_cutscenes`);
+  - os 2 testes de água de GPU que não compilam (`water_gpu`: `wgl::GL_PIXEL_UNPACK_BUFFER`
+    não declarado; `water_mesh_gpu`: `vkgl::submission_counters` sem o renderer Vulkan, que
+    este build não liga);
+  - `water_bake` (o import do Python falha), `pack_pictures` (o rasterizador SVG aceita um SVG
+    vazio que o teste espera recusado), `renderer_texture` (segfault), `keyboard_mouse_load`
+    (segfault do SDL sem display), os pins `renderer_textures_pin`/`renderer_rest_pin`/`scene_pin`
+    (divergência de golden; no `scene_pin` o backtrace mostra o parse do bloco de sombra do moby,
+    não o glTF).
+Nada disso é regressão desta sessão: o caminho do glTF e do mundo está coberto pelo `gltf_read`,
+`gltf_levels` e `world_vk`, todos PASS.
+
+### O glTF no console: os índices da validação (sessão 92)
+
+O XEX com a carga nova foi ao console: o `sky.glb` passou, e o erro mudou para `terrain.glb is
+not valid glTF`. É o `cgltf_validate`: ele acha o maior índice lendo os índices como palavras do
+host (little-endian no arquivo), o que num host big-endian dá um limite absurdo e reprova o
+arquivo. Correção: `swap_mesh_indices` (scene/gltf_read.h) reverte os índices das primitivas no
+lugar ao redor da validação (uma vez por accessor, mesmo compartilhado por primitivas) e os
+restaura depois; o erro de validação agora traz o código do resultado. O teste `gltf_read`
+confere que o swap acontece uma vez por accessor e que duas chamadas restauram os bytes, e o
+`gltf_levels` (6042 arquivos, 60.167.915 elementos) e o `world_vk` do nível 0 (PPM idêntico,
+68808 acesos) seguem PASS; o build 360 linka.
+
+## 2026-12-22 · Sessão 93 — lane XDK oficial (Wine) para D3D9
+
+### Objetivo
+- Aprender como o Omni360 usa o XSDK/XDK oficial no Linux e implementar no projeto um lane para contornar as limitações do xsdk livre (ex.: renderer DirectX).
+
+### O que foi feito
+- Inspecionado `/home/gabriel/Documentos/Omni360/` (`COMPILING.md`, `tools/build_linux.py`): o Omni360 **não usa Docker**; compila no Linux rodando os binários do XDK oficial 21256 (`cl.exe`, `link.exe`, `lib.exe`, `imagexex.exe`, `Bundler.exe`) sob **Wine**, replicando a solution VS2010 em Python. Inclui XDK+VS2010+WinSDK 7.0A, força `xbox_intellisense_platform.h`, copia `bin/win32` para um shim e aplica patch nos exports de versão do `mspdbXX.dll` (quirk de RPC/PDB no Wine), exige `ntlm_auth` (winbind). Linka libs reais (`d3d9.lib`, `d3dx9.lib`, `xgraphics.lib`, `xboxkrnl.lib`, ...). Isso dá D3D9/XAudio2/XUI/XNet reais.
+- Criado o lane opt-in `tools/xdk-wine/`: `Dockerfile` (ubuntu 22.04 + wine/wine32/wine64 + winbind + python3; `wineboot` no build), `build.py` (modelo do Omni360: resolve XDK/VS/SDK, shim+patch mspdb, compile/link/imagexex via wine), `run.sh` (monta repo + XDK/VS/SDK read-only; monta `/media,/mnt`), `README.md`. Sintaxe validada (`py_compile` + `bash -n`).
+- Probe D3D9 mínimo `tools/xdk-wine/samples/d3d9_probe/` (`main.cpp` + `xex.xml`): `Direct3DCreate9` → `CreateDevice` 1280x720 → clear/present azul, log em `game:\d3d9_probe.log`, sai por botão. Primeiro artefato para provar D3D9 real no hardware.
+- ADR-014 (`docs/50-decisoes/ADR-014-LANE-XDK-WINE-D3D9.md`): lane XDK+Wine opt-in, XDK fornecido pelo dev (nunca versionado), xsdk/libxenon permanece padrão (evolui ADR-005 de "só referência" para "referência + lane opt-in").
+- `docs/20-referencias/SOURCES.md`: registrada a referência local Omni360 (inspeção).
+
+### Descobertas
+- O desbloqueio de D3D9 real no Linux não é Docker: é o XDK oficial sob Wine. Docker aqui é só invólucro reprodutível.
+- Confirma o precedente já registrado (S14 bt3xbx / ADR-005) com um exemplo local concreto (Omni360) cujo `build_linux.py` é diretamente reaproveitável como modelo.
+- MCPs do projeto (`.opencode/opencode.json`: memory, filesystem-proxy, sequential-thinking) verificados: os três iniciam em stdio sem erro reproduzido (`npx`/node ok; `/tmp/opencode/refs` existe). O proxy de filesystem existe para expor `/tmp/opencode/refs` além do workspace (limitação de roots do OpenCode).
+
+### Decisões
+- ADR-014: coexistência de lanes — xsdk padrão aberto; XDK+Wine opt-in para APIs XDK reais (D3D9 primeiro).
+
+### Pendências
+- P34 (nova): validar o lane no host com um XDK real montado (`./tools/xdk-wine/run.sh --sample d3d9_probe`), rodar `d3d9_probe.xex` no console e confirmar log/clear azul.
+- P34b: implementar o backend D3D9 real do renderer do port (`port/renderer/d3d9_xdk/` ou equivalente) compilado por este lane, mapeando o contrato do `renderer/gl`/`vk_gl`.
+- P33/P26/P13/P22/P30/P32 seguem (renderer/performance/validação console).
+
+### Continuação (sessão 93, após liberar disco)
+- Disco encheu durante `docker build` da imagem XDK (build morto; `docker system prune -af --volumes` liberou ~20 GB).
+- Esqueleto do backend DirectX renderer: `tools/port-build/src/gl360/d3d9_gl.{h,cpp}` (GL sobre D3D9/XDK: device/clear/state/texture/buffer/readback; draw/shader mapping TODO) + `test_direct_d3d9.cpp` (smoke clear+readback). Alvo `d3d9_gl_smoke` no `tools/xdk-wine/build.py`. Não compilado (sem XDK montado).
+- `d3d9_gl.cpp` evoluído de stub para bring-up do direct renderer: decodificação de atributos de vértice (pos/stq/cor/fog), `glDrawArrays` (TRIANGLELIST) com `DrawPrimitiveUP`, programa HLSL embutido (vs/ps 3.0) compilado em runtime via `D3DXCompileShader` cobrindo o subconjunto do `direct.vert/frag` (cor/textura/modulação/fog/alpha test/source scale básico), mapeamento de uniforms do direct renderer. Ainda falta: `glDrawElements`, variantes completas do `direct.frag` (distance field/sharpen/upscale/composite/material), e validação de compilação com o XDK montado.
+- `d3d9_gl.cpp`: `glDrawElements` (indexado, expansão para triangle list), suporte a TRIANGLE_STRIP/FAN, correção do mapeamento de uniforms (slots por loc*4), `fill_vertex` comum. Ainda depende de compilação/validação com XDK real (P34/P34b).
+- Validação estrutural (sem XDK): `d3d9_gl.cpp` e `test_direct_d3d9.cpp` compilam como objeto C++ com um mock mínimo de headers D3D9/XTL (`-D_XBOX`), confirmando tipos/assinaturas/ponteiros PFN do `openrac::gl` e namespace. Erros restantes esperados só contra o XDK real (assinatura 360 de `D3DXCompileShader`/Resolve/formatos).
+- Docker image `rac360-xdk-wine:latest` construída com sucesso (wine/ntlm_auth/python3 presentes); `build.py` dentro do container falha de forma limpa sem XDK montado ("XDK not found..."). Lane validada de ponta a ponta exceto compilação XDK real.

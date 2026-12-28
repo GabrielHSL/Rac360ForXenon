@@ -68,3 +68,7 @@ Análise detalhada: `ANALISE-2026-12-15.md`.
   sem assets do jogo: só código (GPL-3.0-or-later, `port/README.md`). Para atualizar,
   copiar de novo do clone pinado em `references/OpenRAC/port`. Nosso trabalho fica
   em `platform/` e `tools/`, não em `port/`.
+
+## Recebidas em 2026-12-22
+
+- **Omni360** (referência local, inspecionada; não vendorizada): `/home/gabriel/Documentos/Omni360/` (repo local). Dashboard/homebrew Xbox 360 (XDK). Relevância: prova o build Linux do XDK oficial sob Wine (`tools/build_linux.py`: `cl/link/lib/imagexex/Bundler` via Wine, shim mspdb, `ntlm_auth`/winbind; linka `d3d9.lib`/xgraphics/XAudio2 reais) — modelo direto para o lane `tools/xdk-wine/`. Licença: ver repo original; não copiar código proprietário do XDK.
