@@ -105,20 +105,40 @@ int main() {
         "game:\\port\\pal\\level_00\\shrubs\\shrub_500.glb",
     };
     int drawn = 0;
-    for (int i=0;i<6;i++) {
+    /* Pass 1: load terrain and compute its bounds for shared frame */
+    gltf360::Mesh terrain; char terrErr[256]; terrErr[0]=0;
+    bool hasTerrain = gltf360::load_first_mesh(files[0], terrain, terrErr, sizeof(terrErr));
+    char msg[320]; sprintf(msg, "level00: %s => %s (%u v, %u i)", files[0], hasTerrain?"ok":"FAIL", (unsigned)terrain.verts.size(), (unsigned)terrain.indices.size());
+    append_log(msg);
+    if (terrErr[0]) { sprintf(msg, "level00: %s", terrErr); append_log(msg); }
+
+    float tcx=0,tcy=0,tcz=0,tsc=1.0f;
+    if (hasTerrain && !terrain.verts.empty()) {
+        float minx=1e9f,miny=1e9f,minz=1e9f,maxx=-1e9f,maxy=-1e9f,maxz=-1e9f;
+        for (size_t i=0;i<terrain.verts.size();i++){ const gltf360::Vertex& v=terrain.verts[i];
+            if(v.x<minx)minx=v.x; if(v.y<miny)miny=v.y; if(v.z<minz)minz=v.z;
+            if(v.x>maxx)maxx=v.x; if(v.y>maxy)maxy=v.y; if(v.z>maxz)maxz=v.z; }
+        tcx=(minx+maxx)*0.5f; tcy=(miny+maxy)*0.5f; tcz=(minz+maxz)*0.5f;
+        float ext=maxx-minx; if(maxy-miny>ext)ext=maxy-miny; if(maxz-minz>ext)ext=maxz-minz;
+        if(ext<1e-3f) ext=1.0f; tsc = 1.8f/ext;
+        /* draw terrain */
+        DrawItem it; it.vbo.resize(terrain.verts.size()*10);
+        for(size_t i=0;i<terrain.verts.size();i++){ const gltf360::Vertex& v=terrain.verts[i]; float* d=&it.vbo[i*10];
+            d[0]=(v.x-tcx)*tsc; d[1]=(v.y-tcy)*tsc; d[2]=(v.z-tcz)*tsc+0.5f; d[3]=v.u; d[4]=v.v; d[5]=v.w; d[6]=v.r; d[7]=v.g; d[8]=v.b; d[9]=v.a; }
+        it.ibo = terrain.indices; draw_item(it); drawn++;
+    }
+
+    /* Pass 2: load other meshes and place them in same terrain space */
+    for (int i=1;i<6;i++) {
         gltf360::Mesh m; char err[256]; err[0]=0;
         bool ok = gltf360::load_first_mesh(files[i], m, err, sizeof(err));
-        char msg[320]; sprintf(msg, "level00: %s => %s (%u v, %u i)", files[i], ok?"ok":"FAIL", (unsigned)m.verts.size(), (unsigned)m.indices.size());
+        sprintf(msg, "level00: %s => %s (%u v, %u i)", files[i], ok?"ok":"FAIL", (unsigned)m.verts.size(), (unsigned)m.indices.size());
         append_log(msg);
-        if (err[0]) { sprintf(msg, "level00: %s", err); append_log(msg); }
         if (ok && !m.verts.empty()) {
-            DrawItem it;
-            /* place terrain big/center, objects offset around */
-            float sc = (i==0) ? 1.8f : 0.35f;
-            float ox = (i==0) ? 0.0f : (-0.6f + 0.3f*i);
-            float oy = (i==0) ? 0.0f : (-0.2f + 0.05f*i);
-            float oz = (i==0) ? 0.6f : 0.4f;
-            if (build_item(m, ox, oy, oz, sc, it)) { draw_item(it); drawn++; }
+            DrawItem it; it.vbo.resize(m.verts.size()*10);
+            for(size_t j=0;j<m.verts.size();j++){ const gltf360::Vertex& v=m.verts[j]; float* d=&it.vbo[j*10];
+                d[0]=(v.x-tcx)*tsc; d[1]=(v.y-tcy)*tsc; d[2]=(v.z-tcz)*tsc+0.5f; d[3]=v.u; d[4]=v.v; d[5]=v.w; d[6]=v.r; d[7]=v.g; d[8]=v.b; d[9]=v.a; }
+            it.ibo = m.indices; draw_item(it); drawn++;
         }
     }
     glFinish();
@@ -127,7 +147,7 @@ int main() {
     int pts[5][2]={{W/2,H/2},{W/2-200,H/2},{W/2+200,H/2},{W/2,H/2-150},{W/2,H/2+150}};
     for(int i=0;i<5;i++){ glReadPixels(pts[i][0],pts[i][1],1,1,GL_RGBA,GL_UNSIGNED_BYTE,px); if(!(px[0]==26&&px[1]==31&&px[2]==51)) nonbg++; }
     uint8_t center[4]={0,0,0,0}; glReadPixels(W/2,H/2,1,1,GL_RGBA,GL_UNSIGNED_BYTE,center);
-    char msg[192]; sprintf(msg,"d3d9_gl_level00: center rgba=(%u,%u,%u,%u) nonbg=%d/5 drawn=%d",(unsigned)center[0],(unsigned)center[1],(unsigned)center[2],(unsigned)center[3],nonbg,drawn);
+    sprintf(msg,"d3d9_gl_level00: center rgba=(%u,%u,%u,%u) nonbg=%d/5 drawn=%d",(unsigned)center[0],(unsigned)center[1],(unsigned)center[2],(unsigned)center[3],nonbg,drawn);
     append_log(msg);
     append_log((drawn>0 && nonbg>0) ? "d3d9_gl_level00: PASS" : "d3d9_gl_level00: FAIL");
     append_log("d3d9_gl_level00: done");
