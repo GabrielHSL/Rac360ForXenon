@@ -4,8 +4,8 @@ Atualizado em: **2026-12-19**
 
 ## Handoff (retomar daqui)
 
-- **Última sessão:** 2026-12-28 · Sessão 95: P34b avanço (fatia C++03 + meshes reais no D3D9) e alinhamento do worktree `port/`.
-  Commits enviados para `origin/main`: `194d07a`, `49fafe1`, `de2b38f`, `143fa09`, `49a4f62`, `ada0279`, `0c56cee`, `0e33a7c`, `57b99cc`, `2b13375`, `0be6360`, `aa64937`, `558fed4`, `481a98a`, `c06df4a`, `7d31994`, `454ddc4`.
+- **Última sessão:** 2026-12-28 · Sessão 95 (autônoma 8h): P34b + mundo xsdk. Commits: `194d07a`..`3da451b` (ver `git log --oneline`).
+  Handoff hora 2: xsdk XEX rebuildado 2x (GL state baseline + fallback de paths); `d3d9_gl_worldframe.xex` e `d3d9_gl_level00.xex` compilados (terrain+ties+shrubs, loader C++03 BE-safe, CreateFileA). Watcher FTP background ativo para upload automático quando console voltar.
 - **Estado:** worktree `port/` **alinhado** com `HEAD + 0001 + 0002 + 0003` (verificado aplicando patches em HEAD limpo e diffando; só `__pycache__` difere). XDK lane validada no console: probe/smoke/red/tex/mesh/scene PASS. `gs_state_360` (C++03, blend/alpha/depth/scissor/tex) compila no XDK. Smoke `d3d9_gl_levelmesh` (geometria real de shrubs `level_00` embutida) **desenhou no console** (visual confirmado; v2 log `nonbg=5/5 PASS`); `d3d9_gl_levelmany` (13 meshes) compila/enviado mas ainda FAIL por posicionamento (`nonbg=0/5`) — pipeline D3D9/GL ok, layout do conjunto a ajustar.
   xsdk 360 rebuildado em `/tmp/opencode/port-build-360b` com fix glTF big-endian + logging `world_draw` + baseline GL state: XEX `/tmp/opencode/default-glfix-20261228.xex` (`0x4F520001`). **Novo (D3D9/world real):** `gltf_load_360` (C++03, cgltf, GLB LE manual + swap índices BE) carrega `terrain.glb` level_00 no PC (24300 verts/73560 idx). Smokes XDK compilados: `d3d9_gl_worldframe.xex` (carrega terrain/shrub do `game:`) e `d3d9_gl_level00.xex` (terrain+ties+shrubs). Upload pendente (console FTP fora da rota; watcher em background tenta reenviar).
 - **Próximo passo exato:**
