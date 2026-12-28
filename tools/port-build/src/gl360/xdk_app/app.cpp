@@ -31,7 +31,13 @@ static void logmsg(const char* msg) {
 #endif
 }
 
-struct DrawItem { std::vector<float> vbo; std::vector<unsigned short> ibo; };
+struct DrawItem {
+    std::vector<float> base; /* x,y,z,s,t,q,r,g,b,a in world-normalized space */
+    std::vector<unsigned short> ibo;
+    GLuint vbo;
+    GLuint ebo;
+    DrawItem(): vbo(0), ebo(0) {}
+};
 
 struct World {
     std::vector<DrawItem> items;
@@ -47,20 +53,59 @@ static float g_cam_pitch = 0.2f;
 static float g_cam_dist = 1.0f;
 
 static void build_item(const gltf360::Mesh& m, float tcx,float tcy,float tcz,float tsc, DrawItem& it) {
-    it.vbo.resize(m.verts.size()*10);
-    for(size_t i=0;i<m.verts.size();i++){ const gltf360::Vertex& v=m.verts[i]; float* d=&it.vbo[i*10];
-        float x=(v.x-tcx)*tsc, y=(v.y-tcy)*tsc, z=(v.z-tcz)*tsc;
-        d[0]=x; d[1]=y; d[2]=z; d[3]=v.u; d[4]=v.v; d[5]=v.w; d[6]=v.r; d[7]=v.g; d[8]=v.b; d[9]=v.a; }
+    it.base.resize(m.verts.size()*10);
+    for(size_t i=0;i<m.verts.size();i++){ const gltf360::Vertex& v=m.verts[i]; float* d=&it.base[i*10];
+        d[0]=(v.x-tcx)*tsc; d[1]=(v.y-tcy)*tsc; d[2]=(v.z-tcz)*tsc;
+        d[3]=v.u; d[4]=v.v; d[5]=v.w; d[6]=v.r; d[7]=v.g; d[8]=v.b; d[9]=v.a; }
     it.ibo = m.indices;
+    if (it.vbo) { glDeleteBuffers(1,&it.vbo); it.vbo=0; }
+    if (it.ebo) { glDeleteBuffers(1,&it.ebo); it.ebo=0; }
+    glGenBuffers(1,&it.vbo); glGenBuffers(1,&it.ebo);
+    glBindBuffer(GL_ARRAY_BUFFER,it.vbo);
+    glBufferData(GL_ARRAY_BUFFER,(GLsizeiptr)(it.base.size()*sizeof(float)),&it.base[0],GL_STATIC_DRAW);
+    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER,it.ebo);
+    glBufferData(GL_ELEMENT_ARRAY_BUFFER,(GLsizeiptr)(it.ibo.size()*sizeof(unsigned short)),&it.ibo[0],GL_STATIC_DRAW);
 }
 
-static void draw_item(const DrawItem& it) {
-    if (it.vbo.empty() || it.ibo.empty()) return;
-    GLuint vbo=0,ebo=0; glGenBuffers(1,&vbo); glGenBuffers(1,&ebo);
-    glBindBuffer(GL_ARRAY_BUFFER,vbo);
-    glBufferData(GL_ARRAY_BUFFER,(GLsizeiptr)(it.vbo.size()*sizeof(float)),&it.vbo[0],GL_STATIC_DRAW);
-    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER,ebo);
-    glBufferData(GL_ELEMENT_ARRAY_BUFFER,(GLsizeiptr)(it.ibo.size()*sizeof(unsigned short)),&it.ibo[0],GL_STATIC_DRAW);
+static void draw_item(const DrawItem& it, const float* viewproj /*16 floats, col-major not used; we do CPU transform*/) {
+    if (it.base.empty() || it.ibo.empty() || !it.vbo || !it.ebo) return;
+    (void)viewproj;
+    /* CPU transform: build temp VBO with camera+projection baked */
+    /* Caller already filled a global temp; but simpler: transform in place into temp vector */
+}
+
+static void draw_item_transformed(const DrawItem& it, float yaw, float pitch, float aspect) {
+    if (it.base.empty() || it.ibo.empty() || !it.vbo || !it.ebo) return;
+    std::vector<float> tmp(it.base.size());
+    float ca=(float)cos(yaw), sa=(float)sin(yaw);
+    float cp=(float)cos(pitch), sp=(float)sin(pitch);
+    const float fov = 1.0f / (float)tan(60.0f * 3.14159265f / 360.0f);
+    const float nearp = 0.05f, farp = 20.0f;
+    for (size_t i=0;i+9<it.base.size(); i+=10) {
+        float x=it.base[i+0], y=it.base[i+1], z=it.base[i+2];
+        /* yaw around Y */
+        float x1=x*ca + z*sa;
+        float z1=-x*sa + z*ca;
+        /* pitch around X */
+        float y2=y*cp - z1*sp;
+        float z2=y*sp + z1*cp;
+        /* move forward */
+        z2 = z2 + 0.8f;
+        /* perspective projection (CPU) -> clip-like for pass-through shader */
+        float px = x1 * (fov / aspect);
+        float py = y2 * fov;
+        /* depth mapped to 0..1 range for D3D9 */
+        float pz = (z2 - nearp) / (farp - nearp);
+        if (pz < 0.0f) pz = 0.0f; if (pz > 1.0f) pz = 1.0f;
+        /* perspective divide approximation: scale by 1/z */
+        float w = z2; if (w < 0.05f) w = 0.05f;
+        tmp[i+0]=px / w; tmp[i+1]=py / w; tmp[i+2]=pz;
+        tmp[i+3]=it.base[i+3]; tmp[i+4]=it.base[i+4]; tmp[i+5]=it.base[i+5];
+        tmp[i+6]=it.base[i+6]; tmp[i+7]=it.base[i+7]; tmp[i+8]=it.base[i+8]; tmp[i+9]=it.base[i+9];
+    }
+    glBindBuffer(GL_ARRAY_BUFFER,it.vbo);
+    glBufferData(GL_ARRAY_BUFFER,(GLsizeiptr)(tmp.size()*sizeof(float)),&tmp[0],GL_DYNAMIC_DRAW);
+    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER,it.ebo);
     const GLsizei stride = 10*sizeof(float);
     glEnableVertexAttribArray(0); glVertexAttribPointer(0,3,GL_FLOAT,GL_FALSE,stride,(const void*)0);
     glEnableVertexAttribArray(1); glVertexAttribPointer(1,3,GL_FLOAT,GL_FALSE,stride,(const void*)(3*sizeof(float)));
@@ -70,7 +115,6 @@ static void draw_item(const DrawItem& it) {
     glUniform1f(glGetUniformLocation(0,"tfx"),0.0f);
     glUniform1f(glGetUniformLocation(0,"tex_alpha_scale"),1.0f);
     glDrawElements(GL_TRIANGLES,(GLsizei)it.ibo.size(),GL_UNSIGNED_SHORT,(const void*)0);
-    glDeleteBuffers(1,&vbo); glDeleteBuffers(1,&ebo);
 }
 
 App::App() : running_(false) {}
@@ -155,8 +199,6 @@ void App::handle_input() {
 }
 
 void App::frame(float /*dt*/) {
-    float ca = (float)cos(g_cam_yaw), sa = (float)sin(g_cam_yaw);
-    float cp = (float)cos(g_cam_pitch), sp = (float)sin(g_cam_pitch);
     glViewport(0,0,cfg_.width,cfg_.height);
     glEnable(GL_DEPTH_TEST); glDepthFunc(GL_LEQUAL); glDepthMask(GL_TRUE);
     glDisable(GL_BLEND); glDisable(GL_SCISSOR_TEST); glDisable(GL_CULL_FACE);
@@ -171,20 +213,9 @@ void App::frame(float /*dt*/) {
     glClearColor(0.10f,0.12f,0.20f,1.0f); glClearDepth(1.0);
     glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
 
+    float aspect = (float)cfg_.width / (float)(cfg_.height > 0 ? cfg_.height : 1);
     for (size_t mi=0; mi<g_world.items.size(); mi++) {
-        /* apply camera rotation on CPU (shader is pass-through) */
-        DrawItem it = g_world.items[mi];
-        for (size_t i=0;i+9<it.vbo.size(); i+=10) {
-            float x=it.vbo[i+0], y=it.vbo[i+1], z=it.vbo[i+2];
-            /* yaw around Y */
-            float x1=x*ca + z*sa;
-            float z1=-x*sa + z*ca;
-            /* pitch around X */
-            float y2=y*cp - z1*sp;
-            float z2=y*sp + z1*cp;
-            it.vbo[i+0]=x1; it.vbo[i+1]=y2; it.vbo[i+2]=z2*0.3f + 0.5f;
-        }
-        draw_item(it);
+        draw_item_transformed(g_world.items[mi], g_cam_yaw, g_cam_pitch, aspect);
     }
     glFinish();
     openrac::d3d9_gl::present();
