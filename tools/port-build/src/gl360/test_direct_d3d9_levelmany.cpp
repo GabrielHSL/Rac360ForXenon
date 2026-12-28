@@ -22,8 +22,11 @@ static void append_log(const char* msg){
 }
 static void draw(const float* verts,int vcount,const unsigned short* idx,int icount){
     using namespace openrac::gl;
+    /* push into positive Z so D3D9 clip keeps it (shader passes Z through). */
+    float tmp[10*256]; if(vcount>256) vcount=256;
+    for(int i=0;i<vcount;i++){ const float* s=verts+i*10; float* d=tmp+i*10; d[0]=s[0]; d[1]=s[1]; d[2]=s[2]+0.8f; d[3]=s[3]; d[4]=s[4]; d[5]=s[5]; d[6]=s[6]; d[7]=s[7]; d[8]=s[8]; d[9]=s[9]; }
     GLuint vbo=0,ebo=0; glGenBuffers(1,&vbo); glGenBuffers(1,&ebo);
-    glBindBuffer(GL_ARRAY_BUFFER,vbo); glBufferData(GL_ARRAY_BUFFER,(GLsizeiptr)(vcount*10*sizeof(float)),verts,GL_STATIC_DRAW);
+    glBindBuffer(GL_ARRAY_BUFFER,vbo); glBufferData(GL_ARRAY_BUFFER,(GLsizeiptr)(vcount*10*sizeof(float)),tmp,GL_STATIC_DRAW);
     glBindBuffer(GL_ELEMENT_ARRAY_BUFFER,ebo); glBufferData(GL_ELEMENT_ARRAY_BUFFER,(GLsizeiptr)(icount*sizeof(unsigned short)),idx,GL_STATIC_DRAW);
     const GLsizei stride=10*sizeof(float);
     glEnableVertexAttribArray(0); glVertexAttribPointer(0,3,GL_FLOAT,GL_FALSE,stride,(const void*)0);
