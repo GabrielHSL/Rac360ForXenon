@@ -301,7 +301,25 @@ void glTexImage2D(GLenum, GLint, GLint, GLsizei width, GLsizei height, GLint, GL
     if(FAILED(g().dev->CreateTexture(width,height,1,0,fmt,D3DPOOL_DEFAULT,&t.tex,NULL))) { dbg("CreateTexture failed"); return; }
     if(data){ D3DLOCKED_RECT lr; if(SUCCEEDED(t.tex->LockRect(0,&lr,NULL,0))){ const uint8_t* src=(const uint8_t*)data; for(int y=0;y<height;++y){ uint8_t* dst=(uint8_t*)lr.pBits + y*lr.Pitch; for(int x=0;x<width;++x){ const uint8_t* p=src+(y*width+x)*4; /* LIN_A8R8G8B8 bytes in 360 big-endian memory: [A,R,G,B] */ dst[x*4+0]=p[3]; dst[x*4+1]=p[0]; dst[x*4+2]=p[1]; dst[x*4+3]=p[2]; } } t.tex->UnlockRect(0); } else { dbg("Texture LockRect failed"); } }
 }
-void glTexSubImage2D(GLenum,GLint,GLint,GLint,GLsizei,GLsizei,GLenum,GLenum,const void*) {}
+void glTexSubImage2D(GLenum, GLint, GLint xoff, GLint yoff, GLsizei width, GLsizei height, GLenum, GLenum, const void* data) {
+    if(!ensure_device()||g().bound_texture==0||!data) return;
+    TextureObject* to = find_tex(g().bound_texture); if(!to||!to->tex) return;
+    D3DLOCKED_RECT lr;
+    if(SUCCEEDED(to->tex->LockRect(0,&lr,NULL,0))){
+        const uint8_t* src=(const uint8_t*)data;
+        for(int y=0;y<height;++y){
+            int dy=yoff+y; if(dy<0||dy>=to->height) continue;
+            uint8_t* dst=(uint8_t*)lr.pBits + (size_t)dy*lr.Pitch;
+            for(int x=0;x<width;++x){
+                int dx=xoff+x; if(dx<0||dx>=to->width) continue;
+                const uint8_t* p=src+((size_t)y*(size_t)width+(size_t)x)*4;
+                /* LIN_A8R8G8B8 bytes in 360 big-endian memory: [A,R,G,B] */
+                dst[(size_t)dx*4+0]=p[3]; dst[(size_t)dx*4+1]=p[0]; dst[(size_t)dx*4+2]=p[1]; dst[(size_t)dx*4+3]=p[2];
+            }
+        }
+        to->tex->UnlockRect(0);
+    }
+}
 void glDeleteTextures(GLsizei n, const GLuint* textures) { for(GLsizei i=0;i<n;++i){ TextureObject* _dt=find_tex(textures[i]); if(_dt){ if(_dt->tex) _dt->tex->Release(); erase_tex(textures[i]); } } }
 void glActiveTexture(GLenum) {}
 
