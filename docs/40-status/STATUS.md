@@ -4,23 +4,17 @@ Atualizado em: **2026-12-19**
 
 ## Handoff (retomar daqui)
 
-- **Última sessão:** 2026-12-27 · Sessão 94 (checkpoint+): XDK lane compilou com XDK real e foi validada no console.
-  Commits `8e988b5`, `a145e85` enviados para `origin/main`.
-- **Estado:** lane XDK+Wine funcional (Docker+Wine, cl.exe/link.exe/imagexex, XDK 21256 em
-  `/media/gabriel/626ACFAE6ACF7CF3/Program Files (x86)`). Artefatos compilados:
-  `build-xdk-wine/d3d9_probe/d3d9_probe.xex` e `build-xdk-wine/d3d9_gl_smoke/d3d9_gl_smoke.xex`.
-  **Console (validado):** probe OK — `Direct3DCreate9 ok`, `CreateDevice ok (1280x720)`, tela azul, saiu por input sem crash
-  (`game:\d3d9_probe.log`). Smoke D3D9 GL backend **PASS** no console — `center rgba=(255,0,0,255)` / `PASS`
-  (`game:\d3d9_gl_smoke.log`), com readback real (Resolve RT0 -> `D3DFMT_LIN_A8R8G8B8` -> LockRect; bytes `[A,R,G,B]` big-endian).
-  Backend `tools/port-build/src/gl360/d3d9_gl.{h,cpp}` compila no XDK (VS2010/C++03) e expõe PFNs de `openrac::gl`.
+- **Última sessão:** 2026-12-28 · Sessão 95: P34b avanço (fatia C++03 + meshes reais no D3D9) e alinhamento do worktree `port/`.
+  Commits enviados para `origin/main`: `194d07a`, `49fafe1`, `de2b38f`, `143fa09`, `49a4f62`, `ada0279`, `0c56cee`, `0e33a7c`, `57b99cc`, `2b13375`, `0be6360`, `aa64937`, `558fed4`, `481a98a`, `c06df4a`, `7d31994`, `454ddc4`.
+- **Estado:** worktree `port/` **alinhado** com `HEAD + 0001 + 0002 + 0003` (verificado aplicando patches em HEAD limpo e diffando; só `__pycache__` difere). XDK lane validada no console: probe/smoke/red/tex/mesh/scene PASS. `gs_state_360` (C++03, blend/alpha/depth/scissor/tex) compila no XDK. Smoke `d3d9_gl_levelmesh` (geometria real de shrubs `level_00` embutida) **desenhou no console** (visual confirmado; v2 log `nonbg=5/5 PASS`); `d3d9_gl_levelmany` (13 meshes) compila/enviado mas ainda FAIL por posicionamento (`nonbg=0/5`) — pipeline D3D9/GL ok, layout do conjunto a ajustar.
+  xsdk 360 rebuildado em `/tmp/opencode/port-build-360b` com fix glTF big-endian + logging `world_draw` + baseline GL state: XEX `/tmp/opencode/default-glfix-20261228.xex` (`0x4F520001`). **Novo (D3D9/world real):** `gltf_load_360` (C++03, cgltf, GLB LE manual + swap índices BE) carrega `terrain.glb` level_00 no PC (24300 verts/73560 idx). Smokes XDK compilados: `d3d9_gl_worldframe.xex` (carrega terrain/shrub do `game:`) e `d3d9_gl_level00.xex` (terrain+ties+shrubs). Upload pendente (console FTP fora da rota; watcher em background tenta reenviar).
 - **Próximo passo exato:**
-  1. **P34b (renderer):** ampliar subset D3D9 para o renderer do jogo (texturas/formatos/estado completo, readback robusto) e plugar no build XDK como caminho de render real.
-  2. **P34b (integração):** criar alvo XDK do jogo (ou smoke de renderer) que use `d3d9_gl` + renderer direto no console.
-  3. **Mundo no console (xsdk):** rodar o XEX xsdk atual e puxar `default.log` por FTP
-     (`xboxftp:xboxftp@192.168.1.9`, `Hdd1/Jogos/OpenRAC - Ratchet & Clank (PAL)/default.log`) para confirmar o carregamento glTF.
+  1. **Mundo no console (xsdk, foco principal):** enviar `/tmp/opencode/default-glfix-20261228.xex` para `Hdd1/Jogos/OpenRAC - Ratchet & Clank (PAL)/default.xex` (FTP `xboxftp:xboxftp@192.168.1.9`) e rodar; puxar o log gerado para confirmar load do glTF/nível.
+  2. **P34b (integração):** usar `xdk_scene_draw` + `gs_state_360` para montar um smoke XDK que desenhe um subconjunto maior de nível (posicionamento/câmera corretos) como ponte para o renderer real.
+  3. **P34b (renderer real):** portar fatia de draw/estado do direct renderer para C++03 (sem STL C++20/`renderer/math.h` C++20) ou criar camada de compat C++03 maior; `direct.cpp` inteiro não compila no VS2010.
   4. Simbolizar faults com
      `~/xsdk-gcc/bin/powerpc-xsdk-elf-addr2line -f -C -e /tmp/opencode/port-build-360b/openrac-rac1-pal 0x....`.
-- **Bloqueio:** ampliar backend D3D9 para subset real do renderer/jogo; P13/P21 semânticos.
+- **Bloqueio:** console FTP inacessível nesta sessão (upload do XEX xsdk pendente); `direct.cpp` é C++20-heavy para VS2010 (integração híbrida necessária); P13/P21 semânticos.
 - **Ambiente:** Linux Mint 22.2 (Ubuntu 24.04), `remux-server`, 4 núcleos, Docker/Wine presentes.
   Toolchain xsdk em `~/xsdk-gcc` (GCC 15.3.0); árvore do xsdk em
   `out/work/xsdk`; clone do xsdk em `/tmp/opencode/refs/xsdk`; decomp em
