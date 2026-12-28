@@ -20,6 +20,7 @@ namespace {
 // The level loaded, the scene that draws it and the textures it reads.
 struct Loaded {
     int number = -1;
+    int failed_number = -2;
     scene::LevelData data;
     renderer::TexturePool textures;
     scene::LevelScene scene;
@@ -45,7 +46,12 @@ bool draw(
 
     // A new level is read and uploaded once.
     if (one.number != number) {
+        if (one.failed_number == number) {
+            *error = message.c_str();
+            return false;
+        }
         release();
+        one.failed_number = -2;
         const std::string suffix = std::string("/level_") + (number < 10 ? "0" : "") + std::to_string(number);
         const char* bases[] = {kLevelFolder, "port/pal", "port/ntsc", "pal", "ntsc"};
         bool loaded = false;
@@ -60,16 +66,19 @@ bool draw(
             }
         }
         if (!loaded) {
+            one.failed_number = number;
             *error = message.c_str();
             return false;
         }
         if (!one.scene.upload(one.data, one.textures, message)) {
             openrac::log::warn("world: scene upload failed: {}", message);
+            one.failed_number = number;
             *error = message.c_str();
             release();
             return false;
         }
         one.number = number;
+        one.failed_number = -2;
         openrac::log::info("world: level {} ready", number);
     }
 
