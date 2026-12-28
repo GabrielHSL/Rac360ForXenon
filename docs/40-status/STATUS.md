@@ -14,7 +14,7 @@ Atualizado em: **2026-12-19**
   3. **P34b (renderer real):** portar fatia de draw/estado do direct renderer para C++03 (sem STL C++20/`renderer/math.h` C++20) ou criar camada de compat C++03 maior; `direct.cpp` inteiro não compila no VS2010.
   4. Simbolizar faults com
      `~/xsdk-gcc/bin/powerpc-xsdk-elf-addr2line -f -C -e /tmp/opencode/port-build-360b/openrac-rac1-pal 0x....`.
-- **Bloqueio:** console FTP inacessível nesta sessão (upload do XEX xsdk pendente); `direct.cpp` é C++20-heavy para VS2010 (integração híbrida necessária); P13/P21 semânticos.
+- **Bloqueio:** console FTP inacessível (watcher background ativo tentando upload a cada 60s). Quando console voltar: XEX xsdk pronto em `/tmp/opencode/default-glfix-20261228.xex` e smokes D3D9 em `build-xdk-wine/`. `direct.cpp` C++20-heavy para VS2010 (integração híbrida necessária); P13/P21 semânticos.
 - **Ambiente:** Linux Mint 22.2 (Ubuntu 24.04), `remux-server`, 4 núcleos, Docker/Wine presentes.
   Toolchain xsdk em `~/xsdk-gcc` (GCC 15.3.0); árvore do xsdk em
   `out/work/xsdk`; clone do xsdk em `/tmp/opencode/refs/xsdk`; decomp em
