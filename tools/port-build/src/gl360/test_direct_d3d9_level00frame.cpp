@@ -128,8 +128,10 @@ int main() {
         if(ext<1e-3f) ext=1.0f; tsc = 1.8f/ext;
         /* draw terrain */
         DrawItem it; it.vbo.resize(terrain.verts.size()*10);
+        float ca=0.866f, sa=0.5f; /* ~30deg Y rotation */
         for(size_t i=0;i<terrain.verts.size();i++){ const gltf360::Vertex& v=terrain.verts[i]; float* d=&it.vbo[i*10];
-            d[0]=(v.x-tcx)*tsc; d[1]=(v.y-tcy)*tsc; d[2]=(v.z-tcz)*tsc+0.5f; d[3]=v.u; d[4]=v.v; d[5]=v.w; d[6]=v.r; d[7]=v.g; d[8]=v.b; d[9]=v.a; }
+            float x=(v.x-tcx)*tsc, y=(v.y-tcy)*tsc, z=(v.z-tcz)*tsc;
+            d[0]=x*ca + z*sa; d[1]=y*0.7f - z*0.2f; d[2]=(-x*sa + z*ca)*0.3f+0.5f; d[3]=v.u; d[4]=v.v; d[5]=v.w; d[6]=v.r; d[7]=v.g; d[8]=v.b; d[9]=v.a; }
         it.ibo = terrain.indices; draw_item(it); drawn++;
     }
 
@@ -141,8 +143,10 @@ int main() {
         append_log(msg);
         if (ok && !m.verts.empty()) {
             DrawItem it; it.vbo.resize(m.verts.size()*10);
+            float ca=0.866f, sa=0.5f;
             for(size_t j=0;j<m.verts.size();j++){ const gltf360::Vertex& v=m.verts[j]; float* d=&it.vbo[j*10];
-                d[0]=(v.x-tcx)*tsc; d[1]=(v.y-tcy)*tsc; d[2]=(v.z-tcz)*tsc+0.5f; d[3]=v.u; d[4]=v.v; d[5]=v.w; d[6]=v.r; d[7]=v.g; d[8]=v.b; d[9]=v.a; }
+                float x=(v.x-tcx)*tsc, y=(v.y-tcy)*tsc, z=(v.z-tcz)*tsc;
+                d[0]=x*ca + z*sa; d[1]=y*0.7f - z*0.2f; d[2]=(-x*sa + z*ca)*0.3f+0.5f; d[3]=v.u; d[4]=v.v; d[5]=v.w; d[6]=v.r; d[7]=v.g; d[8]=v.b; d[9]=v.a; }
             it.ibo = m.indices; draw_item(it); drawn++;
         }
     }
