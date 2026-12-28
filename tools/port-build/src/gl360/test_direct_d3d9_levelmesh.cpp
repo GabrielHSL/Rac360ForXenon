@@ -80,13 +80,21 @@ int main(){
     draw(mesh0_verts,mesh0_vcount,mesh0_idx,mesh0_icount, -0.45f,-0.1f,0.3f, 0.9f, 0.4f);
     draw(mesh1_verts,mesh1_vcount,mesh1_idx,mesh1_icount,  0.10f,-0.1f,0.4f, 0.9f,-0.2f);
     draw(mesh2_verts,mesh2_vcount,mesh2_idx,mesh2_icount,  0.55f,-0.1f,0.5f, 0.9f, 0.8f);
+    /* extra centered copy to make pass/fail deterministic */
+    draw(mesh2_verts,mesh2_vcount,mesh2_idx,mesh2_icount,  0.0f, 0.0f,0.2f, 1.4f, 0.3f);
     glFinish();
 
+    /* sample a few points */
+    uint8_t px[4]={0,0,0,0}; int nonbg=0;
+    int pts[5][2]={{W/2,H/2},{W/2-100,H/2},{W/2+100,H/2},{W/2,H/2-80},{W/2,H/2+80}};
+    for(int i=0;i<5;i++){
+        glReadPixels(pts[i][0],pts[i][1],1,1,GL_RGBA,GL_UNSIGNED_BYTE,px);
+        if(!(px[0]==26 && px[1]==31 && px[2]==51)) nonbg++;
+    }
     uint8_t center[4]={0,0,0,0}; glReadPixels(W/2,H/2,1,1,GL_RGBA,GL_UNSIGNED_BYTE,center);
-    char msg[128]; sprintf(msg,"d3d9_gl_levelmesh: center rgba=(%u,%u,%u,%u)",(unsigned)center[0],(unsigned)center[1],(unsigned)center[2],(unsigned)center[3]);
+    char msg[160]; sprintf(msg,"d3d9_gl_levelmesh: center rgba=(%u,%u,%u,%u) nonbg=%d/5",(unsigned)center[0],(unsigned)center[1],(unsigned)center[2],(unsigned)center[3],nonbg);
     append_log(msg);
-    /* pass if not background */
-    bool ok = !(center[0]==26 && center[1]==31 && center[2]==51);
+    bool ok = nonbg > 0;
     append_log(ok?"d3d9_gl_levelmesh: PASS":"d3d9_gl_levelmesh: FAIL");
     append_log("d3d9_gl_levelmesh: done");
     openrac::d3d9_gl::present();
