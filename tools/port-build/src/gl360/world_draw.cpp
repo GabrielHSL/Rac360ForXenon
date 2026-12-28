@@ -46,15 +46,23 @@ bool draw(
     // A new level is read and uploaded once.
     if (one.number != number) {
         release();
-        const std::string folder =
-            std::string(kLevelFolder) + "/level_" + (number < 10 ? "0" : "") + std::to_string(number);
-        openrac::log::info("world: loading level {} from {}", number, folder);
-        if (!scene::load_level(folder, one.data, message)) {
-            openrac::log::warn("world: load_level failed: {}", message);
+        const std::string suffix = std::string("/level_") + (number < 10 ? "0" : "") + std::to_string(number);
+        const char* bases[] = {kLevelFolder, "port/pal", "port/ntsc", "pal", "ntsc"};
+        bool loaded = false;
+        for (int bi = 0; bi < 5 && !loaded; ++bi) {
+            const std::string folder = std::string(bases[bi]) + suffix;
+            openrac::log::info("world: trying level {} from {}", number, folder);
+            if (scene::load_level(folder, one.data, message)) {
+                loaded = true;
+                openrac::log::info("world: level {} loaded from {}, uploading scene", number, folder);
+            } else {
+                openrac::log::warn("world: load_level failed for {}: {}", folder, message);
+            }
+        }
+        if (!loaded) {
             *error = message.c_str();
             return false;
         }
-        openrac::log::info("world: level {} loaded, uploading scene", number);
         if (!one.scene.upload(one.data, one.textures, message)) {
             openrac::log::warn("world: scene upload failed: {}", message);
             *error = message.c_str();
