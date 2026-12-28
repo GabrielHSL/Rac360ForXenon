@@ -98,12 +98,17 @@ int main() {
 
     const char* files[] = {
         "game:\\port\\pal\\level_00\\terrain.glb",
+        "game:\\port\\pal\\level_00\\sky.glb",
         "game:\\port\\pal\\level_00\\ties\\tie_2020.glb",
         "game:\\port\\pal\\level_00\\ties\\tie_2021.glb",
         "game:\\port\\pal\\level_00\\ties\\tie_2022.glb",
+        "game:\\port\\pal\\level_00\\ties\\tie_2024.glb",
+        "game:\\port\\pal\\level_00\\ties\\tie_2026.glb",
         "game:\\port\\pal\\level_00\\shrubs\\shrub_569.glb",
         "game:\\port\\pal\\level_00\\shrubs\\shrub_500.glb",
+        "game:\\port\\pal\\level_00\\shrubs\\shrub_504.glb",
     };
+    const int nfiles = 10;
     int drawn = 0;
     /* Pass 1: load terrain and compute its bounds for shared frame */
     gltf360::Mesh terrain; char terrErr[256]; terrErr[0]=0;
@@ -129,7 +134,7 @@ int main() {
     }
 
     /* Pass 2: load other meshes and place them in same terrain space */
-    for (int i=1;i<6;i++) {
+    for (int i=1;i<nfiles;i++) {
         gltf360::Mesh m; char err[256]; err[0]=0;
         bool ok = gltf360::load_first_mesh(files[i], m, err, sizeof(err));
         sprintf(msg, "level00: %s => %s (%u v, %u i)", files[i], ok?"ok":"FAIL", (unsigned)m.verts.size(), (unsigned)m.indices.size());
