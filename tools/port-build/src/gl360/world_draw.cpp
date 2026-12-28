@@ -80,6 +80,13 @@ bool draw(
     renderer::RenderState state{one.textures, renderer::RenderTarget{0, width, height}, {}};
     renderer::FrameInput input;
     input.camera = camera;
+    // Baseline state (2D replay may have left dirty GL state).
+    openrac::gl::glViewport(0, 0, width, height);
+    openrac::gl::glEnable(openrac::gl::GL_DEPTH_TEST);
+    openrac::gl::glDepthMask(openrac::gl::GL_TRUE);
+    openrac::gl::glDisable(openrac::gl::GL_BLEND);
+    openrac::gl::glDisable(openrac::gl::GL_SCISSOR_TEST);
+    openrac::gl::glColorMask(openrac::gl::GL_TRUE, openrac::gl::GL_TRUE, openrac::gl::GL_TRUE, openrac::gl::GL_TRUE);
     // The static layers; the mobys need the game's poses, a later step.
     for (int layer = 0; layer < static_cast<int>(scene::Layer::Mobys); ++layer) {
         one.scene.draw_layer(static_cast<scene::Layer>(layer), input, state);
