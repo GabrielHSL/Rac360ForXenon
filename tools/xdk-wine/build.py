@@ -364,6 +364,24 @@ def find_cgltf():
     raise SystemExit("cgltf.h not found (need cmake build deps or cgltf-src)")
 
 
+def build_d3d9_gl_level00viewer(builder, sample_dir, out_dir):
+    gl360 = ROOT / "tools" / "port-build" / "src" / "gl360"
+    cgltf = find_cgltf()
+    sources = [gl360 / "d3d9_gl.cpp", gl360 / "gltf_load_360.cpp", gl360 / "test_direct_d3d9_level00viewer.cpp"]
+    for src in sources:
+        if not src.exists():
+            raise SystemExit(f"source not found: {src}")
+    includes = [sample_dir, ROOT / "port", ROOT / "port" / "renderer" / "gl", gl360, cgltf]
+    objs = builder.compile(sources, out_dir / "obj", defines=["NDEBUG"], includes=includes)
+    exe = out_dir / "d3d9_gl_level00viewer.exe"
+    libs = ["xapilib.lib", "d3d9.lib", "d3dx9.lib", "xgraphics.lib", "xboxkrnl.lib", "xnet.lib"]
+    builder.link(exe, objs, libs=libs)
+    config = sample_dir / "xex.xml"
+    builder.imagexex(out_dir / "d3d9_gl_level00viewer.xex", exe, config=config if config.exists() else None,
+                     extra=["-titleid:0x4F52000B", "-nologo"])
+    return out_dir / "d3d9_gl_level00viewer.xex"
+
+
 def build_d3d9_gl_level00frame(builder, sample_dir, out_dir):
     gl360 = ROOT / "tools" / "port-build" / "src" / "gl360"
     cgltf = find_cgltf()
@@ -410,6 +428,7 @@ SAMPLES_BUILD = {
     "d3d9_gl_levelmany": build_d3d9_gl_levelmany,
     "d3d9_gl_worldframe": build_d3d9_gl_worldframe,
     "d3d9_gl_level00frame": build_d3d9_gl_level00frame,
+    "d3d9_gl_level00viewer": build_d3d9_gl_level00viewer,
 }
 
 
