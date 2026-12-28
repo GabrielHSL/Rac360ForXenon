@@ -5,6 +5,7 @@
 #include <stddef.h>
 #include <stdint.h>
 #include <vector>
+#include <string>
 
 namespace gltf360 {
 
@@ -17,6 +18,7 @@ struct Vertex {
 struct Mesh {
     std::vector<Vertex> verts;
     std::vector<unsigned short> indices; /* uint16 for simplicity */
+    std::string texture_uri; /* resolved relative to glb, empty if none */
 };
 
 bool load_first_mesh(const char* path, Mesh& out, char* err, size_t errsz);

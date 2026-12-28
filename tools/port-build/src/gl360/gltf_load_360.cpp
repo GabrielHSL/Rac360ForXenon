@@ -149,6 +149,7 @@ static bool is_glb(const std::vector<unsigned char>& b) {
 bool load_first_mesh(const char* path, Mesh& out, char* err, size_t errsz) {
     out.verts.clear();
     out.indices.clear();
+    out.texture_uri.clear();
     std::vector<unsigned char> bytes;
     if (!read_file(path, bytes)) {
         if (err && errsz) { snprintf(err, errsz, "cannot read %s", path); err[errsz-1]=0; }
@@ -215,6 +216,27 @@ bool load_first_mesh(const char* path, Mesh& out, char* err, size_t errsz) {
     /* collect all primitives (all meshes) into one mesh, capped for memory */
     const size_t kMaxVerts = 60000;
     const size_t kMaxIdx = 180000;
+    /* find first texture uri */
+    for (cgltf_size mi = 0; mi < data->meshes_count && out.texture_uri.empty(); ++mi) {
+        cgltf_mesh* mesh = &data->meshes[mi];
+        for (cgltf_size pi = 0; pi < mesh->primitives_count && out.texture_uri.empty(); ++pi) {
+            cgltf_primitive* prim = &mesh->primitives[pi];
+            if (!prim->material) continue;
+            cgltf_texture* tex = prim->material->pbr_metallic_roughness.base_color_texture.texture;
+            if (!tex && prim->material->has_pbr_specular_glossiness) tex = prim->material->pbr_specular_glossiness.diffuse_texture.texture;
+            if (!tex) continue;
+            cgltf_image* img = tex->image;
+            if (!img) continue;
+            if (img->uri && img->uri[0]) {
+                std::string uri = img->uri;
+                /* resolve relative to glb path */
+                std::string base(path);
+                size_t slash = base.find_last_of("\\\\/");
+                std::string dir = (slash == std::string::npos) ? std::string() : base.substr(0, slash+1);
+                out.texture_uri = dir + uri;
+            }
+        }
+    }
     for (cgltf_size mi = 0; mi < data->meshes_count; ++mi) {
         cgltf_mesh* mesh = &data->meshes[mi];
         for (cgltf_size pi = 0; pi < mesh->primitives_count; ++pi) {

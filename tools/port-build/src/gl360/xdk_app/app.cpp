@@ -2,6 +2,7 @@
 #include "../d3d9_gl.h"
 #include "../gltf_load_360.h"
 #include "../xdk_file_360.h"
+#include "../xdk_texture.h"
 #include "renderer/gl/gl.h"
 
 #ifdef _XBOX
@@ -36,7 +37,8 @@ struct DrawItem {
     std::vector<unsigned short> ibo;
     GLuint vbo;
     GLuint ebo;
-    DrawItem(): vbo(0), ebo(0) {}
+    GLuint tex;
+    DrawItem(): vbo(0), ebo(0), tex(0) {}
 };
 
 struct World {
@@ -65,6 +67,9 @@ static void build_item(const gltf360::Mesh& m, float tcx,float tcy,float tcz,flo
     glBufferData(GL_ARRAY_BUFFER,(GLsizeiptr)(it.base.size()*sizeof(float)),&it.base[0],GL_STATIC_DRAW);
     glBindBuffer(GL_ELEMENT_ARRAY_BUFFER,it.ebo);
     glBufferData(GL_ELEMENT_ARRAY_BUFFER,(GLsizeiptr)(it.ibo.size()*sizeof(unsigned short)),&it.ibo[0],GL_STATIC_DRAW);
+    if (it.tex == 0 && !m.texture_uri.empty()) {
+        it.tex = xdktex::load_png_rgba(m.texture_uri.c_str(), 0, 0);
+    }
 }
 
 static void draw_item(const DrawItem& it, const float* viewproj /*16 floats, col-major not used; we do CPU transform*/) {
@@ -110,10 +115,18 @@ static void draw_item_transformed(const DrawItem& it, float yaw, float pitch, fl
     glEnableVertexAttribArray(0); glVertexAttribPointer(0,3,GL_FLOAT,GL_FALSE,stride,(const void*)0);
     glEnableVertexAttribArray(1); glVertexAttribPointer(1,3,GL_FLOAT,GL_FALSE,stride,(const void*)(3*sizeof(float)));
     glEnableVertexAttribArray(2); glVertexAttribPointer(2,4,GL_FLOAT,GL_FALSE,stride,(const void*)(6*sizeof(float)));
-    glUniform1f(glGetUniformLocation(0,"textured"),0.0f);
-    glUniform1f(glGetUniformLocation(0,"tcc"),0.0f);
-    glUniform1f(glGetUniformLocation(0,"tfx"),0.0f);
-    glUniform1f(glGetUniformLocation(0,"tex_alpha_scale"),1.0f);
+    if (it.tex != 0) {
+        glBindTexture(GL_TEXTURE_2D, it.tex);
+        glUniform1f(glGetUniformLocation(0,"textured"),1.0f);
+        glUniform1f(glGetUniformLocation(0,"tcc"),1.0f);
+        glUniform1f(glGetUniformLocation(0,"tfx"),0.0f);
+        glUniform1f(glGetUniformLocation(0,"tex_alpha_scale"),1.0f);
+    } else {
+        glUniform1f(glGetUniformLocation(0,"textured"),0.0f);
+        glUniform1f(glGetUniformLocation(0,"tcc"),0.0f);
+        glUniform1f(glGetUniformLocation(0,"tfx"),0.0f);
+        glUniform1f(glGetUniformLocation(0,"tex_alpha_scale"),1.0f);
+    }
     glDrawElements(GL_TRIANGLES,(GLsizei)it.ibo.size(),GL_UNSIGNED_SHORT,(const void*)0);
 }
 
