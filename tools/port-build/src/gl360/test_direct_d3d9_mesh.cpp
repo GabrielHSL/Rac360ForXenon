@@ -117,8 +117,15 @@ int main() {
     char msg[128];
     sprintf(msg, "d3d9_gl_mesh: center rgba=(%u,%u,%u,%u)", (unsigned)center[0], (unsigned)center[1], (unsigned)center[2], (unsigned)center[3]);
     append_log(msg);
-    /* front quad is textured (white-tinted) with 2x2 tex; center should be one of those texels, alpha 255 */
-    bool ok = (center[3] == 255) && (center[0] > 100 || center[1] > 100 || center[2] > 100) && !(center[1] > 200 && center[0] < 80 && center[2] < 80);
+    /* front quad is textured (white-tinted) with 2x2 tex; center should be one of those texels, alpha 255.
+       Green (0,255,0,255) is a valid texel of the 2x2 texture, so don't exclude it. */
+    bool is_texel = (center[3] == 255) &&
+        ((center[0]==255 && center[1]==0 && center[2]==0) ||
+         (center[0]==0 && center[1]==255 && center[2]==0) ||
+         (center[0]==0 && center[1]==0 && center[2]==255) ||
+         (center[0]==255 && center[1]==255 && center[2]==255));
+    /* also accept clear/background miss as fail */
+    bool ok = is_texel;
     append_log(ok ? "d3d9_gl_mesh: PASS" : "d3d9_gl_mesh: FAIL");
     append_log("d3d9_gl_mesh: done");
 

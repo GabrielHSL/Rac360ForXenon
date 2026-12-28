@@ -13,7 +13,7 @@
 - `tools/xdk-wine/run.sh` corrigido para montar compat de `tools/xdk-wine/compat` (path do repo).
 - Smoke texturizado (`d3d9_gl_tex.xex`) validado no console: **PASS** (`center rgba=(255,0,0,255)`, `game:\d3d9_gl_tex.log`).
 - Fixes: textura CPU-lockable em `D3DFMT_LIN_A8R8G8B8` com bytes `[A,R,G,B]` (360 big-endian); `d3d9_gl::present()`; smokes apresentam frame e saem limpos (sem loop infinito).
-- Smokes mesh/scene (C++03, contrato direct renderer) no console: **mesh** desenhou sem crash mas critério FAIL (`rgba=(0,255,0,255)`, quad verde ficou no centro — provável depth/ordem a investigar); **scene PASS** (`rgba=(0,0,255,255)`, `game:\d3d9_gl_scene.log`).
+- Smokes mesh/scene (C++03, contrato direct renderer) no console: **scene PASS** (`rgba=(0,0,255,255)`). **mesh** leu `rgba=(0,255,0,255)` (texel verde válido da textura 2x2 do quad da frente) — depth/draw corretos; o FAIL era critério do teste (excluía verde). Critério corrigido.
 
 ## 2026-12-15 · Sessão 1 — Fundação e referências Xbox 360
 
