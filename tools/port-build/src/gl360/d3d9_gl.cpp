@@ -526,6 +526,18 @@ void glGetFloatv(GLenum, GLfloat* data) { if(data) *data=0.0f; }
 void glGetBooleanv(GLenum, GLboolean* data) { if(data) *data=openrac::gl::GL_FALSE; }
 GLboolean glIsEnabled(GLenum) { return openrac::gl::GL_FALSE; }
 
+
+
+void glGenSamplers(GLsizei n, GLuint* s){ for(GLsizei i=0;i<n;i++) s[i]=g().next_id++; }
+void glDeleteSamplers(GLsizei, const GLuint*){}
+void glBindSampler(GLuint, GLuint){}
+void glSamplerParameteri(GLuint, GLenum, GLint){}
+void glBlendColor(GLfloat rr, GLfloat gg, GLfloat bb, GLfloat aa){
+    if(!ensure_device()) return;
+    float _r=rr<0?0:(rr>1?1:rr); float _g=gg<0?0:(gg>1?1:gg); float _b=bb<0?0:(bb>1?1:bb); float _a=aa<0?0:(aa>1?1:aa);
+    g().dev->SetRenderState(D3DRS_BLENDFACTOR, D3DCOLOR_ARGB((DWORD)(_a*255.0f+0.5f),(DWORD)(_r*255.0f+0.5f),(DWORD)(_g*255.0f+0.5f),(DWORD)(_b*255.0f+0.5f)));
+}
+void glCopyTexSubImage2D(GLenum, GLint, GLint, GLint, GLint, GLint, GLsizei, GLsizei){ /* TODO: StretchRect/Resolve path */ }
 } // namespace d3d9_gl_impl
 
 namespace openrac { namespace gl {
@@ -600,6 +612,14 @@ PFN_glVertexAttribIPointer glVertexAttribIPointer = 0;
 PFN_glVertexAttribPointer glVertexAttribPointer = 0;
 PFN_glViewport glViewport = 0;
 
+
+PFN_glGenSamplers glGenSamplers = 0;
+PFN_glDeleteSamplers glDeleteSamplers = 0;
+PFN_glBindSampler glBindSampler = 0;
+PFN_glSamplerParameteri glSamplerParameteri = 0;
+PFN_glBlendColor glBlendColor = 0;
+PFN_glCopyTexSubImage2D glCopyTexSubImage2D = 0;
+
 void bind_d3d9_pfn() {
   glActiveTexture = &d3d9_gl_impl::glActiveTexture;
   glAttachShader = &d3d9_gl_impl::glAttachShader;
@@ -670,6 +690,12 @@ void bind_d3d9_pfn() {
   glUseProgram = &d3d9_gl_impl::glUseProgram;
   glVertexAttribIPointer = &d3d9_gl_impl::glVertexAttribIPointer;
   glVertexAttribPointer = &d3d9_gl_impl::glVertexAttribPointer;
+  glGenSamplers = &d3d9_gl_impl::glGenSamplers;
+  glDeleteSamplers = &d3d9_gl_impl::glDeleteSamplers;
+  glBindSampler = &d3d9_gl_impl::glBindSampler;
+  glSamplerParameteri = &d3d9_gl_impl::glSamplerParameteri;
+  glBlendColor = &d3d9_gl_impl::glBlendColor;
+  glCopyTexSubImage2D = &d3d9_gl_impl::glCopyTexSubImage2D;
   glViewport = &d3d9_gl_impl::glViewport;
 }
 } } // namespace openrac::gl
