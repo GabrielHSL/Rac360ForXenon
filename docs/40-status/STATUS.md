@@ -4,28 +4,24 @@ Atualizado em: **2026-12-19**
 
 ## Handoff (retomar daqui)
 
-- **Última sessão:** 2026-12-27 · Sessão 94 (XDK smoke compila com XDK real): `d3d9_probe.xex`
-  recompilado com XDK real e `d3d9_gl_smoke.xex` compilado/linkado/imagexex pelo lane
-  `tools/xdk-wine/` (XDK 21256 + VS2010 + WinSDK 7.0A montados em
-  `/media/gabriel/626ACFAE6ACF7CF3/Program Files (x86)`).
-- **Estado:** lane XDK+Wine funcional para compilar com o XDK oficial (Docker+Wine, cl.exe/link.exe/imagexex).
-  Artefatos: `build-xdk-wine/d3d9_probe/d3d9_probe.xex` e `build-xdk-wine/d3d9_gl_smoke/d3d9_gl_smoke.xex`
-  (cópia em `/tmp/opencode/d3d9_gl_smoke.xex`). O backend `tools/port-build/src/gl360/d3d9_gl.{h,cpp}`
-  foi adaptado para compilar no XDK (VS2010/C++03) e expõe os PFNs de `openrac::gl` usados pelo renderer direto.
-  **Não validado no console nesta sessão.** Limitação conhecida: `glReadPixels` do backend D3D9 é stub
-  (retorna zeros; readback real no Xenos/TILED pendente), então o smoke atual não confirma pixel vermelho.
+- **Última sessão:** 2026-12-27 · Sessão 94 (checkpoint): XDK lane compilou com XDK real e foi validada no console.
+  Commit `8e988b5` enviado para `origin/main`.
+- **Estado:** lane XDK+Wine funcional (Docker+Wine, cl.exe/link.exe/imagexex, XDK 21256 em
+  `/media/gabriel/626ACFAE6ACF7CF3/Program Files (x86)`). Artefatos compilados:
+  `build-xdk-wine/d3d9_probe/d3d9_probe.xex` e `build-xdk-wine/d3d9_gl_smoke/d3d9_gl_smoke.xex`.
+  **Console (validado):** probe OK — `Direct3DCreate9 ok`, `CreateDevice ok (1280x720)`, tela azul, saiu por input sem crash
+  (`game:\d3d9_probe.log`). Smoke rodou mas falhou no readback stub (`center rgba=(0,0,0,0)`, `FAIL (readback/state)`;
+  `game:\d3d9_gl_smoke.log`) e saiu para dashboard (return 1) — esperado com `glReadPixels` stub.
+  Backend `tools/port-build/src/gl360/d3d9_gl.{h,cpp}` compila no XDK (VS2010/C++03) e expõe PFNs de `openrac::gl`.
 - **Próximo passo exato:**
-  1. **P34 (validação console):** copiar `build-xdk-wine/d3d9_probe/d3d9_probe.xex` e/ou
-     `build-xdk-wine/d3d9_gl_smoke/d3d9_gl_smoke.xex` ao console e coletar log (`game:\d3d9_probe.log` /
-     `game:\d3d9_gl_smoke.log`) + resultado visual.
-  2. **P34b (D3D9 real):** implementar readback D3D9 real (Resolve/tile) e ampliar o backend para o subset
-     usado pelo renderer do jogo; depois plugar como caminho de renderer no build XDK.
-  3. **Mundo no console (xsdk):** rodar o XEX atual e puxar `default.log` por FTP
-     (`xboxftp:xboxftp@192.168.1.9`, `Hdd1/Jogos/OpenRAC - Ratchet & Clank (PAL)/default.log`) para confirmar
-     o carregamento do mundo glTF após o fix de índices.
+  1. **P34b (readback real):** implementar `glReadPixels` real no backend D3D9 XDK 360 (Resolve do backbuffer tiled para
+     surface/texture linear + lock/copy), recompilar smoke e confirmar pixel vermelho no console.
+  2. **P34b (renderer):** ampliar subset D3D9 para o renderer do jogo e plugar no build XDK como caminho de render real.
+  3. **Mundo no console (xsdk):** rodar o XEX xsdk atual e puxar `default.log` por FTP
+     (`xboxftp:xboxftp@192.168.1.9`, `Hdd1/Jogos/OpenRAC - Ratchet & Clank (PAL)/default.log`) para confirmar o carregamento glTF.
   4. Simbolizar faults com
      `~/xsdk-gcc/bin/powerpc-xsdk-elf-addr2line -f -C -e /tmp/opencode/port-build-360b/openrac-rac1-pal 0x....`.
-- **Bloqueio:** readback D3D9 real (Xenos tiled/Resolve) pendente para smoke visual completo; P13/P21 semânticos.
+- **Bloqueio:** readback D3D9 real (Xenos tiled/Resolve) pendente; P13/P21 semânticos.
 - **Ambiente:** Linux Mint 22.2 (Ubuntu 24.04), `remux-server`, 4 núcleos, Docker/Wine presentes.
   Toolchain xsdk em `~/xsdk-gcc` (GCC 15.3.0); árvore do xsdk em
   `out/work/xsdk`; clone do xsdk em `/tmp/opencode/refs/xsdk`; decomp em
