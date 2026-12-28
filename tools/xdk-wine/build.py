@@ -345,6 +345,43 @@ def build_d3d9_gl_levelmany(builder, sample_dir, out_dir):
     return out_dir / "d3d9_gl_levelmany.xex"
 
 
+def find_cgltf():
+    # cgltf is a single-header dep fetched by cmake; prefer local copy, then build dirs.
+    candidates = [
+        ROOT / "tools" / "port-build" / "src" / "gl360" / "cgltf.h",
+        ROOT / "out" / "work" / "cgltf-src" / "cgltf.h",
+        Path("/tmp/opencode/port-build-360b/_deps/cgltf-src/cgltf.h"),
+        Path("/tmp/opencode/port-build/_deps/cgltf-src/cgltf.h"),
+    ]
+    for c in candidates:
+        if c.exists():
+            return c.parent
+    # fallback: search shallow
+    for base in [Path("/tmp/opencode"), ROOT / "out", ROOT / "tools"]:
+        if base.exists():
+            for p in base.rglob("cgltf.h"):
+                return p.parent
+    raise SystemExit("cgltf.h not found (need cmake build deps or cgltf-src)")
+
+
+def build_d3d9_gl_worldframe(builder, sample_dir, out_dir):
+    gl360 = ROOT / "tools" / "port-build" / "src" / "gl360"
+    cgltf = find_cgltf()
+    sources = [gl360 / "d3d9_gl.cpp", gl360 / "gltf_load_360.cpp", gl360 / "test_direct_d3d9_worldframe.cpp"]
+    for src in sources:
+        if not src.exists():
+            raise SystemExit(f"source not found: {src}")
+    includes = [sample_dir, ROOT / "port", ROOT / "port" / "renderer" / "gl", gl360, cgltf]
+    objs = builder.compile(sources, out_dir / "obj", defines=["NDEBUG"], includes=includes)
+    exe = out_dir / "d3d9_gl_worldframe.exe"
+    libs = ["xapilib.lib", "d3d9.lib", "d3dx9.lib", "xgraphics.lib", "xboxkrnl.lib", "xnet.lib"]
+    builder.link(exe, objs, libs=libs)
+    config = sample_dir / "xex.xml"
+    builder.imagexex(out_dir / "d3d9_gl_worldframe.xex", exe, config=config if config.exists() else None,
+                     extra=["-titleid:0x4F520009", "-nologo"])
+    return out_dir / "d3d9_gl_worldframe.xex"
+
+
 SAMPLES_BUILD = {
     "d3d9_probe": build_d3d9_probe,
     "d3d9_gl_smoke": build_d3d9_gl_smoke,
@@ -353,6 +390,7 @@ SAMPLES_BUILD = {
     "d3d9_gl_scene_smoke": build_d3d9_gl_scene_smoke,
     "d3d9_gl_levelmesh": build_d3d9_gl_levelmesh,
     "d3d9_gl_levelmany": build_d3d9_gl_levelmany,
+    "d3d9_gl_worldframe": build_d3d9_gl_worldframe,
 }
 
 

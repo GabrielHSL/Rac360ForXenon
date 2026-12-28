@@ -8,6 +8,7 @@
 
 #include <string>
 
+#include "common/log.h"
 #include "renderer/gl/gl.h"
 #include "renderer/renderer.h"
 #include "scene/level.h"
@@ -47,16 +48,21 @@ bool draw(
         release();
         const std::string folder =
             std::string(kLevelFolder) + "/level_" + (number < 10 ? "0" : "") + std::to_string(number);
+        openrac::log::info("world: loading level {} from {}", number, folder);
         if (!scene::load_level(folder, one.data, message)) {
+            openrac::log::warn("world: load_level failed: {}", message);
             *error = message.c_str();
             return false;
         }
+        openrac::log::info("world: level {} loaded, uploading scene", number);
         if (!one.scene.upload(one.data, one.textures, message)) {
+            openrac::log::warn("world: scene upload failed: {}", message);
             *error = message.c_str();
             release();
             return false;
         }
         one.number = number;
+        openrac::log::info("world: level {} ready", number);
     }
 
     // The camera the frame is drawn from.
