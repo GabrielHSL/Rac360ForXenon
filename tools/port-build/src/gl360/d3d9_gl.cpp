@@ -401,12 +401,16 @@ void glUniform1f(GLint loc, GLfloat v) { set_u(loc,0,v); }
 void glUniform2f(GLint loc, GLfloat a, GLfloat b) { set_u(loc,0,a); set_u(loc,1,b); }
 void glUniform3f(GLint loc, GLfloat a, GLfloat b, GLfloat c) { set_u(loc,0,a); set_u(loc,1,b); set_u(loc,2,c); }
 void glUniform4f(GLint loc, GLfloat a, GLfloat b, GLfloat c, GLfloat d) { set_u(loc,0,a); set_u(loc,1,b); set_u(loc,2,c); set_u(loc,3,d); }
-void glUniform1fv(GLint, GLsizei, const GLfloat*) {}
-void glUniform2fv(GLint, GLsizei, const GLfloat*) {}
-void glUniform3fv(GLint, GLsizei, const GLfloat*) {}
-void glUniform4fv(GLint, GLsizei, const GLfloat*) {}
-void glUniformMatrix3fv(GLint, GLsizei, GLboolean, const GLfloat*) {}
-void glUniformMatrix4fv(GLint, GLsizei, GLboolean, const GLfloat*) {}
+void glUniform1fv(GLint loc, GLsizei count, const GLfloat* v) { for(GLsizei i=0;i<count;i++) set_u(loc+i,0,v[i]); }
+void glUniform2fv(GLint loc, GLsizei count, const GLfloat* v) { for(GLsizei i=0;i<count;i++){ set_u(loc+i,0,v[i*2+0]); set_u(loc+i,1,v[i*2+1]); } }
+void glUniform3fv(GLint loc, GLsizei count, const GLfloat* v) { for(GLsizei i=0;i<count;i++){ set_u(loc+i,0,v[i*3+0]); set_u(loc+i,1,v[i*3+1]); set_u(loc+i,2,v[i*3+2]); } }
+void glUniform4fv(GLint loc, GLsizei count, const GLfloat* v) { for(GLsizei i=0;i<count;i++){ set_u(loc+i,0,v[i*4+0]); set_u(loc+i,1,v[i*4+1]); set_u(loc+i,2,v[i*4+2]); set_u(loc+i,3,v[i*4+3]); } }
+static float g_matrix4[16] = {1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1};
+void glUniformMatrix3fv(GLint, GLsizei, GLboolean, const GLfloat*) { /* no-op: fixed shader has no 3x3 */ }
+void glUniformMatrix4fv(GLint loc, GLsizei count, GLboolean /*transpose*/, const GLfloat* v) {
+    (void)loc;
+    if (count > 0 && v) { /* store first matrix; shader not wired yet */ memcpy(g_matrix4, v, sizeof(float)*16); }
+}
 
 static void apply_uniforms() {
     // loc 0=pixel_offset(vec2), 1=textured,2=tcc,3=tfx,4=tex_alpha_scale,5=fog_enable,6=fog_colour(vec3),7=alpha_test,8=alpha_ref,9=alpha_keep_failing
