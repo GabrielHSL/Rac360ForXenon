@@ -311,12 +311,30 @@ def build_d3d9_gl_scene_smoke(builder, sample_dir, out_dir):
     return out_dir / "d3d9_gl_scene.xex"
 
 
+def build_d3d9_gl_levelmesh(builder, sample_dir, out_dir):
+    gl360 = ROOT / "tools" / "port-build" / "src" / "gl360"
+    sources = [gl360 / "d3d9_gl.cpp", gl360 / "test_direct_d3d9_levelmesh.cpp"]
+    for src in sources:
+        if not src.exists():
+            raise SystemExit(f"source not found: {src}")
+    includes = [sample_dir, ROOT / "port", ROOT / "port" / "renderer" / "gl", gl360]
+    objs = builder.compile(sources, out_dir / "obj", defines=["NDEBUG"], includes=includes)
+    exe = out_dir / "d3d9_gl_levelmesh.exe"
+    libs = ["xapilib.lib", "d3d9.lib", "d3dx9.lib", "xgraphics.lib", "xboxkrnl.lib", "xnet.lib"]
+    builder.link(exe, objs, libs=libs)
+    config = sample_dir / "xex.xml"
+    builder.imagexex(out_dir / "d3d9_gl_levelmesh.xex", exe, config=config if config.exists() else None,
+                     extra=["-titleid:0x4F520007", "-nologo"])
+    return out_dir / "d3d9_gl_levelmesh.xex"
+
+
 SAMPLES_BUILD = {
     "d3d9_probe": build_d3d9_probe,
     "d3d9_gl_smoke": build_d3d9_gl_smoke,
     "d3d9_gl_textured_smoke": build_d3d9_gl_textured_smoke,
     "d3d9_gl_mesh_smoke": build_d3d9_gl_mesh_smoke,
     "d3d9_gl_scene_smoke": build_d3d9_gl_scene_smoke,
+    "d3d9_gl_levelmesh": build_d3d9_gl_levelmesh,
 }
 
 

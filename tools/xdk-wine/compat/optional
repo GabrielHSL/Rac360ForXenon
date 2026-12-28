@@ -1,0 +1,25 @@
+#pragma once
+// Minimal C++17 optional shim for VS2010 (XDK build lane).
+namespace std {
+struct nullopt_t { explicit nullopt_t(int) {} };
+static const nullopt_t nullopt(0);
+template<typename T> class optional {
+    bool has_; T val_;
+public:
+    optional() : has_(false), val_() {}
+    optional(nullopt_t) : has_(false), val_() {}
+    optional(const T& v) : has_(true), val_(v) {}
+    optional& operator=(const T& v) { has_=true; val_=v; return *this; }
+    optional& operator=(nullopt_t) { has_=false; val_=T(); return *this; }
+    bool has_value() const { return has_; }
+    operator bool() const { return has_; }
+    T& value() { return val_; }
+    const T& value() const { return val_; }
+    T& operator*() { return val_; }
+    const T& operator*() const { return val_; }
+    T* operator->() { return &val_; }
+    const T* operator->() const { return &val_; }
+    T value_or(const T& d) const { return has_ ? val_ : d; }
+    void reset() { has_=false; val_=T(); }
+};
+} // namespace std
