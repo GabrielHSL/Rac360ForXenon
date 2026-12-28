@@ -96,11 +96,12 @@ int main() {
 
     const char* paths[] = {
         "game:\\port\\pal\\level_00\\terrain.glb",
+        "game:\\level_00\\terrain.glb",
         "game:\\port\\pal\\level_00\\shrubs\\shrub_569.glb",
         "game:\\port\\pal\\level_00\\shrubs\\shrub_500.glb",
     };
     int drawn = 0;
-    for (int i=0;i<3;i++) {
+    for (int i=0;i<4;i++) {
         gltf360::Mesh m;
         char err[256]; err[0]=0;
         bool ok = gltf360::load_first_mesh(paths[i], m, err, sizeof(err));
