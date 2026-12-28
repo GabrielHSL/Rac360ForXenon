@@ -1,0 +1,14 @@
+<?xml version="1.0"?>
+<xex>
+  <titleid id="0x4F520004"/>
+  <format>
+    <compressed/>
+  </format>
+  <mediatypes>
+    <default/>
+    <allpackages/>
+  </mediatypes>
+  <gameregion>
+    <all/>
+  </gameregion>
+</xex>
