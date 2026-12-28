@@ -4551,7 +4551,7 @@ index f751798..328c4ac 100644
          // The first section's entry is the program's.
          if (entry == 0) {
 diff --git a/port/game/common/program/movie.cpp b/port/game/common/program/movie.cpp
-index 959b883..f97cb95 100644
+index 959b883..095ee11 100644
 --- a/port/game/common/program/movie.cpp
 +++ b/port/game/common/program/movie.cpp
 @@ -22,10 +22,12 @@
@@ -4568,7 +4568,18 @@ index 959b883..f97cb95 100644
  #include "platform/audio.h"
  #include "settings.h"
  #endif
-@@ -54,9 +56,48 @@ bool left_out(std::uint32_t lsn) {
+@@ -49,14 +51,59 @@ bool left_out(std::uint32_t lsn) {
+         return true;  // the same result as the movie player's Start-skip path
+     }
+ 
++#if defined(__XSDK__)
++    // 360 bring-up: skip movies to reach gameplay (videos still validated separately).
++    log::info("movie at sector {}: skipped on xsdk bring-up", lsn);
++    return true;
++#endif
++
+     return false;
+ }
  
  }  // namespace
  
@@ -4618,7 +4629,7 @@ index 959b883..f97cb95 100644
  // Reads the PSS movie of `bytes` bytes at sector `lsn` from the disc's files into `player`, with
  // the ADPCM channel `channel`. False, with a warning logged, when it cannot be read or opened.
  bool open_movie(
-@@ -97,8 +138,9 @@ void log_movie(std::uint32_t lsn, const media::MoviePlayer& player) {
+@@ -97,8 +144,9 @@ void log_movie(std::uint32_t lsn, const media::MoviePlayer& player) {
      );
  }
  
@@ -4629,7 +4640,7 @@ index 959b883..f97cb95 100644
      std::string error;
      auto output = platform::AudioOutput::open(error);
  
-@@ -109,6 +151,18 @@ std::unique_ptr<platform::AudioOutput> open_movie_sound() {
+@@ -109,6 +157,18 @@ std::unique_ptr<platform::AudioOutput> open_movie_sound() {
  
      return output;
  }
@@ -4648,7 +4659,7 @@ index 959b883..f97cb95 100644
  
  // Waits for the next blank at the game's tick rate `rate`; the movie's loop calls it on the main
  // thread.
-@@ -127,6 +181,8 @@ void pace(int rate) {
+@@ -127,6 +187,8 @@ void pace(int rate) {
      g_frame++;
  }
  
@@ -4657,7 +4668,7 @@ index 959b883..f97cb95 100644
  // The touch pad shows its skip button while Start skips the movie.
  struct TouchSkip {
      // Shows the skip button when `on`.
-@@ -157,11 +213,12 @@ struct MoviePlaying {
+@@ -157,11 +219,12 @@ struct MoviePlaying {
  
      bool on;  // True when the game draws the movie over its own picture.
  };
@@ -4671,7 +4682,7 @@ index 959b883..f97cb95 100644
      std::uint32_t lsn;              // The movie's sector, for the log.
      int start_skips;                // Non-zero when Start skips the movie.
      int rate;                       // The game's ticks a second.
-@@ -179,6 +236,7 @@ struct MovieRun {
+@@ -179,6 +242,7 @@ struct MovieRun {
  // Hands the device the sound of blank `blank` (from 0), and moves `run.shown` on to the picture
  // whose time is the one heard now.
  void hear_and_pick(MovieRun& run, std::uint64_t blank) {
@@ -4679,7 +4690,7 @@ index 959b883..f97cb95 100644
      // The device gets this blank's sound, at the volume the player set.
      if (run.output != nullptr) {
          run.output->set_gain(settings::output_gain());
-@@ -189,15 +247,34 @@ void hear_and_pick(MovieRun& run, std::uint64_t blank) {
+@@ -189,15 +253,34 @@ void hear_and_pick(MovieRun& run, std::uint64_t blank) {
              run.output->queue(std::span<const std::int16_t>(run.samples.data(), got * 2));
          }
      }
@@ -4716,7 +4727,7 @@ index 959b883..f97cb95 100644
      auto frame = run.player.frame_at(heard);
  
      // No new picture yet keeps the last one up.
-@@ -213,6 +290,7 @@ void draw_blank(MovieRun& run) {
+@@ -213,6 +296,7 @@ void draw_blank(MovieRun& run) {
      if (run.shown) {
          media::frame_to_rgba(*run.shown, run.rgba);
  
@@ -4724,7 +4735,7 @@ index 959b883..f97cb95 100644
          // The game draws the picture itself, or the window shows it; a closed window leaves.
          if (run.overlay != nullptr) {
              run.overlay(run.rgba.data(), int(run.shown->width), int(run.shown->height));
-@@ -221,6 +299,10 @@ void draw_blank(MovieRun& run) {
+@@ -221,6 +305,10 @@ void draw_blank(MovieRun& run) {
                     )) {
              leave();
          }
@@ -4735,7 +4746,7 @@ index 959b883..f97cb95 100644
      }
  
      // The list the game's player sends each blank (the picture and what it draws over it), as
-@@ -289,6 +371,7 @@ int run_blanks(MovieRun& run) {
+@@ -289,6 +377,7 @@ int run_blanks(MovieRun& run) {
      }
  }
  
@@ -4743,7 +4754,7 @@ index 959b883..f97cb95 100644
  // FadeToBlack(4) over the last picture, then its closing black blank. A game that draws the
  // picture itself is left on its last frame, which the game's own transition then follows.
  void fade_out(MovieRun& run) {
-@@ -308,6 +391,10 @@ void fade_out(MovieRun& run) {
+@@ -308,6 +397,10 @@ void fade_out(MovieRun& run) {
          pace(run.rate);
      }
  }
@@ -4754,7 +4765,7 @@ index 959b883..f97cb95 100644
  
  }  // namespace
  #endif
-@@ -331,9 +418,15 @@ int play_movie(
+@@ -331,9 +424,15 @@ int play_movie(
      if (left_out(lsn)) {
          return 1;
      }
@@ -4773,7 +4784,7 @@ index 959b883..f97cb95 100644
          return 0;
      }
  
-@@ -345,11 +438,16 @@ int play_movie(
+@@ -345,11 +444,16 @@ int play_movie(
      }
  
      log_movie(lsn, *player);
@@ -4791,7 +4802,7 @@ index 959b883..f97cb95 100644
  
      MovieRun run{
          *player,
-@@ -363,16 +461,20 @@ int play_movie(
+@@ -363,16 +467,20 @@ int play_movie(
          {},
          {}
      };
