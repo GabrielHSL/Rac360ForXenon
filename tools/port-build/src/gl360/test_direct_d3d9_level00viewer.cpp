@@ -3,6 +3,7 @@
 #include "renderer/gl/gl.h"
 #include "d3d9_gl.h"
 #include "gltf_load_360.h"
+#include "xdk_file_360.h"
 
 #ifdef _XBOX
 #include <xtl.h>
@@ -67,26 +68,23 @@ int main() {
     openrac::d3d9_gl::set_screen(W,H);
     using namespace openrac::gl;
 
-    const char* files[] = {
-        "game:\\port\\pal\\level_00\\terrain.glb",
-        "game:\\port\\pal\\level_00\\sky.glb",
-        "game:\\port\\pal\\level_00\\ties\\tie_2020.glb",
-        "game:\\port\\pal\\level_00\\ties\\tie_2021.glb",
-        "game:\\port\\pal\\level_00\\ties\\tie_2022.glb",
-        "game:\\port\\pal\\level_00\\ties\\tie_2024.glb",
-        "game:\\port\\pal\\level_00\\ties\\tie_2026.glb",
-        "game:\\port\\pal\\level_00\\shrubs\\shrub_569.glb",
-        "game:\\port\\pal\\level_00\\shrubs\\shrub_500.glb",
-        "game:\\port\\pal\\level_00\\shrubs\\shrub_504.glb",
-    };
-    const int nfiles = 10;
+    /* Discover GLBs from level_00 */
+    std::vector<std::string> files;
+    files.push_back("game:\\port\\pal\\level_00\\terrain.glb");
+    files.push_back("game:\\port\\pal\\level_00\\sky.glb");
+    {
+        std::vector<std::string> ties = xdk360::list_files("game:\\port\\pal\\level_00\\ties", ".glb");
+        for (size_t i=0;i<ties.size() && i<60;i++) files.push_back(ties[i]);
+        std::vector<std::string> shrubs = xdk360::list_files("game:\\port\\pal\\level_00\\shrubs", ".glb");
+        for (size_t i=0;i<shrubs.size() && i<40;i++) files.push_back(shrubs[i]);
+    }
 
     /* Load all meshes */
     std::vector<gltf360::Mesh> meshes;
-    for (int i=0;i<nfiles;i++) {
+    for (size_t i=0;i<files.size();i++) {
         gltf360::Mesh m; char err[256]; err[0]=0;
-        bool ok = gltf360::load_first_mesh(files[i], m, err, sizeof(err));
-        char msg[320]; sprintf(msg, "viewer: %s => %s (%u v, %u i)", files[i], ok?"ok":"FAIL", (unsigned)m.verts.size(), (unsigned)m.indices.size());
+        bool ok = gltf360::load_first_mesh(files[i].c_str(), m, err, sizeof(err));
+        char msg[320]; sprintf(msg, "viewer: %s => %s (%u v, %u i)", files[i].c_str(), ok?"ok":"FAIL", (unsigned)m.verts.size(), (unsigned)m.indices.size());
         append_log(msg);
         if (ok && !m.verts.empty()) meshes.push_back(m);
     }

@@ -367,7 +367,7 @@ def find_cgltf():
 def build_d3d9_gl_level00viewer(builder, sample_dir, out_dir):
     gl360 = ROOT / "tools" / "port-build" / "src" / "gl360"
     cgltf = find_cgltf()
-    sources = [gl360 / "d3d9_gl.cpp", gl360 / "gltf_load_360.cpp", gl360 / "test_direct_d3d9_level00viewer.cpp"]
+    sources = [gl360 / "d3d9_gl.cpp", gl360 / "gltf_load_360.cpp", gl360 / "xdk_file_360.cpp", gl360 / "test_direct_d3d9_level00viewer.cpp"]
     for src in sources:
         if not src.exists():
             raise SystemExit(f"source not found: {src}")
