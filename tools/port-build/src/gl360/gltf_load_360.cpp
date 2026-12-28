@@ -194,69 +194,78 @@ bool load_first_mesh(const char* path, Mesh& out, char* err, size_t errsz) {
     }
     (void)cgltf_validate(data);
 
-    /* find first primitive with POSITION */
-    cgltf_primitive* prim = NULL;
-    for (cgltf_size mi = 0; mi < data->meshes_count && !prim; ++mi) {
+    /* collect all primitives (all meshes) into one mesh, capped for memory */
+    const size_t kMaxVerts = 60000;
+    const size_t kMaxIdx = 180000;
+    for (cgltf_size mi = 0; mi < data->meshes_count; ++mi) {
         cgltf_mesh* mesh = &data->meshes[mi];
         for (cgltf_size pi = 0; pi < mesh->primitives_count; ++pi) {
-            if (mesh->primitives[pi].attributes_count > 0) { prim = &mesh->primitives[pi]; break; }
+            cgltf_primitive* prim = &mesh->primitives[pi];
+            cgltf_accessor* pos = NULL;
+            cgltf_accessor* uv = NULL;
+            cgltf_accessor* col = NULL;
+            for (cgltf_size ai = 0; ai < prim->attributes_count; ++ai) {
+                cgltf_attribute* a = &prim->attributes[ai];
+                if (a->type == cgltf_attribute_type_position) pos = a->data;
+                else if (a->type == cgltf_attribute_type_texcoord && a->index == 0) uv = a->data;
+                else if (a->type == cgltf_attribute_type_color && a->index == 0) col = a->data;
+            }
+            if (!pos) continue;
+            size_t vcount = (size_t)pos->count;
+            if (out.verts.size() + vcount > kMaxVerts) continue;
+            unsigned short base = (unsigned short)out.verts.size();
+            for (size_t i = 0; i < vcount; ++i) {
+                Vertex v;
+                v.x = read_float_component(pos, i, 0);
+                v.y = read_float_component(pos, i, 1);
+                v.z = read_float_component(pos, i, 2);
+                v.u = uv ? read_float_component(uv, i, 0) : 0.0f;
+                v.v = uv ? read_float_component(uv, i, 1) : 0.0f;
+                v.w = 1.0f;
+                v.r = col ? read_float_component(col, i, 0) : 1.0f;
+                v.g = col ? read_float_component(col, i, 1) : 1.0f;
+                v.b = col ? read_float_component(col, i, 2) : 1.0f;
+                v.a = (col && col->type == cgltf_type_vec4) ? read_float_component(col, i, 3) : 1.0f;
+                out.verts.push_back(v);
+            }
+            if (prim->indices) {
+                cgltf_accessor* acc = prim->indices;
+                size_t icount = (size_t)acc->count;
+                if (out.indices.size() + icount > kMaxIdx) { /* drop verts we just added */ out.verts.resize(base); continue; }
+                for (size_t i = 0; i < icount; ++i) {
+                    unsigned int vtx = 0;
+                    /* read index as LE-aware (buffer already swapped to native on BE? no - we swapped raw bytes).
+                       safest: read raw LE from original? but we swapped in place. */
+                    /* After swap_mesh_indices, 16/32-bit index values are native-endian in buffer. */
+                    size_t stride = 0;
+                    const char* ip = accessor_ptr(acc, i, &stride);
+                    if (ip) {
+                        if (acc->component_type == cgltf_component_type_r_16u) {
+                            unsigned short sv; memcpy(&sv, ip, 2); vtx = sv;
+                        } else if (acc->component_type == cgltf_component_type_r_32u) {
+                            unsigned int iv; memcpy(&iv, ip, 4); vtx = iv;
+                        } else if (acc->component_type == cgltf_component_type_r_8u) {
+                            vtx = (unsigned int)(unsigned char)ip[0];
+                        } else {
+                            cgltf_accessor_read_uint(acc, i, &vtx, 1);
+                        }
+                    }
+                    out.indices.push_back((unsigned short)(base + (unsigned short)vtx));
+                }
+            } else {
+                if (out.indices.size() + vcount > kMaxIdx) { out.verts.resize(base); continue; }
+                for (size_t i = 0; i < vcount; ++i) out.indices.push_back((unsigned short)(base + (unsigned short)i));
+            }
         }
     }
-    if (!prim) {
-        if (err && errsz) { snprintf(err, errsz, "no primitive in %s", path); err[errsz-1]=0; }
+    if (out.verts.empty()) {
+        if (err && errsz) { snprintf(err, errsz, "no primitives in %s", path); err[errsz-1]=0; }
         cgltf_free(data);
         return false;
-    }
-    cgltf_accessor* pos = NULL;
-    cgltf_accessor* uv = NULL;
-    cgltf_accessor* col = NULL;
-    for (cgltf_size ai = 0; ai < prim->attributes_count; ++ai) {
-        cgltf_attribute* a = &prim->attributes[ai];
-        if (a->type == cgltf_attribute_type_position) pos = a->data;
-        else if (a->type == cgltf_attribute_type_texcoord && a->index == 0) uv = a->data;
-        else if (a->type == cgltf_attribute_type_color && a->index == 0) col = a->data;
-    }
-    if (!pos) {
-        if (err && errsz) { snprintf(err, errsz, "no POSITION in %s", path); err[errsz-1]=0; }
-        cgltf_free(data);
-        return false;
-    }
-    size_t vcount = (size_t)pos->count;
-    if (vcount > 65535) vcount = 65535;
-    out.verts.resize(vcount);
-    for (size_t i = 0; i < vcount; ++i) {
-        Vertex v;
-        v.x = read_float_component(pos, i, 0);
-        v.y = read_float_component(pos, i, 1);
-        v.z = read_float_component(pos, i, 2);
-        v.u = uv ? read_float_component(uv, i, 0) : 0.0f;
-        v.v = uv ? read_float_component(uv, i, 1) : 0.0f;
-        v.w = 1.0f;
-        v.r = col ? read_float_component(col, i, 0) : 1.0f;
-        v.g = col ? read_float_component(col, i, 1) : 1.0f;
-        v.b = col ? read_float_component(col, i, 2) : 1.0f;
-        v.a = (col && col->type == cgltf_type_vec4) ? read_float_component(col, i, 3) : 1.0f;
-        out.verts[i] = v;
-    }
-    /* indices */
-    if (prim->indices) {
-        cgltf_accessor* acc = prim->indices;
-        size_t icount = (size_t)acc->count;
-        out.indices.resize(icount);
-        for (size_t i = 0; i < icount; ++i) {
-            cgltf_uint v = 0;
-            cgltf_accessor_read_uint(acc, i, &v, 1);
-            out.indices[i] = (unsigned short)v;
-        }
-        /* if BE, we swapped index bytes in buffer above; cgltf_accessor_read_uint may read
-           native-endian from the buffer. After swap we made it native. Good. */
-    } else {
-        out.indices.resize(vcount);
-        for (size_t i = 0; i < vcount; ++i) out.indices[i] = (unsigned short)i;
     }
 
     cgltf_free(data);
-    if (err && errsz) { snprintf(err, errsz, "ok verts=%u idx=%u", (unsigned)vcount, (unsigned)out.indices.size()); err[errsz-1]=0; }
+    if (err && errsz) { snprintf(err, errsz, "ok verts=%u idx=%u", (unsigned)out.verts.size(), (unsigned)out.indices.size()); err[errsz-1]=0; }
     return true;
 }
 
