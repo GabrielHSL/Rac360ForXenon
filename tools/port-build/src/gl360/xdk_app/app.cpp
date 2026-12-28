@@ -38,7 +38,8 @@ struct DrawItem {
     GLuint vbo;
     GLuint ebo;
     GLuint tex;
-    DrawItem(): vbo(0), ebo(0), tex(0) {}
+    bool alpha_blend;
+    DrawItem(): vbo(0), ebo(0), tex(0), alpha_blend(false) {}
 };
 
 struct World {
@@ -67,6 +68,7 @@ static void build_item(const gltf360::Mesh& m, float tcx,float tcy,float tcz,flo
     glBufferData(GL_ARRAY_BUFFER,(GLsizeiptr)(it.base.size()*sizeof(float)),&it.base[0],GL_STATIC_DRAW);
     glBindBuffer(GL_ELEMENT_ARRAY_BUFFER,it.ebo);
     glBufferData(GL_ELEMENT_ARRAY_BUFFER,(GLsizeiptr)(it.ibo.size()*sizeof(unsigned short)),&it.ibo[0],GL_STATIC_DRAW);
+    it.alpha_blend = m.alpha_blend;
     if (it.tex == 0 && !m.texture_uri.empty()) {
         it.tex = xdktex::load_png_rgba(m.texture_uri.c_str(), 0, 0);
     }
@@ -115,6 +117,12 @@ static void draw_item_transformed(const DrawItem& it, float yaw, float pitch, fl
     glEnableVertexAttribArray(0); glVertexAttribPointer(0,3,GL_FLOAT,GL_FALSE,stride,(const void*)0);
     glEnableVertexAttribArray(1); glVertexAttribPointer(1,3,GL_FLOAT,GL_FALSE,stride,(const void*)(3*sizeof(float)));
     glEnableVertexAttribArray(2); glVertexAttribPointer(2,4,GL_FLOAT,GL_FALSE,stride,(const void*)(6*sizeof(float)));
+    if (it.alpha_blend) {
+        glEnable(GL_BLEND);
+        glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+    } else {
+        glDisable(GL_BLEND);
+    }
     if (it.tex != 0) {
         glBindTexture(GL_TEXTURE_2D, it.tex);
         glUniform1f(glGetUniformLocation(0,"textured"),1.0f);
@@ -164,10 +172,12 @@ bool App::init_world(int level) {
 
     std::vector<gltf360::Mesh> meshes;
     for (size_t i=0;i<files.size();i++) {
-        gltf360::Mesh m; char err[256]; err[0]=0;
-        bool ok = gltf360::load_first_mesh(files[i].c_str(), m, err, sizeof(err));
-        if (ok && !m.verts.empty()) meshes.push_back(m);
-        if (i==0 || (i%25)==0) { sprintf(msg, "xdkapp: %u/%u %s", (unsigned)i, (unsigned)files.size(), ok?"ok":"fail"); logmsg(msg); }
+        std::vector<gltf360::Mesh> part; char err[256]; err[0]=0;
+        bool ok = gltf360::load_meshes(files[i].c_str(), part, err, sizeof(err));
+        if (ok) {
+            for (size_t k=0;k<part.size();k++) if (!part[k].verts.empty()) meshes.push_back(part[k]);
+        }
+        if (i==0 || (i%25)==0) { sprintf(msg, "xdkapp: %u/%u %s (%u meshes)", (unsigned)i, (unsigned)files.size(), ok?"ok":"fail", (unsigned)meshes.size()); logmsg(msg); }
     }
     if (meshes.empty()) { logmsg("xdkapp: no meshes"); return false; }
 

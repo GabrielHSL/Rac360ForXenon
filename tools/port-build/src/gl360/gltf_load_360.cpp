@@ -146,50 +146,29 @@ static bool is_glb(const std::vector<unsigned char>& b) {
     return b.size() >= 12 && rd32le(&b[0]) == 0x46546C67u; /* 'glTF' */
 }
 
-bool load_first_mesh(const char* path, Mesh& out, char* err, size_t errsz) {
-    out.verts.clear();
-    out.indices.clear();
-    out.texture_uri.clear();
+bool load_meshes(const char* path, std::vector<Mesh>& meshes_out, char* err, size_t errsz) {
+    meshes_out.clear();
     std::vector<unsigned char> bytes;
     if (!read_file(path, bytes)) {
         if (err && errsz) { snprintf(err, errsz, "cannot read %s", path); err[errsz-1]=0; }
         return false;
     }
-    cgltf_options options;
-    memset(&options, 0, sizeof(options));
-    cgltf_data* data = NULL;
-    cgltf_result res = cgltf_result_invalid_options;
-
+    cgltf_options options; memset(&options, 0, sizeof(options));
+    cgltf_data* data = NULL; cgltf_result res = cgltf_result_invalid_options;
     std::vector<unsigned char> bin_chunk;
-
     if (is_glb(bytes)) {
-        /* Dismantle GLB manually (bytewise LE) so it works on BE hosts too. */
-        if (bytes.size() < 20) {
-            if (err && errsz) { snprintf(err, errsz, "glb too small %s", path); err[errsz-1]=0; }
-            return false;
-        }
-        size_t off = 12; /* skip header */
-        const unsigned char* json_ptr = NULL; size_t json_size = 0;
-        const unsigned char* bin_ptr = NULL; size_t bin_size = 0;
+        if (bytes.size() < 20) { if (err && errsz) { snprintf(err, errsz, "glb too small %s", path); err[errsz-1]=0; } return false; }
+        size_t off = 12; const unsigned char* json_ptr=NULL; size_t json_size=0; const unsigned char* bin_ptr=NULL; size_t bin_size=0;
         while (off + 8 <= bytes.size()) {
-            uint32_t chunk_len = rd32le(&bytes[off]);
-            uint32_t chunk_type = rd32le(&bytes[off + 4]);
-            off += 8;
+            uint32_t chunk_len = rd32le(&bytes[off]); uint32_t chunk_type = rd32le(&bytes[off + 4]); off += 8;
             if (off + chunk_len > bytes.size()) break;
-            if (chunk_type == 0x4E4F534Au) { json_ptr = &bytes[off]; json_size = chunk_len; } /* JSON */
-            else if (chunk_type == 0x004E4942u) { bin_ptr = &bytes[off]; bin_size = chunk_len; } /* BIN */
+            if (chunk_type == 0x4E4F534Au) { json_ptr = &bytes[off]; json_size = chunk_len; }
+            else if (chunk_type == 0x004E4942u) { bin_ptr = &bytes[off]; bin_size = chunk_len; }
             off += chunk_len;
         }
-        if (!json_ptr || json_size == 0) {
-            if (err && errsz) { snprintf(err, errsz, "glb no JSON chunk %s", path); err[errsz-1]=0; }
-            return false;
-        }
+        if (!json_ptr || json_size == 0) { if (err && errsz) { snprintf(err, errsz, "glb no JSON chunk %s", path); err[errsz-1]=0; } return false; }
         res = cgltf_parse(&options, json_ptr, json_size, &data);
-        if (res != cgltf_result_success) {
-            if (err && errsz) { snprintf(err, errsz, "cgltf_parse(json) %d for %s", (int)res, path); err[errsz-1]=0; }
-            return false;
-        }
-        /* attach BIN chunk to buffer */
+        if (res != cgltf_result_success) { if (err && errsz) { snprintf(err, errsz, "cgltf_parse(json) %d for %s", (int)res, path); err[errsz-1]=0; } return false; }
         if (bin_ptr && bin_size > 0 && data->buffers_count > 0) {
             bin_chunk.assign(bin_ptr, bin_ptr + bin_size);
             data->buffers[0].data = &bin_chunk[0];
@@ -197,53 +176,20 @@ bool load_first_mesh(const char* path, Mesh& out, char* err, size_t errsz) {
         }
     } else {
         res = cgltf_parse(&options, &bytes[0], bytes.size(), &data);
-        if (res != cgltf_result_success) {
-            if (err && errsz) { snprintf(err, errsz, "cgltf_parse %d for %s", (int)res, path); err[errsz-1]=0; }
-            return false;
-        }
-        /* try to load external buffers */
-        res = cgltf_load_buffers(&options, data, path);
-        (void)res;
+        if (res != cgltf_result_success) { if (err && errsz) { snprintf(err, errsz, "cgltf_parse %d for %s", (int)res, path); err[errsz-1]=0; } return false; }
+        cgltf_load_buffers(&options, data, path);
     }
-
-    /* On big-endian host, swap index components in buffer before read. */
-    const bool be = is_big_endian_host();
-    if (be) {
-        swap_mesh_indices(data);
-    }
+    if (is_big_endian_host()) swap_mesh_indices(data);
     (void)cgltf_validate(data);
 
-    /* collect all primitives (all meshes) into one mesh, capped for memory */
     const size_t kMaxVerts = 60000;
     const size_t kMaxIdx = 180000;
-    /* find first texture uri */
-    for (cgltf_size mi = 0; mi < data->meshes_count && out.texture_uri.empty(); ++mi) {
-        cgltf_mesh* mesh = &data->meshes[mi];
-        for (cgltf_size pi = 0; pi < mesh->primitives_count && out.texture_uri.empty(); ++pi) {
-            cgltf_primitive* prim = &mesh->primitives[pi];
-            if (!prim->material) continue;
-            cgltf_texture* tex = prim->material->pbr_metallic_roughness.base_color_texture.texture;
-            if (!tex && prim->material->has_pbr_specular_glossiness) tex = prim->material->pbr_specular_glossiness.diffuse_texture.texture;
-            if (!tex) continue;
-            cgltf_image* img = tex->image;
-            if (!img) continue;
-            if (img->uri && img->uri[0]) {
-                std::string uri = img->uri;
-                /* resolve relative to glb path */
-                std::string base(path);
-                size_t slash = base.find_last_of("\\\\/");
-                std::string dir = (slash == std::string::npos) ? std::string() : base.substr(0, slash+1);
-                out.texture_uri = dir + uri;
-            }
-        }
-    }
+    size_t total_verts = 0;
     for (cgltf_size mi = 0; mi < data->meshes_count; ++mi) {
         cgltf_mesh* mesh = &data->meshes[mi];
         for (cgltf_size pi = 0; pi < mesh->primitives_count; ++pi) {
             cgltf_primitive* prim = &mesh->primitives[pi];
-            cgltf_accessor* pos = NULL;
-            cgltf_accessor* uv = NULL;
-            cgltf_accessor* col = NULL;
+            cgltf_accessor* pos = NULL; cgltf_accessor* uv = NULL; cgltf_accessor* col = NULL;
             for (cgltf_size ai = 0; ai < prim->attributes_count; ++ai) {
                 cgltf_attribute* a = &prim->attributes[ai];
                 if (a->type == cgltf_attribute_type_position) pos = a->data;
@@ -252,61 +198,70 @@ bool load_first_mesh(const char* path, Mesh& out, char* err, size_t errsz) {
             }
             if (!pos) continue;
             size_t vcount = (size_t)pos->count;
-            if (out.verts.size() + vcount > kMaxVerts) continue;
-            unsigned short base = (unsigned short)out.verts.size();
+            if (total_verts + vcount > kMaxVerts) continue;
+            Mesh outm;
+            outm.verts.resize(vcount);
             for (size_t i = 0; i < vcount; ++i) {
                 Vertex v;
-                v.x = read_float_component(pos, i, 0);
-                v.y = read_float_component(pos, i, 1);
-                v.z = read_float_component(pos, i, 2);
-                v.u = uv ? read_float_component(uv, i, 0) : 0.0f;
-                v.v = uv ? read_float_component(uv, i, 1) : 0.0f;
-                v.w = 1.0f;
-                v.r = col ? read_float_component(col, i, 0) : 1.0f;
-                v.g = col ? read_float_component(col, i, 1) : 1.0f;
-                v.b = col ? read_float_component(col, i, 2) : 1.0f;
+                v.x = read_float_component(pos, i, 0); v.y = read_float_component(pos, i, 1); v.z = read_float_component(pos, i, 2);
+                v.u = uv ? read_float_component(uv, i, 0) : 0.0f; v.v = uv ? read_float_component(uv, i, 1) : 0.0f; v.w = 1.0f;
+                v.r = col ? read_float_component(col, i, 0) : 1.0f; v.g = col ? read_float_component(col, i, 1) : 1.0f; v.b = col ? read_float_component(col, i, 2) : 1.0f;
                 v.a = (col && col->type == cgltf_type_vec4) ? read_float_component(col, i, 3) : 1.0f;
-                out.verts.push_back(v);
+                outm.verts[i] = v;
             }
             if (prim->indices) {
-                cgltf_accessor* acc = prim->indices;
-                size_t icount = (size_t)acc->count;
-                if (out.indices.size() + icount > kMaxIdx) { /* drop verts we just added */ out.verts.resize(base); continue; }
+                cgltf_accessor* acc = prim->indices; size_t icount = (size_t)acc->count;
+                if (icount > kMaxIdx) icount = kMaxIdx;
+                outm.indices.resize(icount);
                 for (size_t i = 0; i < icount; ++i) {
-                    unsigned int vtx = 0;
-                    /* read index as LE-aware (buffer already swapped to native on BE? no - we swapped raw bytes).
-                       safest: read raw LE from original? but we swapped in place. */
-                    /* After swap_mesh_indices, 16/32-bit index values are native-endian in buffer. */
-                    size_t stride = 0;
-                    const char* ip = accessor_ptr(acc, i, &stride);
+                    unsigned int vtx = 0; size_t stride = 0; const char* ip = accessor_ptr(acc, i, &stride);
                     if (ip) {
-                        if (acc->component_type == cgltf_component_type_r_16u) {
-                            unsigned short sv; memcpy(&sv, ip, 2); vtx = sv;
-                        } else if (acc->component_type == cgltf_component_type_r_32u) {
-                            unsigned int iv; memcpy(&iv, ip, 4); vtx = iv;
-                        } else if (acc->component_type == cgltf_component_type_r_8u) {
-                            vtx = (unsigned int)(unsigned char)ip[0];
-                        } else {
-                            cgltf_accessor_read_uint(acc, i, &vtx, 1);
-                        }
+                        if (acc->component_type == cgltf_component_type_r_16u) { unsigned short sv; memcpy(&sv, ip, 2); vtx = sv; }
+                        else if (acc->component_type == cgltf_component_type_r_32u) { unsigned int iv; memcpy(&iv, ip, 4); vtx = iv; }
+                        else if (acc->component_type == cgltf_component_type_r_8u) { vtx = (unsigned int)(unsigned char)ip[0]; }
+                        else { cgltf_accessor_read_uint(acc, i, &vtx, 1); }
                     }
-                    out.indices.push_back((unsigned short)(base + (unsigned short)vtx));
+                    outm.indices[i] = (unsigned short)vtx;
                 }
             } else {
-                if (out.indices.size() + vcount > kMaxIdx) { out.verts.resize(base); continue; }
-                for (size_t i = 0; i < vcount; ++i) out.indices.push_back((unsigned short)(base + (unsigned short)i));
+                outm.indices.resize(vcount); for (size_t i=0;i<vcount;i++) outm.indices[i]=(unsigned short)i;
             }
+            /* material/texture */
+            if (prim->material) {
+                outm.alpha_blend = (prim->material->alpha_mode == cgltf_alpha_mode_blend);
+                outm.double_sided = prim->material->double_sided ? true : false;
+                cgltf_texture* tex = prim->material->pbr_metallic_roughness.base_color_texture.texture;
+                if (!tex && prim->material->has_pbr_specular_glossiness) tex = prim->material->pbr_specular_glossiness.diffuse_texture.texture;
+                if (tex && tex->image && tex->image->uri && tex->image->uri[0]) {
+                    std::string uri = tex->image->uri; std::string base(path);
+                    size_t slash = base.find_last_of("\\/");
+                    std::string dirp = (slash == std::string::npos) ? std::string() : base.substr(0, slash+1);
+                    outm.texture_uri = dirp + uri;
+                }
+            }
+            meshes_out.push_back(outm);
+            total_verts += vcount;
         }
     }
-    if (out.verts.empty()) {
-        if (err && errsz) { snprintf(err, errsz, "no primitives in %s", path); err[errsz-1]=0; }
-        cgltf_free(data);
-        return false;
-    }
-
     cgltf_free(data);
-    if (err && errsz) { snprintf(err, errsz, "ok verts=%u idx=%u", (unsigned)out.verts.size(), (unsigned)out.indices.size()); err[errsz-1]=0; }
+    if (meshes_out.empty()) { if (err && errsz) { snprintf(err, errsz, "no primitives in %s", path); err[errsz-1]=0; } return false; }
+    if (err && errsz) { snprintf(err, errsz, "ok meshes=%u", (unsigned)meshes_out.size()); err[errsz-1]=0; }
     return true;
+}
+
+bool load_first_mesh(const char* path, Mesh& out, char* err, size_t errsz) {
+    out.verts.clear(); out.indices.clear(); out.texture_uri.clear();
+    std::vector<Mesh> ms;
+    if (!load_meshes(path, ms, err, errsz)) return false;
+    /* merge for compat */
+    for (size_t i=0;i<ms.size();i++) {
+        unsigned short base = (unsigned short)out.verts.size();
+        if (out.texture_uri.empty()) out.texture_uri = ms[i].texture_uri;
+        for (size_t v=0; v<ms[i].verts.size() && out.verts.size() < 60000; v++) out.verts.push_back(ms[i].verts[v]);
+        for (size_t k=0; k<ms[i].indices.size() && out.indices.size() < 180000; k++) out.indices.push_back((unsigned short)(base + ms[i].indices[k]));
+    }
+    if (err && errsz) { snprintf(err, errsz, "ok verts=%u idx=%u meshes=%u", (unsigned)out.verts.size(), (unsigned)out.indices.size(), (unsigned)ms.size()); err[errsz-1]=0; }
+    return !out.verts.empty();
 }
 
 } // namespace gltf360

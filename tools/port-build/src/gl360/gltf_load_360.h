@@ -19,8 +19,12 @@ struct Mesh {
     std::vector<Vertex> verts;
     std::vector<unsigned short> indices; /* uint16 for simplicity */
     std::string texture_uri; /* resolved relative to glb, empty if none */
+    bool alpha_blend;
+    bool double_sided;
+    Mesh(): alpha_blend(false), double_sided(false) {}
 };
 
 bool load_first_mesh(const char* path, Mesh& out, char* err, size_t errsz);
+bool load_meshes(const char* path, std::vector<Mesh>& out, char* err, size_t errsz);
 
 } // namespace gltf360
