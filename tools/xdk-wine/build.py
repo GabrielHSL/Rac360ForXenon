@@ -468,7 +468,7 @@ def build_d3d9_gl_levelscene(builder, sample_dir, out_dir):
     sources = [gl360 / "d3d9_gl.cpp", gl360 / "gltf_load_360.cpp",
         gl360 / "xdk_fs.cpp", gl360 / "xdk_file_360.cpp",
         gl360 / "xdk_fs.cpp",
-        gl360 / "xdk_log.cpp", gl360 / "xdk_texture.cpp", gl360 / "gs_state_360.cpp", gl360 / "xdk_scene_draw.cpp", gl360 / "test_direct_d3d9_levelscene.cpp"]
+        gl360 / "xdk_log.cpp", gl360 / "xdk_texture.cpp", gl360 / "gs_state_360.cpp", gl360 / "xdk_draw_bridge.cpp", gl360 / "xdk_scene_draw.cpp", gl360 / "test_direct_d3d9_levelscene.cpp"]
     for src in sources:
         if not src.exists():
             raise SystemExit(f"source not found: {src}")

@@ -6,12 +6,12 @@ Atualizado em: **2026-12-19**
 
 - **Direção (2026-12-29):** migração completa para **D3D9/XDK** (lane XDK+Wine, C++03). xsdk/libxenon passa a legado a ser descontinuado. Sem smokes como meta; sem envio para console/teste; desenvolvimento contínuo por tarefas.
 - **Roadmap ativo:** `docs/30-roadmap/ROADMAP-D3D9.md`.
-- **Última tarefa concluída:** D3.4 — contrato shader mapeado + `tools/port-build/src/shaders/direct360.hlsl` (referência). Fallback inline no `d3d9_gl` mantido. Build XDK OK.
-- **Próxima tarefa exata (D3.5 — Ponte C++03 direct renderer):**
-  1. Inventariar APIs de `port/renderer/direct` usadas pelo jogo (state setup + submit de prims).
-  2. Criar `tools/port-build/src/gl360/xdk_draw_bridge.{h,cpp}` (C++03) para estado+draw via `openrac::gl`.
+- **Última tarefa concluída:** D3.5 — `xdk_draw_bridge` (C++03) criado/integrado; compila XDK (`d3d9_gl_levelscene`).
+- **Próxima tarefa exata (D4.1 — Cena/nível/assets no XDK, caminho do port):**
+  1. Inventariar dependências de `port/scene`/renderer para nível real (level/placements/tfrags/ties/shrubs/mobys).
+  2. Definir fatia C++03 compilável no XDK (reusar `gltf_load_360`+`xdk_draw_bridge`+`gs_state_360`) alinhada ao fluxo do port.
   3. Compilar alvo XDK.
-  4. Ao concluir: marcar D3.5, atualizar STATUS e seguir para **D4.1 (cena/nível/assets no caminho do port)**.
+  4. Ao concluir: marcar D4.1, atualizar STATUS e seguir para **D4.2 (cache/limites de memória 360)**.
 - **Regra de continuidade:** ao terminar cada tarefa, atualizar roadmap + STATUS com a próxima tarefa exata e seguir sem aguardar aprovação.
 - **Estado técnico:** `d3d9_gl`/loaders/runtime modules XDK compilam; port completo ainda não compila no VS2010 (C++20). `xdk_app` é harness legado (não produto).
 

@@ -40,7 +40,7 @@ Meta: `openrac::gl` + GS/draw state suficientes para o renderer do jogo.
 - [x] D3.2 Semântica GL crítica (parcial): blend eq/separate real, stencil enable/op básico, cull básico, enable/disable stencil. Compila XDK.
 - [x] D3.3 `gs_state_360` expandido para `DrawState360` C++03 (blend/alpha/depth/scissor/color mask/texture/fog) + helpers GS. Compila XDK.
 - [x] D3.4 Shader base D3D9: contrato mapeado + `direct360.hlsl` referência alinhado ao `d3d9_gl` (fallback inline permanece).
-- [ ] D3.5 Ponte C++03 para substituir uso direto de `direct.cpp` C++20-heavy no build XDK.
+- [x] D3.5 `xdk_draw_bridge` (C++03) criado: aplica `DrawState360` + draw indexed por `openrac::gl` (sem `direct.cpp`). Compila XDK.
 Saída: renderer do port compila no XDK e desenha cenas reais.
 
 ## D4 — Cena/nível/assets no XDK
@@ -74,8 +74,8 @@ Meta: xsdk vira legado.
 Saída: caminho padrão = D3D9/XDK.
 
 ## Próxima tarefa (handoff)
-**D3.5 — Ponte C++03 para direct renderer (XDK)**
-- Inventariar APIs de `port/renderer/direct` usadas pelo jogo (state setup + submit de prims).
-- Criar `tools/port-build/src/gl360/xdk_draw_bridge.{h,cpp}` (C++03): aceita estado (`DrawState360`) + listas de vértices/indexadas e emite via `openrac::gl`/`d3d9_gl`.
-- Compilar alvo XDK.
-- Ao concluir: marcar D3.5, atualizar STATUS e seguir para D4.1 (cena/nível/assets no XDK pelo caminho do port).
+**D4.1 — Cena/nível/assets no XDK (caminho do port)**
+- Inventariar dependências de `port/scene`/renderer necessárias para carregar/desenhar nível real (level/placements/tfrags/ties/shrubs/mobys).
+- Definir fatia C++03 compilável no XDK (reusar `gltf_load_360` + `xdk_draw_bridge` + `gs_state_360`) para desenhar nível pelo fluxo do port (sem viewer paralelo).
+- Integrar no build XDK e compilar.
+- Ao concluir: marcar D4.1, atualizar STATUS e seguir para D4.2 (cache/limites de memória 360).
