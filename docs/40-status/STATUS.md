@@ -6,7 +6,7 @@ Atualizado em: **2026-12-19**
 
 - **Direção (2026-12-29):** migração completa para **D3D9/XDK** (lane XDK+Wine, C++03). xsdk/libxenon passa a legado a ser descontinuado. Sem smokes como meta; sem envio para console/teste; desenvolvimento contínuo por tarefas.
 - **Roadmap ativo:** `docs/30-roadmap/ROADMAP-D3D9.md`.
-- **Última tarefa concluída:** D4.3 + D5.1b (parcial, com referência) — ISO PAL mapeada via decomp+DiscTable (`docs/10-arquitetura/MOVIES-RAC1-PAL.md`). `start_movies[0,2,3]` e `start_movies_alt[0..3]` extraídos/convertidos para OMV2 localmente (`/tmp/opencode/movies/start_movies_*.omv`). `xdk_movie` suporta OMV2 RGB565; `xdk_app` prioriza nomes `start_movies_*`. Build XDK OK. Pendente: confirmar seleção PAL (`D_0015ED80`) e portar decoder PSS C++03 (`movie360`) para runtime.
+- **Última tarefa concluída:** D5.1b (parcial, refs confirmadas) — Seleção PAL confirmada por `games/rac1/decomp/src/game/system/bmain.c:start_level` (`pal_mode!=0 => disc_table.alt`). `xdk_app` prioriza `start_movies_alt_0..3` (PAL). `xdk_movie` detecta PSS magic e loga fallback claro (OMV2 suportado). `movie360/idct` adaptado para C++03; port completo PSS/MPEG2 C++03 segue pendente. Build XDK em validação.
 - **Próxima tarefa exata (D5.1b continuação — decoder PSS no XDK):**
   1. Terminar adaptação C++03/VS2010 de `movie360/*` (vlc/mpeg2/movie restantes: optional/span/unique_ptr/shared_ptr/auto/range-for/array).
   2. Integrar decoder ao `xdk_movie` (abrir PSS real) e compilar no XDK.

@@ -85,8 +85,22 @@ static bool seek_to(PlayerImpl* p, uint32_t off) {
 Player::Player() { impl_ = new PlayerImpl(); }
 Player::~Player() { close(); delete (PlayerImpl*)impl_; }
 
+static bool ends_with_ci(const char* s, const char* suf) {
+    size_t sl = strlen(s), su = strlen(suf);
+    if (su > sl) return false;
+    const char* p = s + (sl - su);
+    for (size_t i = 0; i < su; ++i) {
+        char a = p[i], b = suf[i];
+        if (a >= 'A' && a <= 'Z') a = (char)(a - 'A' + 'a');
+        if (b >= 'A' && b <= 'Z') b = (char)(b - 'A' + 'a');
+        if (a != b) return false;
+    }
+    return true;
+}
+
 bool Player::open_pss(const char* path, int /*audio_channel*/) {
-    /* For now open OMV1 files (pre-converted). PSS direct decode TODO. */
+    /* Supports pre-converted OMV1/OMV2. Direct PSS decode (movie360) is TODO:
+     * PSS files are detected and rejected with a clear log for now. */
     close();
     PlayerImpl* p = (PlayerImpl*)impl_;
 #ifdef _XBOX
@@ -99,7 +113,17 @@ bool Player::open_pss(const char* path, int /*audio_channel*/) {
     if (!read_exact(p, &p->hdr, sizeof(p->hdr))) { close(); return false; }
     if (memcmp(p->hdr.magic, "OMV1", 4) == 0) p->rgb565 = false;
     else if (memcmp(p->hdr.magic, "OMV2", 4) == 0) p->rgb565 = true;
-    else { close(); return false; }
+    else {
+        /* PSS pack start code 00 00 01 BA or raw PSS container */
+        unsigned char* m = (unsigned char*)p->hdr.magic;
+        if ((m[0]==0x00 && m[1]==0x00 && m[2]==0x01 && m[3]==0xBA) || ends_with_ci(path, ".pss")) {
+            fprintf(stderr, "xdk_movie: PSS direct decode not wired yet (use OMV2): %s\n", path);
+        } else {
+            fprintf(stderr, "xdk_movie: unknown movie magic %02X %02X %02X %02X: %s\n", m[0],m[1],m[2],m[3], path);
+        }
+        close();
+        return false;
+    }
     if (p->hdr.width == 0 || p->hdr.height == 0 || p->hdr.frame_count == 0) { close(); return false; }
     p->frame_rgba.resize((size_t)p->hdr.width * (size_t)p->hdr.height * 4);
     p->frame_src.resize((size_t)p->hdr.width * (size_t)p->hdr.height * (p->rgb565 ? 2 : 4));
