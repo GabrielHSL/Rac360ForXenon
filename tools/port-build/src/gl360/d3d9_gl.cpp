@@ -287,19 +287,51 @@ void glClearColor(GLfloat r, GLfloat gg, GLfloat b, GLfloat a) { float _ar=a<0?0
 void glClearDepth(GLdouble depth) { g().clear_depth = (float)depth; }
 void glClearStencil(GLint s) { g().clear_stencil = (DWORD)s; }
 void glClear(GLbitfield mask) { if (!ensure_device()) return; DWORD m=0; if(mask&openrac::gl::GL_COLOR_BUFFER_BIT)m|=D3DCLEAR_TARGET; if(mask&openrac::gl::GL_DEPTH_BUFFER_BIT)m|=D3DCLEAR_ZBUFFER; if(mask&openrac::gl::GL_STENCIL_BUFFER_BIT)m|=D3DCLEAR_STENCIL; g().dev->Clear(0,NULL,m,g().clear_color,g().clear_depth,g().clear_stencil); }
-void glEnable(GLenum cap) { if(!ensure_device())return; if(cap==openrac::gl::GL_DEPTH_TEST) g().dev->SetRenderState(D3DRS_ZENABLE,D3DZB_TRUE); else if(cap==openrac::gl::GL_BLEND) g().dev->SetRenderState(D3DRS_ALPHABLENDENABLE,TRUE); else if(cap==openrac::gl::GL_SCISSOR_TEST) g().dev->SetRenderState(D3DRS_SCISSORTESTENABLE,TRUE); else if(cap==openrac::gl::GL_CULL_FACE) g().dev->SetRenderState(D3DRS_CULLMODE,D3DCULL_CCW); }
-void glDisable(GLenum cap) { if(!ensure_device())return; if(cap==openrac::gl::GL_DEPTH_TEST) g().dev->SetRenderState(D3DRS_ZENABLE,D3DZB_FALSE); else if(cap==openrac::gl::GL_BLEND) g().dev->SetRenderState(D3DRS_ALPHABLENDENABLE,FALSE); else if(cap==openrac::gl::GL_SCISSOR_TEST) g().dev->SetRenderState(D3DRS_SCISSORTESTENABLE,FALSE); else if(cap==openrac::gl::GL_CULL_FACE) g().dev->SetRenderState(D3DRS_CULLMODE,D3DCULL_NONE); }
+void glEnable(GLenum cap) { if(!ensure_device())return; if(cap==openrac::gl::GL_DEPTH_TEST) g().dev->SetRenderState(D3DRS_ZENABLE,D3DZB_TRUE); else if(cap==openrac::gl::GL_BLEND) g().dev->SetRenderState(D3DRS_ALPHABLENDENABLE,TRUE); else if(cap==openrac::gl::GL_SCISSOR_TEST) g().dev->SetRenderState(D3DRS_SCISSORTESTENABLE,TRUE); else if(cap==openrac::gl::GL_CULL_FACE) g().dev->SetRenderState(D3DRS_CULLMODE,D3DCULL_CCW); else if(cap==openrac::gl::GL_STENCIL_TEST) g().dev->SetRenderState(D3DRS_STENCILENABLE,TRUE); }
+void glDisable(GLenum cap) { if(!ensure_device())return; if(cap==openrac::gl::GL_DEPTH_TEST) g().dev->SetRenderState(D3DRS_ZENABLE,D3DZB_FALSE); else if(cap==openrac::gl::GL_BLEND) g().dev->SetRenderState(D3DRS_ALPHABLENDENABLE,FALSE); else if(cap==openrac::gl::GL_SCISSOR_TEST) g().dev->SetRenderState(D3DRS_SCISSORTESTENABLE,FALSE); else if(cap==openrac::gl::GL_CULL_FACE) g().dev->SetRenderState(D3DRS_CULLMODE,D3DCULL_NONE); else if(cap==openrac::gl::GL_STENCIL_TEST) g().dev->SetRenderState(D3DRS_STENCILENABLE,FALSE); }
 void glDepthFunc(GLenum func) { if(!ensure_device())return; g().dev->SetRenderState(D3DRS_ZFUNC,d3d_cmp(func)); }
 void glDepthMask(GLboolean flag) { if(!ensure_device())return; g().dev->SetRenderState(D3DRS_ZWRITEENABLE,flag?TRUE:FALSE); }
 void glColorMask(GLboolean r, GLboolean gg, GLboolean b, GLboolean a) { if(!ensure_device())return; DWORD m=0; if(r)m|=D3DCOLORWRITEENABLE_RED; if(gg)m|=D3DCOLORWRITEENABLE_GREEN; if(b)m|=D3DCOLORWRITEENABLE_BLUE; if(a)m|=D3DCOLORWRITEENABLE_ALPHA; g().dev->SetRenderState(D3DRS_COLORWRITEENABLE,m); }
-void glBlendFunc(GLenum src, GLenum dst) { if(!ensure_device())return; g().dev->SetRenderState(D3DRS_SRCBLEND,d3d_blend(src)); g().dev->SetRenderState(D3DRS_DESTBLEND,d3d_blend(dst)); }
-void glBlendFuncSeparate(GLenum srcRGB, GLenum dstRGB, GLenum, GLenum) { glBlendFunc(srcRGB,dstRGB); }
-void glBlendEquation(GLenum) {}
-void glBlendEquationSeparate(GLenum, GLenum) {}
+static DWORD d3d_blend_op(GLenum op){
+    if (op == openrac::gl::GL_FUNC_ADD) return D3DBLENDOP_ADD;
+    if (op == openrac::gl::GL_FUNC_SUBTRACT) return D3DBLENDOP_SUBTRACT;
+    if (op == openrac::gl::GL_FUNC_REVERSE_SUBTRACT) return D3DBLENDOP_REVSUBTRACT;
+    return D3DBLENDOP_ADD;
+}
+void glBlendFunc(GLenum src, GLenum dst) {
+    if(!ensure_device())return;
+    g().dev->SetRenderState(D3DRS_SRCBLEND,d3d_blend(src));
+    g().dev->SetRenderState(D3DRS_DESTBLEND,d3d_blend(dst));
+    g().dev->SetRenderState(D3DRS_SEPARATEALPHABLENDENABLE, FALSE);
+}
+void glBlendFuncSeparate(GLenum srcRGB, GLenum dstRGB, GLenum srcA, GLenum dstA) {
+    if(!ensure_device())return;
+    g().dev->SetRenderState(D3DRS_SRCBLEND,d3d_blend(srcRGB));
+    g().dev->SetRenderState(D3DRS_DESTBLEND,d3d_blend(dstRGB));
+    g().dev->SetRenderState(D3DRS_SEPARATEALPHABLENDENABLE, TRUE);
+    g().dev->SetRenderState(D3DRS_SRCBLENDALPHA,d3d_blend(srcA));
+    g().dev->SetRenderState(D3DRS_DESTBLENDALPHA,d3d_blend(dstA));
+}
+void glBlendEquation(GLenum op) {
+    if(!ensure_device())return;
+    g().dev->SetRenderState(D3DRS_BLENDOP, d3d_blend_op(op));
+    g().dev->SetRenderState(D3DRS_SEPARATEALPHABLENDENABLE, FALSE);
+}
+void glBlendEquationSeparate(GLenum opRGB, GLenum opA) {
+    if(!ensure_device())return;
+    g().dev->SetRenderState(D3DRS_BLENDOP, d3d_blend_op(opRGB));
+    g().dev->SetRenderState(D3DRS_BLENDOPALPHA, d3d_blend_op(opA));
+}
 void glDepthRange(GLdouble, GLdouble) {}
 void glPolygonOffset(GLfloat, GLfloat) {}
-void glCullFace(GLenum) {}
-void glFrontFace(GLenum) {}
+void glCullFace(GLenum mode) {
+    if(!ensure_device())return;
+    /* D3D9 cull mode is set as CW/CCW/NONE; keep simple mapping */
+    if (mode == openrac::gl::GL_FRONT) g().dev->SetRenderState(D3DRS_CULLMODE, D3DCULL_CW);
+    else if (mode == openrac::gl::GL_BACK) g().dev->SetRenderState(D3DRS_CULLMODE, D3DCULL_CCW);
+    else if (mode == openrac::gl::GL_FRONT_AND_BACK) g().dev->SetRenderState(D3DRS_CULLMODE, D3DCULL_CW); /* approx */
+}
+void glFrontFace(GLenum mode) { (void)mode; /* assume CCW default */ }
 void glPixelStorei(GLenum, GLint) {}
 void glLineWidth(GLfloat) {}
 

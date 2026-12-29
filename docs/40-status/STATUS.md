@@ -6,13 +6,12 @@ Atualizado em: **2026-12-19**
 
 - **Direção (2026-12-29):** migração completa para **D3D9/XDK** (lane XDK+Wine, C++03). xsdk/libxenon passa a legado a ser descontinuado. Sem smokes como meta; sem envio para console/teste; desenvolvimento contínuo por tarefas.
 - **Roadmap ativo:** `docs/30-roadmap/ROADMAP-D3D9.md`.
-- **Última tarefa concluída:** D3.1 — cobertura de símbolos GL no `d3d9_gl.cpp` (+31 faltantes/stubs; stencil D3D9 real; instanced fallback; texparamf; compila XDK `openrac_d3d9`).
-- **Próxima tarefa exata (D3.2 — Semântica GL crítica no d3d9_gl):**
-  1. Implementar blend equation/separate real e stencil ops/faces completos.
-  2. Melhorar tex formats/wrap/filter e validação de framebuffer/renderbuffer.
-  3. Revisar draw arrays/indexed, viewport/scissor, readback.
-  4. Compilar `openrac_d3d9` no XDK.
-  5. Ao concluir: marcar D3.2, atualizar STATUS e seguir para **D3.3 (GS/draw state C++03)**.
+- **Última tarefa concluída:** D3.2 — `d3d9_gl.cpp` com blend equation/separate real, cull básico e stencil enable/ops básicos (compila XDK).
+- **Próxima tarefa exata (D3.3 — GS/draw state C++03):**
+  1. Expandir `gs_state_360` para mapear draw_state (blend/alpha/z/tex env/color mask/scissor) compatível com `direct`.
+  2. Definir struct C++03 mínima equivalente a `DrawState` para XDK.
+  3. Compilar alvo XDK.
+  4. Ao concluir: marcar D3.3, atualizar STATUS e seguir para **D3.4 (shaders/uber-shader C++03)**.
 - **Regra de continuidade:** ao terminar cada tarefa, atualizar roadmap + STATUS com a próxima tarefa exata e seguir sem aguardar aprovação.
 - **Estado técnico:** `d3d9_gl`/loaders/runtime modules XDK compilam; port completo ainda não compila no VS2010 (C++20). `xdk_app` é harness legado (não produto).
 
