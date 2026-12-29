@@ -13,6 +13,13 @@ struct DrawItem {
     std::vector<uint16_t> indices;
     openrac::gl::GLuint texture; // 0 = none
     gs360::DrawState360 state;
+    float model[16]; /* column-major */
+    DrawItem() { texture=0; 
+        model[0]=1;model[1]=0;model[2]=0;model[3]=0;
+        model[4]=0;model[5]=1;model[6]=0;model[7]=0;
+        model[8]=0;model[9]=0;model[10]=1;model[11]=0;
+        model[12]=0;model[13]=0;model[14]=0;model[15]=1;
+    }
 };
 
 struct Scene {
@@ -21,7 +28,17 @@ struct Scene {
     float extent;
 };
 
+struct LoadLimits {
+    size_t max_tfrags;
+    size_t max_ties;
+    size_t max_shrubs;
+    size_t max_mobys;
+    size_t max_total_items;
+    LoadLimits() : max_tfrags(40), max_ties(30), max_shrubs(20), max_mobys(10), max_total_items(120) {}
+};
+
 bool load_level(const char* region_dir, int level_index, Scene& out, char* err, int errsz);
+bool load_level_ex(const char* region_dir, int level_index, Scene& out, const LoadLimits& limits, char* err, int errsz);
 void render_scene(const Scene& scene, int fb_w, int fb_h);
 void unload_scene(Scene& scene);
 

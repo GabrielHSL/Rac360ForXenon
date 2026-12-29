@@ -4,6 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <vector>
+#include <string>
 #ifdef _XBOX
 #include <xtl.h>
 #endif
@@ -18,12 +19,23 @@ using namespace openrac::gl;
 
 namespace xdktex {
 
+struct TexCacheEntry { std::string path; openrac::gl::GLuint tex; int w; int h; };
+static std::vector<TexCacheEntry> g_cache;
+
 static bool read_file(const char* path, std::vector<unsigned char>& out) {
     return xdkfs::read_all(path, out);
 }
 
+static TexCacheEntry* cache_find(const char* path) {
+    if(!path) return 0;
+    for(size_t i=0;i<g_cache.size();++i) if(g_cache[i].path == path) return &g_cache[i];
+    return 0;
+}
+
 openrac::gl::GLuint load_png_rgba(const char* path, int* out_w, int* out_h) {
     if (out_w) *out_w = 0; if (out_h) *out_h = 0;
+    TexCacheEntry* ce = cache_find(path);
+    if (ce) { if(out_w)*out_w=ce->w; if(out_h)*out_h=ce->h; return ce->tex; }
     std::vector<unsigned char> bytes;
     if (!read_file(path, bytes)) return 0;
     int w=0,h=0,comp=0;
@@ -37,6 +49,7 @@ openrac::gl::GLuint load_png_rgba(const char* path, int* out_w, int* out_h) {
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
     stbi_image_free(pixels);
     if (out_w) *out_w = w; if (out_h) *out_h = h;
+    TexCacheEntry e; e.path = path; e.tex = tex; e.w=w; e.h=h; g_cache.push_back(e);
     return tex;
 }
 

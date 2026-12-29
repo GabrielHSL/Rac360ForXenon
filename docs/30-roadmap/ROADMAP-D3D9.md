@@ -46,8 +46,8 @@ Saída: renderer do port compila no XDK e desenha cenas reais.
 ## D4 — Cena/nível/assets no XDK
 Meta: carregar dados do jogo no formato do port.
 - [x] D4.1 `xdk_level_scene` (C++03): loader/render de nível pelo layout do port (`terrain/sky/tfrags/ties/shrubs/mobys`) com `gltf_load_360`+`xdk_draw_bridge`+`gs_state_360`+texturas. Compila XDK.
-- [ ] D4.2 Cache de texturas/meshes e limites de memória 360.
-- [ ] D4.3 Bounds/câmera/instâncias/placements compatíveis com fluxo de cena do port.
+- [x] D4.2 Cache simples de textura por path (`xdk_texture`) + limites configuráveis no loader (`LoadLimits`). Compila XDK.
+- [ ] D4.3 Bounds/câmera/instâncias/placements (em progresso): matriz por `DrawItem`; falta aplicar placements/instâncias por classe e câmera.
 Saída: cena de nível real renderiza pelo caminho do port.
 
 ## D5 — Fluxo do jogo (boot/intro/videos/menu/gameplay)
@@ -74,8 +74,8 @@ Meta: xsdk vira legado.
 Saída: caminho padrão = D3D9/XDK.
 
 ## Próxima tarefa (handoff)
-**D4.2 — Cache/limites de memória 360 (scene/loader)**
-- Adicionar cache simples de textura por path em `xdk_texture`/`xdk_level_scene`.
-- Adicionar limites configuráveis (máx meshes/bytes) no loader de nível.
+**D4.3 — Instâncias/placements/câmera (caminho do port)**
+- Usar `xdk_placements` para instanciar ties/shrubs/mobys por classe com matriz.
+- Adicionar câmera/view básica (look-at/projeção) no renderer de cena XDK.
 - Compilar alvo XDK.
-- Ao concluir: marcar D4.2, atualizar STATUS e seguir para D4.3 (bounds/câmera/placements).
+- Ao concluir: marcar D4.3, atualizar STATUS e seguir para D5.1 (boot/intro/vídeo/menu).

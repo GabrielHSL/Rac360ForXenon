@@ -57,7 +57,7 @@ static void append_dir_glbs(const std::string& dir, size_t limit, std::vector<st
     for (size_t i=0;i<files.size() && i<limit;i++) out.push_back(files[i]);
 }
 
-bool load_level(const char* region_dir, int level_index, Scene& out, char* err, int errsz) {
+bool load_level_ex(const char* region_dir, int level_index, Scene& out, const LoadLimits& limits, char* err, int errsz) {
     out.items.clear(); out.center[0]=out.center[1]=out.center[2]=0; out.extent=1;
     char levelName[64]; sprintf(levelName, "level_%02d", level_index);
     std::string base = std::string(region_dir);
@@ -83,15 +83,21 @@ bool load_level(const char* region_dir, int level_index, Scene& out, char* err, 
     load_one(ldir + "\\sky.glb", tcx,tcy,tcz,tsc, out);
 
     std::vector<std::string> files;
-    append_dir_glbs(ldir + "\\tfrags", 40, files);
-    append_dir_glbs(ldir + "\\ties", 30, files);
-    append_dir_glbs(ldir + "\\shrubs", 20, files);
-    append_dir_glbs(ldir + "\\mobys", 10, files);
-    for(size_t i=0;i<files.size();i++) load_one(files[i], tcx,tcy,tcz,tsc, out);
+    append_dir_glbs(ldir + "\\tfrags", limits.max_tfrags, files);
+    append_dir_glbs(ldir + "\\ties", limits.max_ties, files);
+    append_dir_glbs(ldir + "\\shrubs", limits.max_shrubs, files);
+    append_dir_glbs(ldir + "\\mobys", limits.max_mobys, files);
+    for(size_t i=0;i<files.size() && out.items.size() < limits.max_total_items;i++) load_one(files[i], tcx,tcy,tcz,tsc, out);
 
-    char msg[256]; sprintf(msg, "xdklevel: loaded %s items=%u", levelName, (unsigned)out.items.size());
+    char msg[256]; sprintf(msg, "xdklevel: loaded %s items=%u (limits t=%u ti=%u s=%u m=%u max=%u)", levelName, (unsigned)out.items.size(),
+        (unsigned)limits.max_tfrags,(unsigned)limits.max_ties,(unsigned)limits.max_shrubs,(unsigned)limits.max_mobys,(unsigned)limits.max_total_items);
     xdklog::write(msg);
     return !out.items.empty();
+}
+
+bool load_level(const char* region_dir, int level_index, Scene& out, char* err, int errsz) {
+    LoadLimits lim;
+    return load_level_ex(region_dir, level_index, out, lim, err, errsz);
 }
 
 void render_scene(const Scene& scene, int fb_w, int fb_h) {
@@ -102,6 +108,7 @@ void render_scene(const Scene& scene, int fb_w, int fb_h) {
     for(size_t i=0;i<scene.items.size();i++) {
         const DrawItem& it = scene.items[i];
         if (it.texture) glBindTexture(GL_TEXTURE_2D, it.texture);
+        glUniformMatrix4fv(glGetUniformLocation(0,"world_matrix"), 1, GL_FALSE, it.model);
         xdkdrawbridge::apply_state(it.state);
         xdkdrawbridge::draw_indexed_triangles(&it.verts[0], (int)it.verts.size(), &it.indices[0], (int)it.indices.size());
     }
