@@ -39,7 +39,7 @@ Meta: `openrac::gl` + GS/draw state suficientes para o renderer do jogo.
 - [x] D3.1 Cobertura de símbolos `openrac::gl` no `d3d9_gl` (31 faltantes adicionados: stencil real D3D9, TexParameterf, GetStringi, instanced fallback, info logs, stubs seguros). Compila XDK.
 - [x] D3.2 Semântica GL crítica (parcial): blend eq/separate real, stencil enable/op básico, cull básico, enable/disable stencil. Compila XDK.
 - [x] D3.3 `gs_state_360` expandido para `DrawState360` C++03 (blend/alpha/depth/scissor/color mask/texture/fog) + helpers GS. Compila XDK.
-- [ ] D3.4 Traduzir shaders necessários (HLSL fixo por programa/uber-shader C++03) ou gerar variantes compatíveis.
+- [ ] D3.4 Shaders/uber-shader C++03 (em progresso): inventário feito (`docs/10-arquitetura/SHADER-D3D9-XDK.md`), falta HLSL fonte/variantes integradas.
 - [ ] D3.5 Ponte C++03 para substituir uso direto de `direct.cpp` C++20-heavy no build XDK.
 Saída: renderer do port compila no XDK e desenha cenas reais.
 
@@ -74,9 +74,9 @@ Meta: xsdk vira legado.
 Saída: caminho padrão = D3D9/XDK.
 
 ## Próxima tarefa (handoff)
-**D3.4 — Shaders/uber-shader C++03 (XDK)**
-- Inventariar uniforms/atributos usados pelo renderer (vs/ps) e mapear para o que `d3d9_gl` suporta.
-- Criar shader HLSL/FX fixo C++03-friendly (pos/uv/color/tex/alpha/fog/matrix) como base.
-- Integrar seleção simples de shader/constantes no build XDK.
+**D3.4b — Formalizar shader HLSL fixo do D3D9**
+- Criar `tools/port-build/src/shaders/direct360.hlsl` (VS/PS) alinhado ao contrato de `d3d9_gl`.
+- Definir caminho de build/empacotamento do shader para XDK (binário/HLSL compilado offline quando disponível).
+- Manter fallback atual no `d3d9_gl` se shader externo não estiver disponível.
 - Compilar alvo XDK.
-- Ao concluir: marcar D3.4, atualizar STATUS e seguir para D3.5 (ponte C++03 para direct renderer).
+- Ao concluir: marcar D3.4, atualizar STATUS e seguir para D3.5 (ponte C++03 direct renderer).

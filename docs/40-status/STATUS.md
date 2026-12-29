@@ -6,11 +6,11 @@ Atualizado em: **2026-12-19**
 
 - **Direção (2026-12-29):** migração completa para **D3D9/XDK** (lane XDK+Wine, C++03). xsdk/libxenon passa a legado a ser descontinuado. Sem smokes como meta; sem envio para console/teste; desenvolvimento contínuo por tarefas.
 - **Roadmap ativo:** `docs/30-roadmap/ROADMAP-D3D9.md`.
-- **Última tarefa concluída:** D3.3 — `gs_state_360` expandido (`DrawState360` + apply helpers + blend/alpha GS mapping). Compila XDK.
-- **Próxima tarefa exata (D3.4 — Shaders/uber-shader C++03):**
-  1. Inventariar uniforms/atributos usados pelo renderer (vs/ps) e mapear para `d3d9_gl`.
-  2. Criar base de shader fixo HLSL/constantes C++03 (pos/uv/color/tex/alpha/fog/matrix).
-  3. Integrar/compilar no XDK.
+- **Última tarefa concluída:** D3.4 (parcial) — inventário do contrato de shader/uniforms do `d3d9_gl` (`docs/10-arquitetura/SHADER-D3D9-XDK.md`).
+- **Próxima tarefa exata (D3.4b — Formalizar shader HLSL fixo):**
+  1. Criar `tools/port-build/src/shaders/direct360.hlsl` (VS/PS) alinhado ao contrato do `d3d9_gl`.
+  2. Definir caminho de build/empacotamento do shader para XDK (fallback mantendo shader atual).
+  3. Compilar alvo XDK.
   4. Ao concluir: marcar D3.4, atualizar STATUS e seguir para **D3.5 (ponte C++03 direct renderer)**.
 - **Regra de continuidade:** ao terminar cada tarefa, atualizar roadmap + STATUS com a próxima tarefa exata e seguir sem aguardar aprovação.
 - **Estado técnico:** `d3d9_gl`/loaders/runtime modules XDK compilam; port completo ainda não compila no VS2010 (C++20). `xdk_app` é harness legado (não produto).
