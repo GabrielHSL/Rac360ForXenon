@@ -26,6 +26,18 @@ struct Scene {
     std::vector<DrawItem> items;
     float center[3];
     float extent;
+    float frame[16]; /* terrain-frame transform applied as base */
+};
+
+struct Camera {
+    float pos[3];
+    float target[3];
+    float up[3];
+    float fov_y_deg;
+    float aspect;
+    float znear;
+    float zfar;
+    Camera() { pos[0]=0;pos[1]=0;pos[2]=-3; target[0]=0;target[1]=0;target[2]=0; up[0]=0;up[1]=1;up[2]=0; fov_y_deg=60.0f; aspect=16.0f/9.0f; znear=0.1f; zfar=1000.0f; }
 };
 
 struct LoadLimits {
@@ -40,6 +52,7 @@ struct LoadLimits {
 bool load_level(const char* region_dir, int level_index, Scene& out, char* err, int errsz);
 bool load_level_ex(const char* region_dir, int level_index, Scene& out, const LoadLimits& limits, char* err, int errsz);
 void render_scene(const Scene& scene, int fb_w, int fb_h);
+void render_scene(const Scene& scene, const Camera& cam, int fb_w, int fb_h);
 void unload_scene(Scene& scene);
 
 } // namespace xdklevel
