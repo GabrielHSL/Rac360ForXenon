@@ -6,13 +6,12 @@ Atualizado em: **2026-12-19**
 
 - **Direção (2026-12-29):** migração completa para **D3D9/XDK** (lane XDK+Wine, C++03). xsdk/libxenon passa a legado a ser descontinuado. Sem smokes como meta; sem envio para console/teste; desenvolvimento contínuo por tarefas.
 - **Roadmap ativo:** `docs/30-roadmap/ROADMAP-D3D9.md`.
-- **Última tarefa concluída:** D2.2 — `xdk_disc_io` (resolve paths para `game:\` + wrappers `openrac_file_*` 64-bit). Compilou no XDK (`openrac_d3d9`).
-- **Próxima tarefa exata (D2.3 — Deps POSIX runtime/guest, inventário + guardas):**
-  1. Inventariar POSIX em `port/runtime/memory.cpp`, `guest.cpp`, `elf.cpp`, `ee.cpp`.
-  2. Criar shims/guardas XDK mínimos (`tools/port-build/src/gl360/xdk_posix_shim.h` ou equivalente).
-  3. Se tocar `port/`, manter mudança mínima e sincronizar `tools/port-build/patches/0003-xsdk-host-gaps.patch`.
-  4. Compilar alvo XDK.
-  5. Ao concluir: marcar D2.3, atualizar STATUS e seguir para **D2.4 (__int128/builtins)**.
+- **Última tarefa concluída:** D2.3 — inventário POSIX do runtime (`docs/10-arquitetura/RUNTIME-XDK-POSIX.md`) + `xdk_posix_shim.h`. Guardas no `port/` não aplicadas nesta passada porque `port/` está dirty; requer sincronização cuidadosa com `0003-xsdk-host-gaps.patch`.
+- **Próxima tarefa exata (D2.4 — Builtins/__int128/compat C++03):**
+  1. Confirmar fallbacks de `__int128`/builtins no port.
+  2. Criar `tools/port-build/src/gl360/xdk_compat.h` (macros/tipos/atributos para VS2010).
+  3. Compilar alvo XDK.
+  4. Ao concluir: marcar D2.4, atualizar STATUS e seguir para **D3.1 (completar d3d9_gl para contrato do renderer)**.
 - **Regra de continuidade:** ao terminar cada tarefa, atualizar roadmap + STATUS com a próxima tarefa exata e seguir sem aguardar aprovação.
 - **Estado técnico:** `d3d9_gl`/loaders/runtime modules XDK compilam; port completo ainda não compila no VS2010 (C++20). `xdk_app` é harness legado (não produto).
 

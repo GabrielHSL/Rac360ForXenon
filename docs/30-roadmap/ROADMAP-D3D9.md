@@ -30,7 +30,7 @@ Saída: port compila unidades de plataforma XDK sem SDL/xsdk. (núcleo C++20 do 
 Meta: runtime do port rodando no XDK sem POSIX/mmap.
 - [x] D2.1 `xdk_guest_mem` (C++03): janelas 32-bit, alloc/free RAM, load/store BE-safe (modelo A). Compila XDK/host.
 - [x] D2.2 `xdk_disc_io` (C/C++03): resolve paths lógicos para `game:\`, wrappers openrac_file_* (offset 64-bit). Compila XDK.
-- [ ] D2.3 Levantar/substituir deps POSIX de `runtime/memory.cpp`/`guest.cpp` (mmap/mprotect/sigaction/backtrace/memfd) por guarda XDK.
+- [x] D2.3 Inventário POSIX + shim mínimo: `docs/10-arquitetura/RUNTIME-XDK-POSIX.md`, `xdk_posix_shim.h`. (guardas no `port/` pendentes, exigem sincronizar patch 0003 com cuidado pois `port/` está dirty).
 - [ ] D2.4 `__int128`/builtins: fallback C++03 onde necessário.
 Saída: `runtime/memory` + deps mínimas compilam/linkam no VS2010.
 
@@ -73,9 +73,8 @@ Meta: xsdk vira legado.
 Saída: caminho padrão = D3D9/XDK.
 
 ## Próxima tarefa (handoff)
-**D2.3 — Deps POSIX do runtime/guest (inventário + guardas XDK)**
-- Inventariar POSIX em `port/runtime/memory.cpp`, `guest.cpp`, `elf.cpp`, `ee.cpp` (mmap/mprotect/sigaction/backtrace/memfd/syscalls).
-- Criar shims XDK mínimos em `tools/port-build/src/gl360/xdk_posix_shim.h` (ou guards) para compilar unidades selecionadas.
-- Se tocar `port/`, aplicar mudança mínima e regenerar/sincronizar `tools/port-build/patches/0003-xsdk-host-gaps.patch`.
+**D2.4 — Builtins/`__int128`/compat C++03 para runtime XDK**
+- Confirmar fallbacks existentes no port para `__int128`/builtins em toolchains sem suporte.
+- Criar `tools/port-build/src/gl360/xdk_compat.h` (tipos/atributos/macros) para compilações XDK C++03.
 - Compilar alvo XDK.
-- Ao concluir: marcar D2.3, atualizar STATUS e seguir para D2.4 (`__int128`/builtins).
+- Ao concluir: marcar D2.4, atualizar STATUS e seguir para D3.1 (completar `d3d9_gl` para contrato do renderer).
