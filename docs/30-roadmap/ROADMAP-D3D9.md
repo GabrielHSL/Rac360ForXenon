@@ -73,9 +73,10 @@ Meta: xsdk vira legado.
 Saída: caminho padrão = D3D9/XDK.
 
 ## Próxima tarefa (handoff)
-**D5.1b — Intro/movie oficial (conteúdo + fluxo)**
-- Converter PSS intro do ISO para OMV1 (ferramenta PC) e empacotar em `game:\movies\`.
-- Ajustar sequência intro para tocar filmes oficiais em ordem com áudio XAudio2 e skip.
-- Validar transição intro->title->loading->ingame (sem travar).
+**D5.1b — Movie PSS real no XDK (decoder) + conversão**
+- ISO PAL encontrada: `ISO/Ratchet & Clank (Europe) (En,Fr,De,Es,It) (v2.00).iso`.
+- PSS extraídos (LSNs 44148,580721,591666,612235) validados com `tools/pss_to_omv` (movie0: 363 frames 512x416 25fps + áudio).
+- OMV1 raw é inviável (muito grande). Próximo: portar decoder PSS/MPEG2 (`port/media`) para C++03 no XDK (`tools/port-build/src/gl360/movie360/`, shim `movie360_compat.h` iniciado).
+- Adaptar `xdk_movie` para decodificar PSS (ou formato compacto) no runtime XDK.
 - Compilar alvo XDK.
 - Ao concluir: marcar D5.1, atualizar STATUS e seguir para D5.2 (menu/input/save).

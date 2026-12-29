@@ -6,11 +6,11 @@ Atualizado em: **2026-12-19**
 
 - **Direção (2026-12-29):** migração completa para **D3D9/XDK** (lane XDK+Wine, C++03). xsdk/libxenon passa a legado a ser descontinuado. Sem smokes como meta; sem envio para console/teste; desenvolvimento contínuo por tarefas.
 - **Roadmap ativo:** `docs/30-roadmap/ROADMAP-D3D9.md`.
-- **Última tarefa concluída:** D4.3 — instâncias/placements + câmera MVP no `xdk_level_scene`; D5.1 base já existe no `xdk_app` (splash/intro movie OMV1/title/loading/ingame + skip). Compila XDK.
-- **Próxima tarefa exata (D5.1b — Intro/movie oficial):**
-  1. Converter PSS intro do ISO para OMV1 (ferramenta PC) e empacotar em `game:\movies\`.
-  2. Ajustar sequência intro para tocar filmes oficiais em ordem com áudio XAudio2 e skip.
-  3. Validar transição intro->title->loading->ingame.
+- **Última tarefa concluída:** D4.3 + D5.1b (parcial) — ISO PAL encontrada em `ISO/`. PSS extraídos (LSNs 44148,580721,591666,612235) e validados no PC com `tools/pss_to_omv` (movie0 decodifica: 363f 512x416 25fps+áudio). OMV1 raw inviável para vídeos reais; iniciado `tools/port-build/src/gl360/movie360/` (cópia port/media + `movie360_compat.h`) para portar decoder PSS/MPEG2 ao XDK C++03.
+- **Próxima tarefa exata (D5.1b continuação — decoder PSS no XDK):**
+  1. Adaptar `movie360/*` (mpeg2/vlc/idct/bit_reader/movie) para C++03/VS2010 (substituir std::optional/span/unique_ptr/auto/range-for).
+  2. Integrar decoder ao `xdk_movie` (abrir PSS real) e compilar no XDK.
+  3. Ajustar intro para tocar PSS/filmes reais em ordem com XAudio2+skip.
   4. Compilar alvo XDK.
   5. Ao concluir: marcar D5.1, atualizar STATUS e seguir para **D5.2 (menu/input/save)**.
 - **Regra de continuidade:** ao terminar cada tarefa, atualizar roadmap + STATUS com a próxima tarefa exata e seguir sem aguardar aprovação.
