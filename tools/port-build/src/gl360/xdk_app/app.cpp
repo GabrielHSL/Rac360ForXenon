@@ -70,6 +70,7 @@ static float g_cam_y = 0.0f;
 static float g_cam_z = 0.0f;
 static AppState g_state = STATE_BOOT;
 static int g_state_frames = 0;
+static int g_selected_level = 0;
 
 static void apply_mat4(const float m[16], float& x, float& y, float& z) {
     float ix=x, iy=y, iz=z;
@@ -108,7 +109,8 @@ static void draw_item(const DrawItem& it, const float* viewproj /*16 floats, col
 
 static void draw_item_transformed(const DrawItem& it, float cam_x, float cam_y, float cam_z, float yaw, float pitch, float aspect) {
     if (it.base.empty() || it.ibo.empty() || !it.vbo || !it.ebo) return;
-    std::vector<float> tmp(it.base.size());
+    static std::vector<float> tmp;
+    tmp.resize(it.base.size());
     float ca=(float)cos(yaw), sa=(float)sin(yaw);
     float cp=(float)cos(pitch), sp=(float)sin(pitch);
     const float fov = 1.0f / (float)tan(60.0f * 3.14159265f / 360.0f);
@@ -172,9 +174,15 @@ App::~App() { shutdown(); }
 static void present_loading_frame(const Config& cfg, float r, float g, float b) {
     glViewport(0,0,cfg.width,cfg.height);
     glDisable(GL_SCISSOR_TEST);
+    glDisable(GL_DEPTH_TEST);
     glColorMask(GL_TRUE,GL_TRUE,GL_TRUE,GL_TRUE);
     glClearColor(r,g,b,1.0f);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    glEnable(GL_BLEND);
+    glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+    char line[64]; sprintf(line, "LOADING LEVEL %02d...", g_selected_level);
+    xdkfont::draw_text(80, 320, 3.0f, 1.0f, 1.0f, 1.0f, 1.0f, line, cfg.width, cfg.height);
+    glDisable(GL_BLEND);
     glFinish();
     openrac::d3d9_gl::present();
 }
@@ -188,8 +196,11 @@ bool App::init(const Config& cfg) {
     xdkaudio::init();
     xdkfont::init();
     running_ = true;
-    present_loading_frame(cfg_, 0.05f, 0.08f, 0.15f);
-    return init_world(cfg_.start_level);
+    g_selected_level = cfg_.start_level;
+    g_state = STATE_TITLE;
+    g_state_frames = 0;
+    logmsg("xdkapp: init done (title)");
+    return true;
 }
 
 static std::string level_dir(const Config& cfg, int level) {
@@ -209,7 +220,7 @@ bool App::init_world(int level) {
     /* static world geometry (tfrags are world-space) */
     {
         std::vector<std::string> tfrags = xdk360::list_files((dir + "\\tfrags").c_str(), ".glb");
-        for (size_t i=0;i<tfrags.size() && i<400;i++) files.push_back(tfrags[i]);
+        for (size_t i=0;i<tfrags.size() && i<200;i++) files.push_back(tfrags[i]);
     }
 
     /* First pass: load terrain to establish bounds */
@@ -259,7 +270,7 @@ bool App::init_world(int level) {
         std::map<int, std::vector<gltf360::Mesh> > tieCache;
         std::map<int, std::vector<gltf360::Mesh> > shrubCache;
 
-        for (size_t i=0;i<pl.ties.size() && i<300;i++) {
+        for (size_t i=0;i<pl.ties.size() && i<200;i++) {
             int cls = pl.ties[i].cls;
             std::map<int, std::vector<gltf360::Mesh> >::iterator itc = tieCache.find(cls);
             if (itc == tieCache.end()) {
@@ -277,7 +288,7 @@ bool App::init_world(int level) {
             }
         }
 
-        for (size_t i=0;i<pl.shrubs.size() && i<200;i++) {
+        for (size_t i=0;i<pl.shrubs.size() && i<120;i++) {
             int cls = pl.shrubs[i].cls;
             std::map<int, std::vector<gltf360::Mesh> >::iterator itc = shrubCache.find(cls);
             if (itc == shrubCache.end()) {
@@ -301,7 +312,7 @@ bool App::init_world(int level) {
         /* mobys (static placement render) */
         std::map<int, std::vector<gltf360::Mesh> > mobyCache;
         int mobyLoaded = 0;
-        for (size_t i=0;i<pl.mobys.size() && i<400;i++) {
+        for (size_t i=0;i<pl.mobys.size() && i<120;i++) {
             int cls = pl.mobys[i].cls;
             std::map<int, std::vector<gltf360::Mesh> >::iterator itc = mobyCache.find(cls);
             if (itc == mobyCache.end()) {
@@ -350,7 +361,6 @@ bool App::init_world(int level) {
     return true;
 }
 
-static int g_selected_level = 0;
 static xdkinput::PadState g_pad_prev;
 
 void App::handle_input() {
@@ -471,6 +481,11 @@ void App::run() {
         if (g_state == STATE_BOOT || g_state == STATE_TITLE) {
             draw_title_screen(cfg_, frame_no);
             g_state_frames++;
+            /* Auto-load after 4s as safety fallback (no input / console test). */
+            if (g_state_frames > 240) {
+                g_state = STATE_LOADING;
+                g_state_frames = 0;
+            }
         } else if (g_state == STATE_LOADING) {
             present_loading_frame(cfg_, 0.05f, 0.08f, 0.15f);
             char msg[64]; sprintf(msg, "xdkapp: loading level %d", g_selected_level); logmsg(msg);
