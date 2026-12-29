@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Minimal C++03 scene draw helper for XDK D3D9 lane (uses openrac::gl contract).
+// Minimal C++03 scene draw helper for XDK D3D9 lane (uses openrac::gl + gs_state_360).
 #pragma once
 #include "renderer/gl/gl.h"
+#include "gs_state_360.h"
 #include <stdint.h>
+#include <stddef.h>
 
 namespace xdkdraw {
 
@@ -11,12 +13,15 @@ struct Mesh {
     int vcount;
     const unsigned short* idx;
     int icount;
-    bool textured;
 };
 
 void begin_frame(int w, int h, float r, float g, float b, float a);
-void set_texture_rgba(uint32_t tex_id_slot_ignored, const uint8_t* rgba, int w, int h);
-void draw_mesh(const Mesh& m, float ox, float oy, float oz, float scale);
+void set_matrix_identity();
+void set_matrix(const float m16[16]);
+/* Draw mesh as-is (verts already in clip/world-space expected by current shader). */
+void draw_mesh(const Mesh& m, bool textured, const gs360::Blend& blend, const gs360::AlphaTest& at);
+/* Convenience: draw with default state. */
+void draw_mesh_simple(const Mesh& m, bool textured);
 void end_frame_present();
 
 } // namespace xdkdraw

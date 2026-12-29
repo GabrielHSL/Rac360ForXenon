@@ -449,6 +449,24 @@ def build_d3d9_gl_worldframe(builder, sample_dir, out_dir):
     return out_dir / "d3d9_gl_worldframe.xex"
 
 
+def build_d3d9_gl_levelscene(builder, sample_dir, out_dir):
+    gl360 = ROOT / "tools" / "port-build" / "src" / "gl360"
+    cgltf = find_cgltf()
+    sources = [gl360 / "d3d9_gl.cpp", gl360 / "gltf_load_360.cpp", gl360 / "xdk_file_360.cpp", gl360 / "gs_state_360.cpp", gl360 / "xdk_scene_draw.cpp", gl360 / "test_direct_d3d9_levelscene.cpp"]
+    for src in sources:
+        if not src.exists():
+            raise SystemExit(f"source not found: {src}")
+    includes = [sample_dir, ROOT / "port", ROOT / "port" / "renderer" / "gl", gl360, cgltf]
+    objs = builder.compile(sources, out_dir / "obj", defines=["NDEBUG"], includes=includes)
+    exe = out_dir / "d3d9_gl_levelscene.exe"
+    libs = ["xapilib.lib", "d3d9.lib", "d3dx9.lib", "xgraphics.lib", "xboxkrnl.lib", "xnet.lib"]
+    builder.link(exe, objs, libs=libs)
+    config = sample_dir / "xex.xml"
+    builder.imagexex(out_dir / "d3d9_gl_levelscene.xex", exe, config=config if config.exists() else None,
+                     extra=["-titleid:0x4F52000C", "-nologo"])
+    return out_dir / "d3d9_gl_levelscene.xex"
+
+
 SAMPLES_BUILD = {
     "d3d9_probe": build_d3d9_probe,
     "d3d9_gl_smoke": build_d3d9_gl_smoke,
@@ -460,6 +478,7 @@ SAMPLES_BUILD = {
     "d3d9_gl_worldframe": build_d3d9_gl_worldframe,
     "d3d9_gl_level00frame": build_d3d9_gl_level00frame,
     "d3d9_gl_level00viewer": build_d3d9_gl_level00viewer,
+    "d3d9_gl_levelscene": build_d3d9_gl_levelscene,
     "openrac_d3d9": build_openrac_d3d9,
 }
 
