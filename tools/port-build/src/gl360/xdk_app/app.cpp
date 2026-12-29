@@ -4,6 +4,7 @@
 #include "../xdk_file_360.h"
 #include "../xdk_texture.h"
 #include "../xdk_placements.h"
+#include "../xdk_font.h"
 #include "renderer/gl/gl.h"
 
 #ifdef _XBOX
@@ -178,6 +179,7 @@ bool App::init(const Config& cfg) {
     cfg_ = cfg;
     openrac::d3d9_gl::set_screen(cfg_.width, cfg_.height);
     logmsg("xdkapp: init");
+    xdkfont::init();
     running_ = true;
     present_loading_frame(cfg_, 0.05f, 0.08f, 0.15f);
     return init_world(cfg_.start_level);
@@ -327,6 +329,12 @@ bool App::init_world(int level) {
     return true;
 }
 
+static int g_selected_level = 0;
+static bool g_pad_prev_a = false;
+static bool g_pad_prev_start = false;
+static bool g_pad_prev_left = false;
+static bool g_pad_prev_right = false;
+
 void App::handle_input() {
 #ifdef _XBOX
     XINPUT_STATE st;
@@ -337,25 +345,39 @@ void App::handle_input() {
         float ly = (float)st.Gamepad.sThumbLY / 32767.0f;
         float ry = (float)st.Gamepad.sThumbRY / 32767.0f;
         float rx = (float)st.Gamepad.sThumbRX / 32767.0f;
-        if (fabsf(lx) < 0.2f) lx = 0; if (fabsf(ly) < 0.2f) ly = 0;
-        if (fabsf(rx) < 0.2f) rx = 0; if (fabsf(ry) < 0.2f) ry = 0;
-        /* right stick: look */
-        g_cam_yaw += rx * 0.035f;
-        g_cam_pitch += ry * 0.025f;
-        if (g_cam_pitch > 1.2f) g_cam_pitch = 1.2f;
-        if (g_cam_pitch < -1.2f) g_cam_pitch = -1.2f;
-        /* left stick: move on XZ plane */
-        float ca = (float)cos(g_cam_yaw), sa = (float)sin(g_cam_yaw);
-        float move = 0.01f;
-        g_cam_x += (lx * ca + ly * sa) * move;
-        g_cam_z += (-lx * sa + ly * ca) * move;
-        /* buttons */
+        if ((lx > -0.2f && lx < 0.2f)) lx = 0; if ((ly > -0.2f && ly < 0.2f)) ly = 0;
+        if ((rx > -0.2f && rx < 0.2f)) rx = 0; if ((ry > -0.2f && ry < 0.2f)) ry = 0;
         WORD b = st.Gamepad.wButtons;
-        if (b & XINPUT_GAMEPAD_START) { /* skip title */ g_state = STATE_INGAME; }
-        if (b & XINPUT_GAMEPAD_DPAD_RIGHT) { init_world(g_world.level + 1); }
-        if (b & XINPUT_GAMEPAD_DPAD_LEFT) { if (g_world.level>0) init_world(g_world.level - 1); }
-        if (b & XINPUT_GAMEPAD_A) { g_state = STATE_INGAME; }
-        if (b & XINPUT_GAMEPAD_B) { g_cam_x = g_world.hero_x; g_cam_y = g_world.hero_y; g_cam_z = g_world.hero_z; }
+        bool a = (b & XINPUT_GAMEPAD_A) != 0;
+        bool start = (b & XINPUT_GAMEPAD_START) != 0;
+        bool left = (b & XINPUT_GAMEPAD_DPAD_LEFT) != 0;
+        bool right = (b & XINPUT_GAMEPAD_DPAD_RIGHT) != 0;
+
+        if (g_state == STATE_TITLE) {
+            if (right && !g_pad_prev_right) g_selected_level++;
+            if (left && !g_pad_prev_left) { if (g_selected_level>0) g_selected_level--; }
+            if ((a && !g_pad_prev_a) || (start && !g_pad_prev_start)) {
+                g_state = STATE_LOADING;
+                g_state_frames = 0;
+            }
+        } else if (g_state == STATE_INGAME) {
+            /* right stick: look */
+            g_cam_yaw += rx * 0.035f;
+            g_cam_pitch += ry * 0.025f;
+            if (g_cam_pitch > 1.2f) g_cam_pitch = 1.2f;
+            if (g_cam_pitch < -1.2f) g_cam_pitch = -1.2f;
+            /* left stick: move on XZ plane */
+            float ca = (float)cos(g_cam_yaw), sa = (float)sin(g_cam_yaw);
+            float move = 0.01f;
+            g_cam_x += (lx * ca + ly * sa) * move;
+            g_cam_z += (-lx * sa + ly * ca) * move;
+            if ((start && !g_pad_prev_start)) { g_state = STATE_TITLE; g_state_frames = 0; }
+            if (right && !g_pad_prev_right) { g_selected_level = g_world.level + 1; g_state = STATE_LOADING; g_state_frames = 0; }
+            if (left && !g_pad_prev_left) { if (g_world.level>0) { g_selected_level = g_world.level - 1; g_state = STATE_LOADING; g_state_frames = 0; } }
+            if (b & XINPUT_GAMEPAD_B) { g_cam_x = g_world.hero_x; g_cam_y = g_world.hero_y; g_cam_z = g_world.hero_z; }
+        }
+
+        g_pad_prev_a = a; g_pad_prev_start = start; g_pad_prev_left = left; g_pad_prev_right = right;
     }
 #else
     (void)0;
@@ -381,6 +403,17 @@ void App::frame(float /*dt*/) {
     for (size_t mi=0; mi<g_world.items.size(); mi++) {
         draw_item_transformed(g_world.items[mi], g_cam_x, g_cam_y, g_cam_z, g_cam_yaw, g_cam_pitch, aspect);
     }
+
+    /* HUD */
+    glDisable(GL_DEPTH_TEST);
+    glEnable(GL_BLEND);
+    glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+    char hud[128];
+    sprintf(hud, "LEVEL %02d  ITEMS %u", g_world.level, (unsigned)g_world.items.size());
+    xdkfont::draw_text(20, 20, 2.0f, 1.0f, 1.0f, 0.6f, 1.0f, hud, cfg_.width, cfg_.height);
+    xdkfont::draw_text(20, 42, 1.5f, 0.8f, 0.8f, 0.8f, 1.0f, "LS:MOVE RS:LOOK  DPAD:LEVEL  START:TITLE  B:RESET CAM", cfg_.width, cfg_.height);
+    glDisable(GL_BLEND);
+
     glFinish();
     openrac::d3d9_gl::present();
 }
@@ -388,14 +421,31 @@ void App::frame(float /*dt*/) {
 static void draw_title_screen(const Config& cfg, int frame_no) {
     glViewport(0,0,cfg.width,cfg.height);
     glDisable(GL_DEPTH_TEST);
-    glDisable(GL_BLEND);
     glDisable(GL_SCISSOR_TEST);
     glColorMask(GL_TRUE,GL_TRUE,GL_TRUE,GL_TRUE);
-    /* simple animated background */
     float t = (float)frame_no * 0.01f;
-    float b = 0.10f + 0.05f * (float)sin(t);
-    glClearColor(0.05f, 0.07f, b, 1.0f);
+    float bg = 0.10f + 0.05f * (float)sin(t);
+    glClearColor(0.04f, 0.06f, bg, 1.0f);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+
+    glEnable(GL_BLEND);
+    glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+    glDisable(GL_DEPTH_TEST);
+
+    xdkfont::draw_text(80, 120, 4.0f, 1.0f, 0.85f, 0.20f, 1.0f, "OPENRAC", cfg.width, cfg.height);
+    xdkfont::draw_text(80, 170, 2.0f, 0.9f, 0.9f, 0.9f, 1.0f, "Ratchet & Clank - D3D9/XDK Runtime", cfg.width, cfg.height);
+
+    char line[128];
+    sprintf(line, "Level: %02d", g_selected_level);
+    xdkfont::draw_text(80, 260, 2.5f, 0.7f, 0.9f, 1.0f, 1.0f, line, cfg.width, cfg.height);
+    xdkfont::draw_text(80, 300, 1.8f, 0.7f, 0.7f, 0.7f, 1.0f, "DPAD LEFT/RIGHT: select level", cfg.width, cfg.height);
+    xdkfont::draw_text(80, 330, 1.8f, 0.7f, 0.7f, 0.7f, 1.0f, "A / START: load level", cfg.width, cfg.height);
+    xdkfont::draw_text(80, 360, 1.8f, 0.7f, 0.7f, 0.7f, 1.0f, "B (in game): reset camera to hero", cfg.width, cfg.height);
+    xdkfont::draw_text(80, 390, 1.8f, 0.7f, 0.7f, 0.7f, 1.0f, "START (in game): back to title", cfg.width, cfg.height);
+
+    xdkfont::draw_text(80, 470, 1.5f, 0.5f, 0.8f, 0.5f, 1.0f, "D3D9 backend - real level data", cfg.width, cfg.height);
+
+    glDisable(GL_BLEND);
     glFinish();
     openrac::d3d9_gl::present();
 }
@@ -404,27 +454,33 @@ void App::run() {
     logmsg("xdkapp: run");
     g_state = STATE_TITLE;
     g_state_frames = 0;
+    g_selected_level = cfg_.start_level;
     int frame_no = 0;
     while (running_) {
         handle_input();
         if (g_state == STATE_BOOT || g_state == STATE_TITLE) {
             draw_title_screen(cfg_, frame_no);
             g_state_frames++;
-            /* auto-advance to ingame after ~2s */
-            if (g_state_frames > 120) {
-                g_state = STATE_INGAME;
-                logmsg("xdkapp: state -> INGAME");
-            }
         } else if (g_state == STATE_LOADING) {
             present_loading_frame(cfg_, 0.05f, 0.08f, 0.15f);
+            char msg[64]; sprintf(msg, "xdkapp: loading level %d", g_selected_level); logmsg(msg);
+            if (g_selected_level != g_world.level) {
+                if (!init_world(g_selected_level)) {
+                    /* failed to load: go back to title */
+                    logmsg("xdkapp: level load failed, back to title");
+                    g_state = STATE_TITLE;
+                    g_state_frames = 0;
+                    frame_no++;
+                    continue;
+                }
+            }
             g_state = STATE_INGAME;
+            logmsg("xdkapp: state -> INGAME");
         } else { /* INGAME */
-            /* gentle auto-orbit for now (will be replaced by real camera/gameplay) */
-            g_cam_yaw += 0.0025f;
             frame(1.0f/60.0f);
         }
         frame_no++;
-        if (frame_no==1 || frame_no%300==0) { char msg[64]; sprintf(msg, "xdkapp: frame %d state=%d", frame_no, (int)g_state); logmsg(msg); }
+        if (frame_no==1 || frame_no%300==0) { char msg[64]; sprintf(msg, "xdkapp: frame %d state=%d level=%d", frame_no, (int)g_state, g_world.level); logmsg(msg); }
 #ifdef _XBOX
         Sleep(16);
 #endif
