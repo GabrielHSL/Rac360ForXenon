@@ -8,6 +8,7 @@
 
 #ifdef _XBOX
 #include <xtl.h>
+#include <xinputdefs.h>
 #endif
 #include <stdio.h>
 #include <string.h>
@@ -327,8 +328,38 @@ bool App::init_world(int level) {
 }
 
 void App::handle_input() {
-    /* TODO: wire XInput on XDK (header conflict to resolve cleanly). */
-    /* For now runtime auto-orbits and advances states. */
+#ifdef _XBOX
+    XINPUT_STATE st;
+    memset(&st, 0, sizeof(st));
+    DWORD r = XInputGetState(0, &st);
+    if (r == ERROR_SUCCESS) {
+        float lx = (float)st.Gamepad.sThumbLX / 32767.0f;
+        float ly = (float)st.Gamepad.sThumbLY / 32767.0f;
+        float ry = (float)st.Gamepad.sThumbRY / 32767.0f;
+        float rx = (float)st.Gamepad.sThumbRX / 32767.0f;
+        if (fabsf(lx) < 0.2f) lx = 0; if (fabsf(ly) < 0.2f) ly = 0;
+        if (fabsf(rx) < 0.2f) rx = 0; if (fabsf(ry) < 0.2f) ry = 0;
+        /* right stick: look */
+        g_cam_yaw += rx * 0.035f;
+        g_cam_pitch += ry * 0.025f;
+        if (g_cam_pitch > 1.2f) g_cam_pitch = 1.2f;
+        if (g_cam_pitch < -1.2f) g_cam_pitch = -1.2f;
+        /* left stick: move on XZ plane */
+        float ca = (float)cos(g_cam_yaw), sa = (float)sin(g_cam_yaw);
+        float move = 0.01f;
+        g_cam_x += (lx * ca + ly * sa) * move;
+        g_cam_z += (-lx * sa + ly * ca) * move;
+        /* buttons */
+        WORD b = st.Gamepad.wButtons;
+        if (b & XINPUT_GAMEPAD_START) { /* skip title */ g_state = STATE_INGAME; }
+        if (b & XINPUT_GAMEPAD_DPAD_RIGHT) { init_world(g_world.level + 1); }
+        if (b & XINPUT_GAMEPAD_DPAD_LEFT) { if (g_world.level>0) init_world(g_world.level - 1); }
+        if (b & XINPUT_GAMEPAD_A) { g_state = STATE_INGAME; }
+        if (b & XINPUT_GAMEPAD_B) { g_cam_x = g_world.hero_x; g_cam_y = g_world.hero_y; g_cam_z = g_world.hero_z; }
+    }
+#else
+    (void)0;
+#endif
 }
 
 void App::frame(float /*dt*/) {

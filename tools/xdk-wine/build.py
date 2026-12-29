@@ -286,7 +286,7 @@ def build_d3d9_gl_mesh_smoke(builder, sample_dir, out_dir):
     includes = [sample_dir, ROOT / "port", ROOT / "port" / "renderer" / "gl", gl360]
     objs = builder.compile(sources, out_dir / "obj", defines=["NDEBUG"], includes=includes)
     exe = out_dir / "d3d9_gl_mesh.exe"
-    libs = ["xapilib.lib", "d3d9.lib", "d3dx9.lib", "xgraphics.lib", "xboxkrnl.lib", "xnet.lib"]
+    libs = ["xapilib.lib", "d3d9.lib", "d3dx9.lib", "xgraphics.lib", "xboxkrnl.lib", "xnet.lib", "xinput2.lib"]
     builder.link(exe, objs, libs=libs)
     config = sample_dir / "xex.xml"
     builder.imagexex(out_dir / "d3d9_gl_mesh.xex", exe, config=config if config.exists() else None,
@@ -303,7 +303,7 @@ def build_d3d9_gl_scene_smoke(builder, sample_dir, out_dir):
     includes = [sample_dir, ROOT / "port", ROOT / "port" / "renderer" / "gl", gl360]
     objs = builder.compile(sources, out_dir / "obj", defines=["NDEBUG"], includes=includes)
     exe = out_dir / "d3d9_gl_scene.exe"
-    libs = ["xapilib.lib", "d3d9.lib", "d3dx9.lib", "xgraphics.lib", "xboxkrnl.lib", "xnet.lib"]
+    libs = ["xapilib.lib", "d3d9.lib", "d3dx9.lib", "xgraphics.lib", "xboxkrnl.lib", "xnet.lib", "xinput2.lib"]
     builder.link(exe, objs, libs=libs)
     config = sample_dir / "xex.xml"
     builder.imagexex(out_dir / "d3d9_gl_scene.xex", exe, config=config if config.exists() else None,
@@ -320,7 +320,7 @@ def build_d3d9_gl_levelmesh(builder, sample_dir, out_dir):
     includes = [sample_dir, ROOT / "port", ROOT / "port" / "renderer" / "gl", gl360]
     objs = builder.compile(sources, out_dir / "obj", defines=["NDEBUG"], includes=includes)
     exe = out_dir / "d3d9_gl_levelmesh.exe"
-    libs = ["xapilib.lib", "d3d9.lib", "d3dx9.lib", "xgraphics.lib", "xboxkrnl.lib", "xnet.lib"]
+    libs = ["xapilib.lib", "d3d9.lib", "d3dx9.lib", "xgraphics.lib", "xboxkrnl.lib", "xnet.lib", "xinput2.lib"]
     builder.link(exe, objs, libs=libs)
     config = sample_dir / "xex.xml"
     builder.imagexex(out_dir / "d3d9_gl_levelmesh.xex", exe, config=config if config.exists() else None,
@@ -337,7 +337,7 @@ def build_d3d9_gl_levelmany(builder, sample_dir, out_dir):
     includes = [sample_dir, ROOT / "port", ROOT / "port" / "renderer" / "gl", gl360]
     objs = builder.compile(sources, out_dir / "obj", defines=["NDEBUG"], includes=includes)
     exe = out_dir / "d3d9_gl_levelmany.exe"
-    libs = ["xapilib.lib", "d3d9.lib", "d3dx9.lib", "xgraphics.lib", "xboxkrnl.lib", "xnet.lib"]
+    libs = ["xapilib.lib", "d3d9.lib", "d3dx9.lib", "xgraphics.lib", "xboxkrnl.lib", "xnet.lib", "xinput2.lib"]
     builder.link(exe, objs, libs=libs)
     config = sample_dir / "xex.xml"
     builder.imagexex(out_dir / "d3d9_gl_levelmany.xex", exe, config=config if config.exists() else None,
@@ -382,7 +382,7 @@ def build_openrac_d3d9(builder, sample_dir, out_dir):
     includes = [sample_dir, ROOT / "port", ROOT / "port" / "renderer" / "gl", gl360, gl360 / "xdk_app", cgltf]
     objs = builder.compile(sources, out_dir / "obj", defines=["NDEBUG"], includes=includes)
     exe = out_dir / "openrac_d3d9.exe"
-    libs = ["xapilib.lib", "d3d9.lib", "d3dx9.lib", "xgraphics.lib", "xboxkrnl.lib", "xnet.lib"]
+    libs = ["xapilib.lib", "d3d9.lib", "d3dx9.lib", "xgraphics.lib", "xboxkrnl.lib", "xnet.lib", "xinput2.lib"]
     builder.link(exe, objs, libs=libs)
     config = sample_dir / "xex.xml"
     builder.imagexex(out_dir / "default_d3d9.xex", exe, config=config if config.exists() else None,
@@ -400,7 +400,7 @@ def build_d3d9_gl_level00viewer(builder, sample_dir, out_dir):
     includes = [sample_dir, ROOT / "port", ROOT / "port" / "renderer" / "gl", gl360, cgltf]
     objs = builder.compile(sources, out_dir / "obj", defines=["NDEBUG"], includes=includes)
     exe = out_dir / "d3d9_gl_level00viewer.exe"
-    libs = ["xapilib.lib", "d3d9.lib", "d3dx9.lib", "xgraphics.lib", "xboxkrnl.lib", "xnet.lib"]
+    libs = ["xapilib.lib", "d3d9.lib", "d3dx9.lib", "xgraphics.lib", "xboxkrnl.lib", "xnet.lib", "xinput2.lib"]
     builder.link(exe, objs, libs=libs)
     config = sample_dir / "xex.xml"
     builder.imagexex(out_dir / "d3d9_gl_level00viewer.xex", exe, config=config if config.exists() else None,
@@ -418,7 +418,7 @@ def build_d3d9_gl_level00frame(builder, sample_dir, out_dir):
     includes = [sample_dir, ROOT / "port", ROOT / "port" / "renderer" / "gl", gl360, cgltf]
     objs = builder.compile(sources, out_dir / "obj", defines=["NDEBUG"], includes=includes)
     exe = out_dir / "d3d9_gl_level00.exe"
-    libs = ["xapilib.lib", "d3d9.lib", "d3dx9.lib", "xgraphics.lib", "xboxkrnl.lib", "xnet.lib"]
+    libs = ["xapilib.lib", "d3d9.lib", "d3dx9.lib", "xgraphics.lib", "xboxkrnl.lib", "xnet.lib", "xinput2.lib"]
     builder.link(exe, objs, libs=libs)
     config = sample_dir / "xex.xml"
     builder.imagexex(out_dir / "d3d9_gl_level00.xex", exe, config=config if config.exists() else None,
@@ -436,7 +436,7 @@ def build_d3d9_gl_worldframe(builder, sample_dir, out_dir):
     includes = [sample_dir, ROOT / "port", ROOT / "port" / "renderer" / "gl", gl360, cgltf]
     objs = builder.compile(sources, out_dir / "obj", defines=["NDEBUG"], includes=includes)
     exe = out_dir / "d3d9_gl_worldframe.exe"
-    libs = ["xapilib.lib", "d3d9.lib", "d3dx9.lib", "xgraphics.lib", "xboxkrnl.lib", "xnet.lib"]
+    libs = ["xapilib.lib", "d3d9.lib", "d3dx9.lib", "xgraphics.lib", "xboxkrnl.lib", "xnet.lib", "xinput2.lib"]
     builder.link(exe, objs, libs=libs)
     config = sample_dir / "xex.xml"
     builder.imagexex(out_dir / "d3d9_gl_worldframe.xex", exe, config=config if config.exists() else None,
