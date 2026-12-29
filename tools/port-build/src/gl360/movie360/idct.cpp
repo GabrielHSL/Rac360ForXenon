@@ -11,15 +11,15 @@
 // are its side and its sample count. Rows and columns that are all zero are skipped, which is
 // most of them in a typical block. Skipping adds nothing, so the result is the same.
 
-#include "media/idct.h"
+#include "idct.h"
 
 #include <array>
-#include <cmath>
+#include <math.h>
 #include <cstddef>
 #include <cstdint>
 #include <numbers>
 
-namespace openrac::media {
+namespace openrac { namespace media {
 
 namespace {
 
@@ -39,7 +39,7 @@ const Basis& basis() {
             // One column per sample position.
             for (int n = 0; n < 8; ++n) {
                 t[k][n] = static_cast<float>(
-                    c / 2.0 * std::cos((2 * n + 1) * k * std::numbers::pi / 16.0)
+                    c / 2.0 * cos((2 * n + 1) * k * std::numbers::pi / 16.0)
                 );
             }
         }
@@ -52,7 +52,7 @@ const Basis& basis() {
 
 }  // namespace
 
-void inverse_dct(std::array<std::int32_t, 64>& block) {
+void inverse_dct(int32_t block[64]) {
     const Basis& b = basis();
     std::array<float, 64> tmp{};
 
@@ -114,4 +114,4 @@ void inverse_dct(std::array<std::int32_t, 64>& block) {
     }
 }
 
-}  // namespace openrac::media
+} } // namespace openrac::media

@@ -12,13 +12,13 @@
 
 #pragma once
 
-#include <array>
-#include <cstdint>
+#include <stdint.h>
+#include "movie360_compat.h"
 
-namespace openrac::media {
+namespace openrac { namespace media {
 
 // Transforms `block` (coefficients in raster order, F[v * 8 + u]) in place
 // into samples f[y * 8 + x], rounded to nearest (halves up), not clamped.
-void inverse_dct(std::array<std::int32_t, 64>& block);
+void inverse_dct(int32_t block[64]);
 
-}  // namespace openrac::media
+} } // namespace openrac::media

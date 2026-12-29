@@ -10,19 +10,19 @@
 // first byte that are already used off the top and keeps the next `n`. The start-code search
 // steps three bytes at a time while the third byte shows no prefix can end there.
 
-#include "media/bit_reader.h"
+#include "bit_reader.h"
 
-namespace openrac::media {
+namespace openrac { namespace media {
 
-std::uint64_t BitReader::window() const {
+uint64_t BitReader::window() const {
     // Start at the byte that holds the position.
-    const std::size_t b = m_pos >> 3;
-    std::uint64_t w = 0;
+    const size_t b = m_pos >> 3;
+    uint64_t w = 0;
 
     // Fast path: all eight bytes are inside the data.
     if (b + 8 <= m_data.size()) {
         // The first byte ends up most significant.
-        for (std::size_t k = 0; k < 8; ++k) {
+        for (size_t k = 0; k < 8; ++k) {
             w = w << 8 | m_data[b + k];
         }
 
@@ -30,8 +30,8 @@ std::uint64_t BitReader::window() const {
     }
 
     // Near the end of the data, the bytes past it read as zero.
-    for (std::size_t k = 0; k < 8; ++k) {
-        const std::uint64_t byte = b + k < m_data.size() ? m_data[b + k] : 0;
+    for (size_t k = 0; k < 8; ++k) {
+        const uint64_t byte = b + k < m_data.size() ? m_data[b + k] : 0;
 
         w = w << 8 | byte;
     }
@@ -39,13 +39,13 @@ std::uint64_t BitReader::window() const {
     return w;
 }
 
-std::uint32_t BitReader::peek(unsigned n) const {
+uint32_t BitReader::peek(unsigned n) const {
     // Drop the bits of the first byte that are used up, then keep the top `n`.
-    return static_cast<std::uint32_t>((window() << (m_pos & 7)) >> (64 - n));
+    return static_cast<uint32_t>((window() << (m_pos & 7)) >> (64 - n));
 }
 
-std::optional<std::size_t> next_start_code(std::span<const std::uint8_t> data, std::size_t from) {
-    std::size_t i = from;
+m360::optional<size_t> next_start_code(m360::span<const uint8_t> data, size_t from) {
+    size_t i = from;
 
     // Try each position where a three-byte prefix still fits.
     while (i + 3 <= data.size()) {
@@ -59,7 +59,7 @@ std::optional<std::size_t> next_start_code(std::span<const std::uint8_t> data, s
         }
     }
 
-    return std::nullopt;
+    return m360::optional<size_t>();
 }
 
-}  // namespace openrac::media
+} } // namespace openrac::media
