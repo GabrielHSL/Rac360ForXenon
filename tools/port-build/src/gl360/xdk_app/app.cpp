@@ -5,11 +5,13 @@
 #include "../xdk_texture.h"
 #include "../xdk_placements.h"
 #include "../xdk_font.h"
+#include "../xdk_time.h"
+#include "../xdk_input.h"
+#include "../xdk_audio.h"
 #include "renderer/gl/gl.h"
 
 #ifdef _XBOX
 #include <xtl.h>
-#include <xinputdefs.h>
 #endif
 #include <stdio.h>
 #include <string.h>
@@ -181,6 +183,9 @@ bool App::init(const Config& cfg) {
     cfg_ = cfg;
     openrac::d3d9_gl::set_screen(cfg_.width, cfg_.height);
     logmsg("xdkapp: init");
+    xdktime::init();
+    xdkinput::init();
+    xdkaudio::init();
     xdkfont::init();
     running_ = true;
     present_loading_frame(cfg_, 0.05f, 0.08f, 0.15f);
@@ -346,58 +351,44 @@ bool App::init_world(int level) {
 }
 
 static int g_selected_level = 0;
-static bool g_pad_prev_a = false;
-static bool g_pad_prev_start = false;
-static bool g_pad_prev_left = false;
-static bool g_pad_prev_right = false;
+static xdkinput::PadState g_pad_prev;
 
 void App::handle_input() {
-#ifdef _XBOX
-    XINPUT_STATE st;
-    memset(&st, 0, sizeof(st));
-    DWORD r = XInputGetState(0, &st);
-    if (r == ERROR_SUCCESS) {
-        float lx = (float)st.Gamepad.sThumbLX / 32767.0f;
-        float ly = (float)st.Gamepad.sThumbLY / 32767.0f;
-        float ry = (float)st.Gamepad.sThumbRY / 32767.0f;
-        float rx = (float)st.Gamepad.sThumbRX / 32767.0f;
-        if ((lx > -0.2f && lx < 0.2f)) lx = 0; if ((ly > -0.2f && ly < 0.2f)) ly = 0;
-        if ((rx > -0.2f && rx < 0.2f)) rx = 0; if ((ry > -0.2f && ry < 0.2f)) ry = 0;
-        WORD b = st.Gamepad.wButtons;
-        bool a = (b & XINPUT_GAMEPAD_A) != 0;
-        bool start = (b & XINPUT_GAMEPAD_START) != 0;
-        bool left = (b & XINPUT_GAMEPAD_DPAD_LEFT) != 0;
-        bool right = (b & XINPUT_GAMEPAD_DPAD_RIGHT) != 0;
+    xdkinput::PadState pad;
+    xdkinput::poll(0, pad);
+    if (!pad.connected) { g_pad_prev = pad; return; }
 
-        if (g_state == STATE_TITLE) {
-            if (right && !g_pad_prev_right) g_selected_level++;
-            if (left && !g_pad_prev_left) { if (g_selected_level>0) g_selected_level--; }
-            if ((a && !g_pad_prev_a) || (start && !g_pad_prev_start)) {
-                g_state = STATE_LOADING;
-                g_state_frames = 0;
-            }
-        } else if (g_state == STATE_INGAME) {
-            /* right stick: look */
-            g_cam_yaw += rx * 0.035f;
-            g_cam_pitch += ry * 0.025f;
-            if (g_cam_pitch > 1.2f) g_cam_pitch = 1.2f;
-            if (g_cam_pitch < -1.2f) g_cam_pitch = -1.2f;
-            /* left stick: move on XZ plane */
-            float ca = (float)cos(g_cam_yaw), sa = (float)sin(g_cam_yaw);
-            float move = 0.01f;
-            g_cam_x += (lx * ca + ly * sa) * move;
-            g_cam_z += (-lx * sa + ly * ca) * move;
-            if ((start && !g_pad_prev_start)) { g_state = STATE_TITLE; g_state_frames = 0; }
-            if (right && !g_pad_prev_right) { g_selected_level = g_world.level + 1; g_state = STATE_LOADING; g_state_frames = 0; }
-            if (left && !g_pad_prev_left) { if (g_world.level>0) { g_selected_level = g_world.level - 1; g_state = STATE_LOADING; g_state_frames = 0; } }
-            if (b & XINPUT_GAMEPAD_B) { g_cam_x = g_world.hero_x; g_cam_y = g_world.hero_y; g_cam_z = g_world.hero_z; }
+    bool a = xdkinput::pressed(pad, g_pad_prev, xdkinput::PAD_A);
+    bool start = xdkinput::pressed(pad, g_pad_prev, xdkinput::PAD_START);
+    bool left = xdkinput::pressed(pad, g_pad_prev, xdkinput::PAD_DPAD_LEFT);
+    bool right = xdkinput::pressed(pad, g_pad_prev, xdkinput::PAD_DPAD_RIGHT);
+    bool bHeld = (pad.buttons & xdkinput::PAD_B) != 0;
+
+    if (g_state == STATE_TITLE) {
+        if (right) g_selected_level++;
+        if (left) { if (g_selected_level>0) g_selected_level--; }
+        if (a || start) {
+            g_state = STATE_LOADING;
+            g_state_frames = 0;
         }
-
-        g_pad_prev_a = a; g_pad_prev_start = start; g_pad_prev_left = left; g_pad_prev_right = right;
+    } else if (g_state == STATE_INGAME) {
+        /* right stick: look */
+        g_cam_yaw += pad.rx * 0.035f;
+        g_cam_pitch += pad.ry * 0.025f;
+        if (g_cam_pitch > 1.2f) g_cam_pitch = 1.2f;
+        if (g_cam_pitch < -1.2f) g_cam_pitch = -1.2f;
+        /* left stick: move on XZ plane */
+        float ca = (float)cos(g_cam_yaw), sa = (float)sin(g_cam_yaw);
+        float move = 0.01f;
+        g_cam_x += (pad.lx * ca + pad.ly * sa) * move;
+        g_cam_z += (-pad.lx * sa + pad.ly * ca) * move;
+        if (start) { g_state = STATE_TITLE; g_state_frames = 0; }
+        if (right) { g_selected_level = g_world.level + 1; g_state = STATE_LOADING; g_state_frames = 0; }
+        if (left) { if (g_world.level>0) { g_selected_level = g_world.level - 1; g_state = STATE_LOADING; g_state_frames = 0; } }
+        if (bHeld) { g_cam_x = g_world.hero_x; g_cam_y = g_world.hero_y; g_cam_z = g_world.hero_z; }
     }
-#else
-    (void)0;
-#endif
+
+    g_pad_prev = pad;
 }
 
 void App::frame(float /*dt*/) {
@@ -500,13 +491,13 @@ void App::run() {
         }
         frame_no++;
         if (frame_no==1 || frame_no%300==0) { char msg[64]; sprintf(msg, "xdkapp: frame %d state=%d level=%d", frame_no, (int)g_state, g_world.level); logmsg(msg); }
-#ifdef _XBOX
-        Sleep(16);
-#endif
+        xdkaudio::pump();
+        xdktime::sleep_ms(16);
     }
 }
 
 void App::shutdown() {
+    xdkaudio::shutdown();
     g_world = World();
 }
 

@@ -374,6 +374,9 @@ def build_openrac_d3d9(builder, sample_dir, out_dir):
         gl360 / "xdk_texture.cpp",
         gl360 / "xdk_placements.cpp",
         gl360 / "xdk_font.cpp",
+        gl360 / "xdk_time.cpp",
+        gl360 / "xdk_input.cpp",
+        gl360 / "xdk_audio.cpp",
         gl360 / "xdk_app" / "app.cpp",
         gl360 / "xdk_app" / "main.cpp",
     ]
