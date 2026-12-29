@@ -20,10 +20,9 @@ Princípios:
 Meta: implementar no XDK os serviços que o port espera (fs/log/time/input/pad/audio/display/pump/paths).
 - [x] `xdk_fs` (D1.1): read_all/exists/list_files/join/normalize (`game:\`/`hdd:\`) + loaders migrados.
 - [x] `xdk_log` (D1.1): DebugOutput + arquivo log.
-- [ ] D1.2 `xdk_platform_time`: ticks/frame pacing (unificar com xdk_time) + contrato estável.
-- [ ] D1.2 `xdk_platform_input`: XInput -> estado de pad do port (unificar com xdk_input).
-- [ ] D1.2 `xdk_platform_audio`: XAudio2 (PCM16), fila segura de buffers (corrigir lifetime).
-- [ ] D1.2 `xdk_platform_video`: present/swap via D3D9 device (usado por `d3d9_gl`).
+- [x] D1.2 `xdk_time/xdk_input` consolidados como módulos de plataforma (API estável).
+- [x] D1.2 `xdk_audio`: XAudio2 PCM16 com cópia interna + purge de buffers (lifetime seguro).
+- [x] D1.2 `xdk_video`: adapter init/present/size sobre `d3d9_gl`.
 - [ ] D1.3 Camada de adaptação para interface `openrac::platform` (substituir stubs SDL/xsdk onde necessário).
 Saída: port compila unidades de plataforma XDK sem SDL/xsdk.
 
@@ -74,9 +73,9 @@ Meta: xsdk vira legado.
 Saída: caminho padrão = D3D9/XDK.
 
 ## Próxima tarefa (handoff)
-**D1.2 — Plataforma time/input/audio/video XDK (adapter estável)**
-- Unificar `xdk_time`/`xdk_input`/`xdk_audio` como módulos de plataforma com API estável.
-- Corrigir lifetime de buffers de áudio (ring buffer / cópia interna) para PCM stream.
-- Expor video/present adapter sobre `d3d9_gl` (init/present/size) sem acoplamento ao app.
-- Compilar targets XDK.
-- Ao concluir: marcar D1.2, atualizar STATUS e seguir para D1.3 (adapter `openrac::platform`).
+**D1.3 — Adapter de plataforma para o port (XDK)**
+- Mapear os pontos de integração que o port espera (filesystem/log/time/input/audio/video) para os módulos `xdk_*`.
+- Criar camada de adaptação C/C++03 consumível pelo build XDK do port (sem SDL/xsdk).
+- Identificar símbolos/headers do `openrac::platform` necessários para link do núcleo.
+- Compilar alvo XDK.
+- Ao concluir: marcar D1.3, atualizar STATUS e seguir para D2 (runtime/guest 32-bit no XDK).

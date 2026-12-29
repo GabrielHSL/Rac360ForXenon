@@ -6,13 +6,13 @@ Atualizado em: **2026-12-19**
 
 - **Direção (2026-12-29):** migração completa para **D3D9/XDK** (lane XDK+Wine, C++03). xsdk/libxenon passa a legado a ser descontinuado. Sem smokes como meta; sem envio para console/teste; desenvolvimento contínuo por tarefas.
 - **Roadmap ativo:** `docs/30-roadmap/ROADMAP-D3D9.md`.
-- **Última tarefa concluída:** D1.1 — FS+log XDK (`xdk_fs`/`xdk_log` criados; loaders migrados; build XDK ok para `d3d9_gl_levelscene` e `openrac_d3d9`).
-- **Próxima tarefa exata (D1.2 — Plataforma time/input/audio/video XDK):**
-  1. Unificar `xdk_time`/`xdk_input`/`xdk_audio` como módulos de plataforma com API estável.
-  2. Corrigir lifetime de buffers de áudio XAudio2 (ring buffer/cópia interna) para PCM stream.
-  3. Expor adapter de vídeo/present sobre `d3d9_gl` (init/present/size) sem acoplamento ao app.
-  4. Compilar targets XDK.
-  5. Ao concluir: marcar D1.2 em `ROADMAP-D3D9.md`, atualizar este handoff para **D1.3 (adapter openrac::platform)** e continuar.
+- **Última tarefa concluída:** D1.2 — time/input/audio/video XDK estabilizados (`xdk_audio` com cópia interna de PCM; `xdk_video` adapter; build XDK ok).
+- **Próxima tarefa exata (D1.3 — Adapter de plataforma para o port):**
+  1. Mapear pontos de integração que o port espera (fs/log/time/input/audio/video) para `xdk_*`.
+  2. Criar camada de adaptação C/C++03 consumível pelo build XDK do port (sem SDL/xsdk).
+  3. Identificar símbolos/headers de `openrac::platform` necessários para link do núcleo.
+  4. Compilar alvo XDK.
+  5. Ao concluir: marcar D1.3, atualizar STATUS e seguir para **D2 (runtime/guest 32-bit no XDK)**.
 - **Regra de continuidade:** ao terminar cada tarefa, atualizar roadmap + STATUS com a próxima tarefa exata e seguir sem aguardar aprovação.
 - **Estado técnico:** `d3d9_gl`/loaders/runtime modules XDK compilam; port completo ainda não compila no VS2010 (C++20). `xdk_app` é harness legado (não produto).
 

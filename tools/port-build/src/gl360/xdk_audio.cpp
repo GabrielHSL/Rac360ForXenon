@@ -1,5 +1,7 @@
 #include "xdk_audio.h"
 #include <string.h>
+#include <vector>
+#include <list>
 #ifdef _XBOX
 #include <xtl.h>
 #include <xaudio2.h>
@@ -12,14 +14,25 @@ static bool g_inited = false;
 static IXAudio2* g_xaudio = NULL;
 static IXAudio2MasteringVoice* g_master = NULL;
 static IXAudio2SourceVoice* g_voice = NULL;
-static CRITICAL_SECTION g_lock;
-static bool g_lock_init = false;
+static std::list<std::vector<int16_t> > g_pending;
 #endif
+
+static void purge_played() {
+#ifdef _XBOX
+    if (!g_voice) { g_pending.clear(); return; }
+    XAUDIO2_VOICE_STATE st;
+    memset(&st,0,sizeof(st));
+    g_voice->GetState(&st);
+    size_t queued = (size_t)st.BuffersQueued;
+    while (g_pending.size() > queued) {
+        g_pending.pop_front();
+    }
+#endif
+}
 
 bool init() {
     if (g_inited) return true;
 #ifdef _XBOX
-    if (!g_lock_init) { InitializeCriticalSection(&g_lock); g_lock_init = true; }
     HRESULT hr = XAudio2Create(&g_xaudio, 0, XAUDIO2_DEFAULT_PROCESSOR);
     if (FAILED(hr) || !g_xaudio) return false;
     hr = g_xaudio->CreateMasteringVoice(&g_master);
@@ -47,16 +60,16 @@ bool init() {
 
 void shutdown() {
 #ifdef _XBOX
-    if (g_voice) { g_voice->Stop(0); g_voice->DestroyVoice(); g_voice=NULL; }
+    if (g_voice) { g_voice->Stop(0); g_voice->FlushSourceBuffers(); g_voice->DestroyVoice(); g_voice=NULL; }
     if (g_master) { g_master->DestroyVoice(); g_master=NULL; }
     if (g_xaudio) { g_xaudio->Release(); g_xaudio=NULL; }
-    if (g_lock_init) { DeleteCriticalSection(&g_lock); g_lock_init=false; }
+    g_pending.clear();
 #endif
     g_inited = false;
 }
 
 void pump() {
-    /* XAudio2 runs on its own engine thread; nothing needed here for now. */
+    purge_played();
 }
 
 void set_master_volume(float v) {
@@ -70,15 +83,18 @@ void set_master_volume(float v) {
 int push_pcm16(const int16_t* samples, int frame_count) {
 #ifdef _XBOX
     if (!g_inited || !g_voice || !samples || frame_count <= 0) return 0;
+    purge_played();
+    std::vector<int16_t> copy;
+    copy.resize((size_t)frame_count * 2);
+    memcpy(&copy[0], samples, (size_t)frame_count * 2 * sizeof(int16_t));
+    g_pending.push_back(copy);
+    const std::vector<int16_t>& held = g_pending.back();
     XAUDIO2_BUFFER buf;
     memset(&buf, 0, sizeof(buf));
-    buf.AudioBytes = (UINT32)(frame_count * 2 * sizeof(int16_t));
-    buf.pAudioData = (const BYTE*)samples;
-    /* Submit a copy? XAudio2 reads the buffer until played. We must keep it alive.
-       For now, copy into a static ring is needed; this stub only supports fire-and-forget
-       when caller keeps memory alive. */
+    buf.AudioBytes = (UINT32)(held.size() * sizeof(int16_t));
+    buf.pAudioData = (const BYTE*)&held[0];
     HRESULT hr = g_voice->SubmitSourceBuffer(&buf);
-    if (FAILED(hr)) return 0;
+    if (FAILED(hr)) { g_pending.pop_back(); return 0; }
     return frame_count;
 #else
     (void)samples; (void)frame_count; return 0;
