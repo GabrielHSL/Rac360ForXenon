@@ -31,8 +31,8 @@ Meta: runtime do port rodando no XDK sem POSIX/mmap.
 - [x] D2.1 `xdk_guest_mem` (C++03): janelas 32-bit, alloc/free RAM, load/store BE-safe (modelo A). Compila XDK/host.
 - [x] D2.2 `xdk_disc_io` (C/C++03): resolve paths lógicos para `game:\`, wrappers openrac_file_* (offset 64-bit). Compila XDK.
 - [x] D2.3 Inventário POSIX + shim mínimo: `docs/10-arquitetura/RUNTIME-XDK-POSIX.md`, `xdk_posix_shim.h`. (guardas no `port/` pendentes, exigem sincronizar patch 0003 com cuidado pois `port/` está dirty).
-- [ ] D2.4 `__int128`/builtins: fallback C++03 onde necessário.
-Saída: `runtime/memory` + deps mínimas compilam/linkam no VS2010.
+- [x] D2.4 Compat MSVC/XDK: `xdk_compat.h` (bswap/isinf fallbacks). `guest.h` já tem fallback `__int128` mas depende de `__builtin_bswap*` (pendente guarda MSVC no port quando entrar em D6).
+Saída: base de compat pronta; runtime completo no VS2010 segue bloqueado por C++20/POSIX (tratado em D6).
 
 ## D3 — Renderer D3D9 completo para o port
 Meta: `openrac::gl` + GS/draw state suficientes para o renderer do jogo.
@@ -73,8 +73,8 @@ Meta: xsdk vira legado.
 Saída: caminho padrão = D3D9/XDK.
 
 ## Próxima tarefa (handoff)
-**D2.4 — Builtins/`__int128`/compat C++03 para runtime XDK**
-- Confirmar fallbacks existentes no port para `__int128`/builtins em toolchains sem suporte.
-- Criar `tools/port-build/src/gl360/xdk_compat.h` (tipos/atributos/macros) para compilações XDK C++03.
-- Compilar alvo XDK.
-- Ao concluir: marcar D2.4, atualizar STATUS e seguir para D3.1 (completar `d3d9_gl` para contrato do renderer).
+**D3.1 — Completar `d3d9_gl` para contrato do renderer**
+- Auditar `d3d9_gl.cpp` contra `port/renderer/gl/gl.h` (funções usadas pelo renderer).
+- Implementar faltantes críticos: blend eq/separate, depth/stencil/scissor/cull, viewport, tex wrap/filter/formats, draw arrays, uniforms arrays/matrices, readback/clear depth-stencil.
+- Manter C++03/VS2010 compatível; compilar `openrac_d3d9`.
+- Ao concluir: marcar D3.1, atualizar STATUS e seguir para D3.2 (GS/draw state C++03).
