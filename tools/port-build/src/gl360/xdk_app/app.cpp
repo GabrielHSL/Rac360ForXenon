@@ -59,7 +59,7 @@ struct World {
     World(): cx(0),cy(0),cz(0),scale(1),loaded(false),level(-1),hero_x(0),hero_y(0),hero_z(0),has_hero(false) {}
 };
 
-enum AppState { STATE_BOOT, STATE_TITLE, STATE_LOADING, STATE_INGAME };
+enum AppState { STATE_BOOT, STATE_SPLASH, STATE_INTRO, STATE_TITLE, STATE_LOADING, STATE_INGAME };
 
 static World g_world;
 static float g_cam_yaw = 0.0f;
@@ -220,7 +220,7 @@ bool App::init_world(int level) {
     /* static world geometry (tfrags are world-space) */
     {
         std::vector<std::string> tfrags = xdk360::list_files((dir + "\\tfrags").c_str(), ".glb");
-        for (size_t i=0;i<tfrags.size() && i<200;i++) files.push_back(tfrags[i]);
+        for (size_t i=0;i<tfrags.size() && i<60;i++) files.push_back(tfrags[i]);
     }
 
     /* First pass: load terrain to establish bounds */
@@ -270,7 +270,7 @@ bool App::init_world(int level) {
         std::map<int, std::vector<gltf360::Mesh> > tieCache;
         std::map<int, std::vector<gltf360::Mesh> > shrubCache;
 
-        for (size_t i=0;i<pl.ties.size() && i<200;i++) {
+        for (size_t i=0;i<pl.ties.size() && i<30;i++) {
             int cls = pl.ties[i].cls;
             std::map<int, std::vector<gltf360::Mesh> >::iterator itc = tieCache.find(cls);
             if (itc == tieCache.end()) {
@@ -288,7 +288,7 @@ bool App::init_world(int level) {
             }
         }
 
-        for (size_t i=0;i<pl.shrubs.size() && i<120;i++) {
+        for (size_t i=0;i<pl.shrubs.size() && i<20;i++) {
             int cls = pl.shrubs[i].cls;
             std::map<int, std::vector<gltf360::Mesh> >::iterator itc = shrubCache.find(cls);
             if (itc == shrubCache.end()) {
@@ -312,7 +312,7 @@ bool App::init_world(int level) {
         /* mobys (static placement render) */
         std::map<int, std::vector<gltf360::Mesh> > mobyCache;
         int mobyLoaded = 0;
-        for (size_t i=0;i<pl.mobys.size() && i<120;i++) {
+        for (size_t i=0;i<pl.mobys.size() && i<10;i++) {
             int cls = pl.mobys[i].cls;
             std::map<int, std::vector<gltf360::Mesh> >::iterator itc = mobyCache.find(cls);
             if (itc == mobyCache.end()) {
@@ -374,7 +374,12 @@ void App::handle_input() {
     bool right = xdkinput::pressed(pad, g_pad_prev, xdkinput::PAD_DPAD_RIGHT);
     bool bHeld = (pad.buttons & xdkinput::PAD_B) != 0;
 
-    if (g_state == STATE_TITLE) {
+    if (g_state == STATE_BOOT || g_state == STATE_SPLASH || g_state == STATE_INTRO) {
+        if (a || start) {
+            g_state = STATE_TITLE;
+            g_state_frames = 0;
+        }
+    } else if (g_state == STATE_TITLE) {
         if (right) g_selected_level++;
         if (left) { if (g_selected_level>0) g_selected_level--; }
         if (a || start) {
@@ -438,6 +443,30 @@ void App::frame(float /*dt*/) {
     openrac::d3d9_gl::present();
 }
 
+static void draw_splash_screen(const Config& cfg, int frame_no) {
+    glViewport(0,0,cfg.width,cfg.height);
+    glDisable(GL_DEPTH_TEST);
+    glDisable(GL_SCISSOR_TEST);
+    glColorMask(GL_TRUE,GL_TRUE,GL_TRUE,GL_TRUE);
+    glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    glEnable(GL_BLEND);
+    glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+    /* fade in/out over ~3s */
+    float t = (float)frame_no / 180.0f;
+    float a = 1.0f;
+    if (t < 0.2f) a = t / 0.2f;
+    else if (t > 0.8f) a = (1.0f - t) / 0.2f;
+    if (a < 0) a = 0; if (a > 1) a = 1;
+    xdkfont::draw_text(220, 220, 5.0f, 1.0f, 0.85f, 0.15f, a, "OPENRAC", cfg.width, cfg.height);
+    xdkfont::draw_text(220, 290, 2.2f, 0.95f, 0.95f, 0.95f, a, "RATCHET & CLANK", cfg.width, cfg.height);
+    xdkfont::draw_text(220, 330, 1.6f, 0.6f, 0.7f, 0.8f, a, "Xbox 360 D3D9/XDK Runtime", cfg.width, cfg.height);
+    xdkfont::draw_text(220, 420, 1.4f, 0.5f, 0.5f, 0.5f, a, "Press A/START to skip", cfg.width, cfg.height);
+    glDisable(GL_BLEND);
+    glFinish();
+    openrac::d3d9_gl::present();
+}
+
 static void draw_title_screen(const Config& cfg, int frame_no) {
     glViewport(0,0,cfg.width,cfg.height);
     glDisable(GL_DEPTH_TEST);
@@ -472,17 +501,29 @@ static void draw_title_screen(const Config& cfg, int frame_no) {
 
 void App::run() {
     logmsg("xdkapp: run");
-    g_state = STATE_TITLE;
+    g_state = STATE_SPLASH;
     g_state_frames = 0;
     g_selected_level = cfg_.start_level;
     int frame_no = 0;
     while (running_) {
         handle_input();
-        if (g_state == STATE_BOOT || g_state == STATE_TITLE) {
+        if (g_state == STATE_BOOT || g_state == STATE_SPLASH) {
+            draw_splash_screen(cfg_, g_state_frames);
+            g_state_frames++;
+            if (g_state_frames > 180) {
+                g_state = STATE_TITLE;
+                g_state_frames = 0;
+                logmsg("xdkapp: state -> TITLE");
+            }
+        } else if (g_state == STATE_INTRO) {
+            /* TODO(step2): play pre-rendered intro videos with sound, then go to TITLE. */
+            g_state = STATE_TITLE;
+            g_state_frames = 0;
+        } else if (g_state == STATE_TITLE) {
             draw_title_screen(cfg_, frame_no);
             g_state_frames++;
-            /* Auto-load after 4s as safety fallback (no input / console test). */
-            if (g_state_frames > 240) {
+            /* Auto-load after 8s as safety fallback (no input / console test). */
+            if (g_state_frames > 480) {
                 g_state = STATE_LOADING;
                 g_state_frames = 0;
             }
