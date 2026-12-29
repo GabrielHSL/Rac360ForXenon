@@ -75,7 +75,7 @@ static void parse_array(const char* start, const char* end, std::vector<Placemen
 }
 
 bool load_placements(const char* path, LevelPlacements& out){
-    out.ties.clear(); out.shrubs.clear();
+    out.ties.clear(); out.shrubs.clear(); out.mobys.clear();
     std::vector<char> buf;
     if (!read_file(path, buf)) return false;
     const char* text = &buf[0];
@@ -84,6 +84,7 @@ bool load_placements(const char* path, LevelPlacements& out){
     const char* mobys = find_key(text, "mobys");
     if (ties) parse_array(ties, shrubs?shrubs:(mobys?mobys:text+strlen(text)), out.ties);
     if (shrubs) parse_array(shrubs, mobys?mobys:(text+strlen(text)), out.shrubs);
+    if (mobys) parse_array(mobys, text+strlen(text), out.mobys);
     return true;
 }
 

@@ -9,6 +9,7 @@ struct Placement {
 struct LevelPlacements {
     std::vector<Placement> ties;
     std::vector<Placement> shrubs;
+    std::vector<Placement> mobys;
 };
 bool load_placements(const char* path, LevelPlacements& out);
 }

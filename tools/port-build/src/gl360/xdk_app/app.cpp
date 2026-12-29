@@ -49,13 +49,22 @@ struct World {
     float cx, cy, cz, scale;
     bool loaded;
     int level;
-    World(): cx(0),cy(0),cz(0),scale(1),loaded(false),level(-1) {}
+    float hero_x, hero_y, hero_z;
+    bool has_hero;
+    World(): cx(0),cy(0),cz(0),scale(1),loaded(false),level(-1),hero_x(0),hero_y(0),hero_z(0),has_hero(false) {}
 };
+
+enum AppState { STATE_BOOT, STATE_TITLE, STATE_LOADING, STATE_INGAME };
 
 static World g_world;
 static float g_cam_yaw = 0.0f;
-static float g_cam_pitch = 0.2f;
+static float g_cam_pitch = 0.15f;
 static float g_cam_dist = 1.0f;
+static float g_cam_x = 0.0f;
+static float g_cam_y = 0.0f;
+static float g_cam_z = 0.0f;
+static AppState g_state = STATE_BOOT;
+static int g_state_frames = 0;
 
 static void apply_mat4(const float m[16], float& x, float& y, float& z) {
     float ix=x, iy=y, iz=z;
@@ -92,23 +101,25 @@ static void draw_item(const DrawItem& it, const float* viewproj /*16 floats, col
     /* Caller already filled a global temp; but simpler: transform in place into temp vector */
 }
 
-static void draw_item_transformed(const DrawItem& it, float yaw, float pitch, float aspect) {
+static void draw_item_transformed(const DrawItem& it, float cam_x, float cam_y, float cam_z, float yaw, float pitch, float aspect) {
     if (it.base.empty() || it.ibo.empty() || !it.vbo || !it.ebo) return;
     std::vector<float> tmp(it.base.size());
     float ca=(float)cos(yaw), sa=(float)sin(yaw);
     float cp=(float)cos(pitch), sp=(float)sin(pitch);
     const float fov = 1.0f / (float)tan(60.0f * 3.14159265f / 360.0f);
-    const float nearp = 0.05f, farp = 20.0f;
+    const float nearp = 0.02f, farp = 50.0f;
     for (size_t i=0;i+9<it.base.size(); i+=10) {
-        float x=it.base[i+0], y=it.base[i+1], z=it.base[i+2];
-        /* yaw around Y */
+        float x=it.base[i+0] - cam_x;
+        float y=it.base[i+1] - cam_y;
+        float z=it.base[i+2] - cam_z;
+        /* yaw around Y (world up in our normalized space is Y?) keep Y up */
         float x1=x*ca + z*sa;
         float z1=-x*sa + z*ca;
         /* pitch around X */
         float y2=y*cp - z1*sp;
         float z2=y*sp + z1*cp;
-        /* move forward */
-        z2 = z2 + 0.8f;
+        /* move forward from camera */
+        z2 = z2 + 0.35f;
         /* perspective projection (CPU) -> clip-like for pass-through shader */
         float px = x1 * (fov / aspect);
         float py = y2 * fov;
@@ -116,7 +127,7 @@ static void draw_item_transformed(const DrawItem& it, float yaw, float pitch, fl
         float pz = (z2 - nearp) / (farp - nearp);
         if (pz < 0.0f) pz = 0.0f; if (pz > 1.0f) pz = 1.0f;
         /* perspective divide approximation: scale by 1/z */
-        float w = z2; if (w < 0.05f) w = 0.05f;
+        float w = z2; if (w < 0.03f) w = 0.03f;
         tmp[i+0]=px / w; tmp[i+1]=py / w; tmp[i+2]=pz;
         tmp[i+3]=it.base[i+3]; tmp[i+4]=it.base[i+4]; tmp[i+5]=it.base[i+5];
         tmp[i+6]=it.base[i+6]; tmp[i+7]=it.base[i+7]; tmp[i+8]=it.base[i+8]; tmp[i+9]=it.base[i+9];
@@ -262,33 +273,62 @@ bool App::init_world(int level) {
                 g_world.items.push_back(it);
             }
         }
+
+        /* mobys (static placement render) */
+        std::map<int, std::vector<gltf360::Mesh> > mobyCache;
+        int mobyLoaded = 0;
+        for (size_t i=0;i<pl.mobys.size() && i<400;i++) {
+            int cls = pl.mobys[i].cls;
+            std::map<int, std::vector<gltf360::Mesh> >::iterator itc = mobyCache.find(cls);
+            if (itc == mobyCache.end()) {
+                std::vector<gltf360::Mesh> part; char err[256]; err[0]=0;
+                char pth[256]; sprintf(pth, "%s\\mobys\\moby_%d.glb", dir.c_str(), cls);
+                gltf360::load_meshes(pth, part, err, sizeof(err));
+                mobyCache[cls] = part;
+                itc = mobyCache.find(cls);
+            }
+            const std::vector<gltf360::Mesh>& part = itc->second;
+            for (size_t k=0;k<part.size();k++) {
+                if (part[k].verts.empty()) continue;
+                DrawItem it; build_item(part[k], g_world.cx,g_world.cy,g_world.cz,g_world.scale, pl.mobys[i].matrix, it);
+                g_world.items.push_back(it);
+                mobyLoaded++;
+            }
+        }
+        sprintf(msg, "xdkapp: mobys placed=%u classes=%u", (unsigned)mobyLoaded, (unsigned)mobyCache.size()); logmsg(msg);
+
+        /* hero spawn (moby class 0) */
+        for (size_t i=0;i<pl.mobys.size();i++) {
+            if (pl.mobys[i].cls == 0) {
+                g_world.hero_x = (pl.mobys[i].matrix[12] - g_world.cx) * g_world.scale;
+                g_world.hero_y = (pl.mobys[i].matrix[13] - g_world.cy) * g_world.scale;
+                g_world.hero_z = (pl.mobys[i].matrix[14] - g_world.cz) * g_world.scale;
+                g_world.has_hero = true;
+                sprintf(msg, "xdkapp: hero spawn at %.3f %.3f %.3f (norm)", g_world.hero_x, g_world.hero_y, g_world.hero_z);
+                logmsg(msg);
+                break;
+            }
+        }
     } else {
         logmsg("xdkapp: no placements.json");
     }
     g_world.loaded = true;
-    sprintf(msg, "xdkapp: level %d ready (%u meshes)", level, (unsigned)g_world.items.size()); logmsg(msg);
+    if (g_world.has_hero) {
+        g_cam_x = g_world.hero_x;
+        g_cam_y = g_world.hero_y;
+        g_cam_z = g_world.hero_z;
+    } else {
+        g_cam_x = 0.0f; g_cam_y = 0.0f; g_cam_z = 0.0f;
+    }
+    g_cam_yaw = 0.0f;
+    g_cam_pitch = 0.20f;
+    sprintf(msg, "xdkapp: level %d ready (%u draw items)", level, (unsigned)g_world.items.size()); logmsg(msg);
     return true;
 }
 
 void App::handle_input() {
-#ifdef _XBOX
-    XINPUT_STATE st; memset(&st,0,sizeof(st));
-    if (XInputGetState(0, &st) == ERROR_SUCCESS) {
-        float lx = (float)st.Gamepad.sThumbLX / 32767.0f;
-        float ry = (float)st.Gamepad.sThumbRY / 32767.0f;
-        if (fabs(lx) < 0.2f) lx = 0;
-        if (fabs(ry) < 0.2f) ry = 0;
-        g_cam_yaw += lx * 0.03f;
-        g_cam_pitch += ry * 0.02f;
-        if (g_cam_pitch > 1.2f) g_cam_pitch = 1.2f;
-        if (g_cam_pitch < -1.2f) g_cam_pitch = -1.2f;
-        if (st.Gamepad.wButtons & XINPUT_GAMEPAD_START) running_ = false;
-        if (st.Gamepad.wButtons & XINPUT_GAMEPAD_DPAD_RIGHT) { init_world(g_world.level + 1); }
-        if (st.Gamepad.wButtons & XINPUT_GAMEPAD_DPAD_LEFT) { if (g_world.level>0) init_world(g_world.level - 1); }
-    }
-#else
-    (void)0;
-#endif
+    /* TODO: wire XInput on XDK (header conflict to resolve cleanly). */
+    /* For now runtime auto-orbits and advances states. */
 }
 
 void App::frame(float /*dt*/) {
@@ -308,20 +348,52 @@ void App::frame(float /*dt*/) {
 
     float aspect = (float)cfg_.width / (float)(cfg_.height > 0 ? cfg_.height : 1);
     for (size_t mi=0; mi<g_world.items.size(); mi++) {
-        draw_item_transformed(g_world.items[mi], g_cam_yaw, g_cam_pitch, aspect);
+        draw_item_transformed(g_world.items[mi], g_cam_x, g_cam_y, g_cam_z, g_cam_yaw, g_cam_pitch, aspect);
     }
+    glFinish();
+    openrac::d3d9_gl::present();
+}
+
+static void draw_title_screen(const Config& cfg, int frame_no) {
+    glViewport(0,0,cfg.width,cfg.height);
+    glDisable(GL_DEPTH_TEST);
+    glDisable(GL_BLEND);
+    glDisable(GL_SCISSOR_TEST);
+    glColorMask(GL_TRUE,GL_TRUE,GL_TRUE,GL_TRUE);
+    /* simple animated background */
+    float t = (float)frame_no * 0.01f;
+    float b = 0.10f + 0.05f * (float)sin(t);
+    glClearColor(0.05f, 0.07f, b, 1.0f);
+    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
     glFinish();
     openrac::d3d9_gl::present();
 }
 
 void App::run() {
     logmsg("xdkapp: run");
+    g_state = STATE_TITLE;
+    g_state_frames = 0;
     int frame_no = 0;
     while (running_) {
         handle_input();
-        frame(1.0f/60.0f);
+        if (g_state == STATE_BOOT || g_state == STATE_TITLE) {
+            draw_title_screen(cfg_, frame_no);
+            g_state_frames++;
+            /* auto-advance to ingame after ~2s */
+            if (g_state_frames > 120) {
+                g_state = STATE_INGAME;
+                logmsg("xdkapp: state -> INGAME");
+            }
+        } else if (g_state == STATE_LOADING) {
+            present_loading_frame(cfg_, 0.05f, 0.08f, 0.15f);
+            g_state = STATE_INGAME;
+        } else { /* INGAME */
+            /* gentle auto-orbit for now (will be replaced by real camera/gameplay) */
+            g_cam_yaw += 0.0025f;
+            frame(1.0f/60.0f);
+        }
         frame_no++;
-        if (frame_no==1 || frame_no%300==0) { char msg[64]; sprintf(msg, "xdkapp: frame %d", frame_no); logmsg(msg); }
+        if (frame_no==1 || frame_no%300==0) { char msg[64]; sprintf(msg, "xdkapp: frame %d state=%d", frame_no, (int)g_state); logmsg(msg); }
 #ifdef _XBOX
         Sleep(16);
 #endif
