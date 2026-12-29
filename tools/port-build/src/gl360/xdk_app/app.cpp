@@ -597,16 +597,16 @@ void App::run() {
         } else if (g_state == STATE_INTRO) {
             /* Step 2: play pre-rendered intro videos (OMV1) with sound. */
             {
-                /* R&C1 PAL start_movies (DiscTable start_movies[4], decomp struct disc.h):
-                 * [0]=44148 [1]=empty [2]=48973 [3]=73614 */
+                /* R&C1 PAL boot movies: start_level() uses DiscTable.alt when pal_mode!=0
+                 * (decomp bmain.c). alt/start_movies_alt: 88127,106464,116289,128890 */
                 const char* movies[] = {
-                    "game:\\movies\\start_movies_0.omv",
-                    "game:\\movies\\start_movies_2.omv",
-                    "game:\\movies\\start_movies_3.omv",
                     "game:\\movies\\start_movies_alt_0.omv",
                     "game:\\movies\\start_movies_alt_1.omv",
                     "game:\\movies\\start_movies_alt_2.omv",
                     "game:\\movies\\start_movies_alt_3.omv",
+                    "game:\\movies\\start_movies_0.omv",
+                    "game:\\movies\\start_movies_2.omv",
+                    "game:\\movies\\start_movies_3.omv",
                     "game:\\movies\\intro.omv",
                     "game:\\movies\\opening.omv",
                     NULL
