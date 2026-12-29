@@ -8,6 +8,7 @@
 #include "../xdk_time.h"
 #include "../xdk_input.h"
 #include "../xdk_audio.h"
+#include "../xdk_movie.h"
 #include "renderer/gl/gl.h"
 
 #ifdef _XBOX
@@ -467,6 +468,84 @@ static void draw_splash_screen(const Config& cfg, int frame_no) {
     openrac::d3d9_gl::present();
 }
 
+static bool play_movie_file(const Config& cfg, const char* path) {
+    xdkmovie::Player player;
+    if (!player.open_pss(path, 0)) return false;
+    logmsg("xdkapp: movie open");
+
+    /* push all audio up-front (simple). Buffer must remain valid in player. */
+    const int16_t* audio = player.audio_samples();
+    size_t audio_count = player.audio_sample_count();
+    if (audio && audio_count > 0) {
+        /* queue in chunks */
+        size_t frames = audio_count / 2;
+        size_t pos = 0;
+        while (pos < frames) {
+            int chunk = (int)((frames - pos) > 4096 ? 4096 : (frames - pos));
+            xdkaudio::push_pcm16(audio + pos*2, chunk);
+            pos += (size_t)chunk;
+        }
+    }
+
+    GLuint tex = 0;
+    glGenTextures(1, &tex);
+    glBindTexture(GL_TEXTURE_2D, tex);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+
+    xdkmovie::Frame f;
+    int frame_no = 0;
+    while (player.next_frame(f)) {
+        /* skip on input */
+        xdkinput::PadState pad; xdkinput::poll(0, pad);
+        if (pad.connected && (pad.buttons & (xdkinput::PAD_A | xdkinput::PAD_START))) break;
+
+        glBindTexture(GL_TEXTURE_2D, tex);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, f.width, f.height, 0, GL_RGBA, GL_UNSIGNED_BYTE, f.rgba);
+
+        glViewport(0,0,cfg.width,cfg.height);
+        glDisable(GL_DEPTH_TEST); glDisable(GL_SCISSOR_TEST);
+        glColorMask(GL_TRUE,GL_TRUE,GL_TRUE,GL_TRUE);
+        glClearColor(0,0,0,1); glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
+        glEnable(GL_BLEND);
+        glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+
+        float verts[] = {
+            -1,  1, 0,  0,0,1,  255,255,255,255,
+             1,  1, 0,  1,0,1,  255,255,255,255,
+             1, -1, 0,  1,1,1,  255,255,255,255,
+            -1, -1, 0,  0,1,1,  255,255,255,255,
+        };
+        unsigned short idx[] = {0,1,2, 0,2,3};
+        GLuint vbo=0,ebo=0; glGenBuffers(1,&vbo); glGenBuffers(1,&ebo);
+        glBindBuffer(GL_ARRAY_BUFFER,vbo); glBufferData(GL_ARRAY_BUFFER,(GLsizeiptr)sizeof(verts),verts,GL_DYNAMIC_DRAW);
+        glBindBuffer(GL_ELEMENT_ARRAY_BUFFER,ebo); glBufferData(GL_ELEMENT_ARRAY_BUFFER,(GLsizeiptr)sizeof(idx),idx,GL_DYNAMIC_DRAW);
+        const GLsizei stride = 10*sizeof(float);
+        glEnableVertexAttribArray(0); glVertexAttribPointer(0,3,GL_FLOAT,GL_FALSE,stride,(const void*)0);
+        glEnableVertexAttribArray(1); glVertexAttribPointer(1,3,GL_FLOAT,GL_FALSE,stride,(const void*)(3*sizeof(float)));
+        glEnableVertexAttribArray(2); glVertexAttribPointer(2,4,GL_FLOAT,GL_FALSE,stride,(const void*)(6*sizeof(float)));
+        glBindTexture(GL_TEXTURE_2D, tex);
+        glUniform1f(glGetUniformLocation(0,"textured"),1.0f);
+        glUniform1f(glGetUniformLocation(0,"tcc"),1.0f);
+        glUniform1f(glGetUniformLocation(0,"tfx"),0.0f);
+        glUniform1f(glGetUniformLocation(0,"tex_alpha_scale"),1.0f);
+        glDrawElements(GL_TRIANGLES,6,GL_UNSIGNED_SHORT,(const void*)0);
+        glDeleteBuffers(1,&vbo); glDeleteBuffers(1,&ebo);
+        glFinish();
+        openrac::d3d9_gl::present();
+
+        frame_no++;
+        double fps = player.fps();
+        if (fps <= 0) fps = 30.0;
+        xdktime::sleep_ms((uint32_t)(1000.0 / fps));
+        xdkaudio::pump();
+    }
+
+    if (tex) glDeleteTextures(1,&tex);
+    logmsg("xdkapp: movie end");
+    return true;
+}
+
 static void draw_title_screen(const Config& cfg, int frame_no) {
     glViewport(0,0,cfg.width,cfg.height);
     glDisable(GL_DEPTH_TEST);
@@ -511,14 +590,28 @@ void App::run() {
             draw_splash_screen(cfg_, g_state_frames);
             g_state_frames++;
             if (g_state_frames > 180) {
-                g_state = STATE_TITLE;
+                g_state = STATE_INTRO;
                 g_state_frames = 0;
-                logmsg("xdkapp: state -> TITLE");
+                logmsg("xdkapp: state -> INTRO");
             }
         } else if (g_state == STATE_INTRO) {
-            /* TODO(step2): play pre-rendered intro videos with sound, then go to TITLE. */
+            /* Step 2: play pre-rendered intro videos (OMV1) with sound. */
+            {
+                const char* movies[] = {
+                    "game:\\movies\\intro.omv",
+                    "game:\\movies\\intro_01.omv",
+                    "game:\\port\\pal\\movies\\intro.omv",
+                    NULL
+                };
+                bool played = false;
+                for (int mi=0; movies[mi]; mi++) {
+                    if (play_movie_file(cfg_, movies[mi])) played = true;
+                }
+                if (!played) logmsg("xdkapp: no intro movies found (skipping)");
+            }
             g_state = STATE_TITLE;
             g_state_frames = 0;
+            logmsg("xdkapp: state -> TITLE");
         } else if (g_state == STATE_TITLE) {
             draw_title_screen(cfg_, frame_no);
             g_state_frames++;

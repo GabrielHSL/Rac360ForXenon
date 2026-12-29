@@ -1,0 +1,151 @@
+#include "xdk_movie.h"
+#include "xdk_audio.h"
+#include "renderer/gl/gl.h"
+#include <stdio.h>
+#include <string.h>
+#include <vector>
+#ifdef _XBOX
+#include <xtl.h>
+#endif
+
+using namespace openrac::gl;
+
+namespace xdkmovie {
+
+/* Simple OMV1 format (raw, uncompressed for now)
+   struct Header {
+     char magic[4]; // 'O','M','V','1'
+     uint32_t width, height;
+     uint32_t fps_num, fps_den;
+     uint32_t frame_count;
+     uint32_t audio_rate;
+     uint32_t audio_channels;
+     uint32_t audio_sample_frames; // per channel
+     uint32_t audio_bytes;
+     uint32_t video_offset; // from file start
+   };
+   audio: int16 interleaved at audio_offset (=sizeof(Header))
+   video: frame_count * (width*height*4) RGBA8888 raw
+*/
+
+struct OMVHeader {
+    char magic[4];
+    uint32_t width, height;
+    uint32_t fps_num, fps_den;
+    uint32_t frame_count;
+    uint32_t audio_rate;
+    uint32_t audio_channels;
+    uint32_t audio_sample_frames;
+    uint32_t audio_bytes;
+    uint32_t video_offset;
+};
+
+struct PlayerImpl {
+    FILE* f;
+#ifdef _XBOX
+    HANDLE hf;
+#endif
+    OMVHeader hdr;
+    bool open;
+    std::vector<unsigned char> frame_rgba;
+    std::vector<int16_t> audio;
+    uint32_t frame_index;
+    GLuint tex;
+    PlayerImpl(): f(NULL),
+#ifdef _XBOX
+        hf(INVALID_HANDLE_VALUE),
+#endif
+        open(false), frame_index(0), tex(0) { memset(&hdr,0,sizeof(hdr)); }
+};
+
+static bool read_exact(PlayerImpl* p, void* dst, size_t n) {
+#ifdef _XBOX
+    if (p->hf != INVALID_HANDLE_VALUE) {
+        DWORD rd = 0;
+        if (!ReadFile(p->hf, dst, (DWORD)n, &rd, NULL)) return false;
+        return rd == (DWORD)n;
+    }
+#endif
+    if (!p->f) return false;
+    return fread(dst, 1, n, p->f) == n;
+}
+
+static bool seek_to(PlayerImpl* p, uint32_t off) {
+#ifdef _XBOX
+    if (p->hf != INVALID_HANDLE_VALUE) {
+        LONG lo = (LONG)off;
+        return SetFilePointer(p->hf, lo, NULL, FILE_BEGIN) != INVALID_SET_FILE_POINTER;
+    }
+#endif
+    if (!p->f) return false;
+    return fseek(p->f, (long)off, SEEK_SET) == 0;
+}
+
+Player::Player() { impl_ = new PlayerImpl(); }
+Player::~Player() { close(); delete (PlayerImpl*)impl_; }
+
+bool Player::open_pss(const char* path, int /*audio_channel*/) {
+    /* For now open OMV1 files (pre-converted). PSS direct decode TODO. */
+    close();
+    PlayerImpl* p = (PlayerImpl*)impl_;
+#ifdef _XBOX
+    p->hf = CreateFileA(path, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (p->hf == INVALID_HANDLE_VALUE) return false;
+#else
+    p->f = fopen(path, "rb");
+    if (!p->f) return false;
+#endif
+    if (!read_exact(p, &p->hdr, sizeof(p->hdr))) { close(); return false; }
+    if (memcmp(p->hdr.magic, "OMV1", 4) != 0) { close(); return false; }
+    if (p->hdr.width == 0 || p->hdr.height == 0 || p->hdr.frame_count == 0) { close(); return false; }
+    p->frame_rgba.resize((size_t)p->hdr.width * (size_t)p->hdr.height * 4);
+    /* read audio if present */
+    if (p->hdr.audio_bytes > 0) {
+        p->audio.resize(p->hdr.audio_bytes / 2);
+        if (!read_exact(p, &p->audio[0], p->hdr.audio_bytes)) { /* non-fatal */ p->audio.clear(); }
+    }
+    if (!seek_to(p, p->hdr.video_offset)) { close(); return false; }
+    p->frame_index = 0;
+    p->open = true;
+    return true;
+}
+
+bool Player::open_pss_memory(const uint8_t*, size_t, int) { return false; }
+
+void Player::close() {
+    PlayerImpl* p = (PlayerImpl*)impl_;
+    if (!p) return;
+#ifdef _XBOX
+    if (p->hf != INVALID_HANDLE_VALUE) { CloseHandle(p->hf); p->hf = INVALID_HANDLE_VALUE; }
+#endif
+    if (p->f) { fclose(p->f); p->f = NULL; }
+    if (p->tex) { glDeleteTextures(1, &p->tex); p->tex = 0; }
+    p->frame_rgba.clear();
+    p->audio.clear();
+    p->open = false;
+    p->frame_index = 0;
+    memset(&p->hdr, 0, sizeof(p->hdr));
+}
+
+bool Player::is_open() const { return ((PlayerImpl*)impl_)->open; }
+
+bool Player::next_frame(Frame& out) {
+    PlayerImpl* p = (PlayerImpl*)impl_;
+    if (!p->open) return false;
+    if (p->frame_index >= p->hdr.frame_count) return false;
+    size_t frame_bytes = (size_t)p->hdr.width * (size_t)p->hdr.height * 4;
+    if (!read_exact(p, &p->frame_rgba[0], frame_bytes)) return false;
+    out.rgba = &p->frame_rgba[0];
+    out.width = (int)p->hdr.width;
+    out.height = (int)p->hdr.height;
+    double fps = (p->hdr.fps_den != 0) ? ((double)p->hdr.fps_num / (double)p->hdr.fps_den) : 30.0;
+    out.pts_seconds = (double)p->frame_index / fps;
+    p->frame_index++;
+    return true;
+}
+
+const int16_t* Player::audio_samples() const { const PlayerImpl* p=(const PlayerImpl*)impl_; return p->audio.empty()?NULL:&p->audio[0]; }
+size_t Player::audio_sample_count() const { const PlayerImpl* p=(const PlayerImpl*)impl_; return p->audio.size(); }
+double Player::fps() const { const PlayerImpl* p=(const PlayerImpl*)impl_; return (p->hdr.fps_den!=0)?((double)p->hdr.fps_num/(double)p->hdr.fps_den):30.0; }
+
+} // namespace xdkmovie
