@@ -2,24 +2,26 @@
 
 Estado: mapeamento inicial (baseado em `d3d9_gl.cpp`).
 
-## Contrato atual do `d3d9_gl`
-`d3d9_gl.cpp` usa shaders fixos (VS/PS) e mapeia uniforms por "locations" sintéticas:
-- `pixel_offset` (c0.xy)
-- `fog_enable` (c1.x)
-- `use_texture` (c2.x)
-- `texture_tcc` (c3.x)
-- `texture_tfx` (c4.x)
-- `fog_colour` (c5.xyz)
-- `alpha_test_method` (c6.x)
-- `use_alpha_test` (c7.x)
-- `alpha_test_ref` (c8.x)
-- `discard_alpha_on_fail` (c9.x)
-- `alpha_scale` (c10.x)
-- `world_matrix` (c16..c19)
+## Contrato atual do `d3d9_gl` (real)
+Uniform locations sintéticas (`glGetUniformLocation`):
+- 0 `pixel_offset` (vec2)
+- 1 `textured`, 2 `tcc`, 3 `tfx`, 4 `tex_alpha_scale`
+- 5 `fog_enable`, 6 `fog_colour` (vec3)
+- 7 `alpha_test`, 8 `alpha_ref`, 9 `alpha_keep_failing`
+- 10 `tex_T0`, 11 `tex_T1`
+- 100+ desconhecidos aceitos
 
-Atributos de vértice (decl atual): `POSITION0` (float3), `TEXCOORD0` (float3), `COLOR0` (float4).
+Packing em constantes:
+- VS c0 = pixel_offset.xy
+- VS c4-c7 = world_matrix 4x4
+- VS c8 = use_matrix flag
+- PS c1 = (textured,tcc,tfx,tex_alpha_scale)
+- PS c2 = (fog_enable,alpha_test,alpha_ref,alpha_keep_failing)
+- PS c3 = fog_colour.rgb
+
+Vértice: `POSITION0 float3`, `TEXCOORD0 float3`, `COLOR0 d3dcolor`, `TEXCOORD1 float1 (fog)`.
 
 ## Próximo
-- Formalizar HLSL fonte (VS/PS) equivalente ao microcode atual.
-- Adicionar variantes/constantes para GS/draw_state (TCC/TFX/alpha test/fog/blend-related shader side).
+- Formalizar `direct360.hlsl` VS/PS alinhado a esse contrato.
+- Definir build/empacotamento (shader binário offline ou fallback inline atual).
 - Conectar seleção de shader/constantes ao caminho do renderer do port (D3.5).

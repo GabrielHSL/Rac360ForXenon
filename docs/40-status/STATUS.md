@@ -6,12 +6,12 @@ Atualizado em: **2026-12-19**
 
 - **Direção (2026-12-29):** migração completa para **D3D9/XDK** (lane XDK+Wine, C++03). xsdk/libxenon passa a legado a ser descontinuado. Sem smokes como meta; sem envio para console/teste; desenvolvimento contínuo por tarefas.
 - **Roadmap ativo:** `docs/30-roadmap/ROADMAP-D3D9.md`.
-- **Última tarefa concluída:** D3.4 (parcial) — inventário do contrato de shader/uniforms do `d3d9_gl` (`docs/10-arquitetura/SHADER-D3D9-XDK.md`).
-- **Próxima tarefa exata (D3.4b — Formalizar shader HLSL fixo):**
-  1. Criar `tools/port-build/src/shaders/direct360.hlsl` (VS/PS) alinhado ao contrato do `d3d9_gl`.
-  2. Definir caminho de build/empacotamento do shader para XDK (fallback mantendo shader atual).
+- **Última tarefa concluída:** D3.4 — contrato shader mapeado + `tools/port-build/src/shaders/direct360.hlsl` (referência). Fallback inline no `d3d9_gl` mantido. Build XDK OK.
+- **Próxima tarefa exata (D3.5 — Ponte C++03 direct renderer):**
+  1. Inventariar APIs de `port/renderer/direct` usadas pelo jogo (state setup + submit de prims).
+  2. Criar `tools/port-build/src/gl360/xdk_draw_bridge.{h,cpp}` (C++03) para estado+draw via `openrac::gl`.
   3. Compilar alvo XDK.
-  4. Ao concluir: marcar D3.4, atualizar STATUS e seguir para **D3.5 (ponte C++03 direct renderer)**.
+  4. Ao concluir: marcar D3.5, atualizar STATUS e seguir para **D4.1 (cena/nível/assets no caminho do port)**.
 - **Regra de continuidade:** ao terminar cada tarefa, atualizar roadmap + STATUS com a próxima tarefa exata e seguir sem aguardar aprovação.
 - **Estado técnico:** `d3d9_gl`/loaders/runtime modules XDK compilam; port completo ainda não compila no VS2010 (C++20). `xdk_app` é harness legado (não produto).
 
