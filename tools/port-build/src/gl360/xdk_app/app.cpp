@@ -163,11 +163,14 @@ bool App::init_world(int level) {
     std::vector<std::string> files;
     files.push_back(dir + "\\terrain.glb");
     files.push_back(dir + "\\sky.glb");
+    files.push_back(dir + "\\collision.glb");
     {
-        std::vector<std::string> ties = xdk360::list_files((dir + "\\ties").c_str(), ".glb");
-        for (size_t i=0;i<ties.size() && i<120;i++) files.push_back(ties[i]);
-        std::vector<std::string> shrubs = xdk360::list_files((dir + "\\shrubs").c_str(), ".glb");
-        for (size_t i=0;i<shrubs.size() && i<80;i++) files.push_back(shrubs[i]);
+        const char* subdirs[] = {"\\tfrags", "\\ties", "\\shrubs", "\\mobys", "\\actors"};
+        const int limits[] = {400, 200, 120, 60, 60};
+        for (int s=0;s<5;s++) {
+            std::vector<std::string> found = xdk360::list_files((dir + subdirs[s]).c_str(), ".glb");
+            for (size_t i=0;i<found.size() && (int)i<limits[s]; i++) files.push_back(found[i]);
+        }
     }
 
     std::vector<gltf360::Mesh> meshes;
