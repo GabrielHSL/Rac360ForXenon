@@ -389,13 +389,14 @@ def build_openrac_d3d9(builder, sample_dir, out_dir):
         gl360 / "xdk_disc_io.cpp",
         gl360 / "xdk_level_scene.cpp",
         gl360 / "xdk_movie.cpp",
+        gl360 / "movie360" / "pss_demux.cpp",
         gl360 / "xdk_app" / "app.cpp",
         gl360 / "xdk_app" / "main.cpp",
     ]
     for src in sources:
         if not src.exists():
             raise SystemExit(f"source not found: {src}")
-    includes = [sample_dir, ROOT / "port", ROOT / "port" / "renderer" / "gl", gl360, gl360 / "xdk_app", cgltf]
+    includes = [sample_dir, ROOT / "port", ROOT / "port" / "renderer" / "gl", gl360, gl360 / "movie360", gl360 / "xdk_app", cgltf]
     objs = builder.compile(sources, out_dir / "obj", defines=["NDEBUG"], includes=includes)
     exe = out_dir / "openrac_d3d9.exe"
     libs = ["xapilib.lib", "d3d9.lib", "d3dx9.lib", "xgraphics.lib", "xboxkrnl.lib", "xnet.lib", "xinput2.lib", "xaudio2.lib", "xmcore.lib"]

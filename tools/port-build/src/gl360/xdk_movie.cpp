@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <vector>
+#include "movie360/pss_demux.h"
 #ifdef _XBOX
 #include <xtl.h>
 #endif
@@ -117,7 +118,34 @@ bool Player::open_pss(const char* path, int /*audio_channel*/) {
         /* PSS pack start code 00 00 01 BA or raw PSS container */
         unsigned char* m = (unsigned char*)p->hdr.magic;
         if ((m[0]==0x00 && m[1]==0x00 && m[2]==0x01 && m[3]==0xBA) || ends_with_ci(path, ".pss")) {
-            fprintf(stderr, "xdk_movie: PSS direct decode not wired yet (use OMV2): %s\n", path);
+            /* Read full file and demux (video decode still TODO). */
+            /* Rewind: we already read header bytes; simplest is reopen/read all. */
+            /* Close and reopen to read full file. */
+            char pathcopy[512]; strncpy(pathcopy, path, sizeof(pathcopy)-1); pathcopy[sizeof(pathcopy)-1]=0;
+            close();
+            PlayerImpl* p2 = (PlayerImpl*)impl_;
+#ifdef _XBOX
+            p2->hf = CreateFileA(pathcopy, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+            if (p2->hf == INVALID_HANDLE_VALUE) return false;
+            DWORD sz = GetFileSize(p2->hf, NULL);
+            if (sz == INVALID_FILE_SIZE || sz == 0) { close(); return false; }
+            std::vector<uint8_t> buf(sz);
+            DWORD rd=0; if (!ReadFile(p2->hf, &buf[0], sz, &rd, NULL) || rd != sz) { close(); return false; }
+#else
+            p2->f = fopen(pathcopy, "rb");
+            if (!p2->f) return false;
+            fseek(p2->f, 0, SEEK_END); long sz = ftell(p2->f); fseek(p2->f, 0, SEEK_SET);
+            if (sz <= 0) { close(); return false; }
+            std::vector<uint8_t> buf((size_t)sz);
+            if (fread(&buf[0], 1, (size_t)sz, p2->f) != (size_t)sz) { close(); return false; }
+#endif
+            m360::PssStreams ps;
+            bool ok = m360::demux_pss(&buf[0], buf.size(), 0, ps);
+            fprintf(stderr, "xdk_movie: PSS demux %s ok=%d video=%u audio=%u ch=%u rate=%u\n",
+                    pathcopy, ok?1:0, (unsigned)ps.video.size(), (unsigned)ps.audio.size(), (unsigned)ps.audio_channel, (unsigned)ps.audio_rate);
+            /* TODO: decode MPEG2 video + ADPCM audio from ps. For now fail gracefully. */
+            close();
+            return false;
         } else {
             fprintf(stderr, "xdk_movie: unknown movie magic %02X %02X %02X %02X: %s\n", m[0],m[1],m[2],m[3], path);
         }
