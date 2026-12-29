@@ -48,16 +48,18 @@ struct PlayerImpl {
     OMVHeader hdr;
     bool open;
     bool rgb565;
+    bool pss_audio_only;
     std::vector<unsigned char> frame_rgba;
     std::vector<unsigned char> frame_src;
     std::vector<int16_t> audio;
     uint32_t frame_index;
+    uint32_t pss_frame_count;
     GLuint tex;
     PlayerImpl(): f(NULL),
 #ifdef _XBOX
         hf(INVALID_HANDLE_VALUE),
 #endif
-        open(false), rgb565(false), frame_index(0), tex(0) { memset(&hdr,0,sizeof(hdr)); }
+        open(false), rgb565(false), pss_audio_only(false), frame_index(0), pss_frame_count(0), tex(0) { memset(&hdr,0,sizeof(hdr)); }
 };
 
 static bool read_exact(PlayerImpl* p, void* dst, size_t n) {
@@ -143,9 +145,34 @@ bool Player::open_pss(const char* path, int /*audio_channel*/) {
             bool ok = m360::demux_pss(&buf[0], buf.size(), 0, ps);
             fprintf(stderr, "xdk_movie: PSS demux %s ok=%d video=%u audio=%u ch=%u rate=%u\n",
                     pathcopy, ok?1:0, (unsigned)ps.video.size(), (unsigned)ps.audio.size(), (unsigned)ps.audio_channel, (unsigned)ps.audio_rate);
-            /* TODO: decode MPEG2 video + ADPCM audio from ps. For now fail gracefully. */
-            close();
-            return false;
+            if (!ok) { close(); return false; }
+            /* Decode ADPCM audio (video decode TODO - MPEG2 C++03 port pending). */
+            std::vector<int16_t> pcm;
+            uint32_t rate = ps.audio_rate ? ps.audio_rate : 48000;
+            uint16_t ch = ps.audio_channels ? ps.audio_channels : 2;
+            if (ps.has_audio && !ps.audio.empty()) {
+                m360::decode_pss_audio(&ps.audio[0], ps.audio.size(), rate, ch, pcm);
+            }
+            p2->audio.swap(pcm);
+            p2->pss_audio_only = true;
+            p2->hdr.width = 512; p2->hdr.height = 416;
+            p2->hdr.fps_num = 25; p2->hdr.fps_den = 1;
+            p2->hdr.audio_rate = rate;
+            p2->hdr.audio_channels = 2;
+            /* Estimate duration: prefer audio samples; fallback 10s. */
+            size_t frames = 0;
+            if (!p2->audio.empty()) frames = (p2->audio.size() / 2); /* stereo samples -> frames */
+            double secs = (frames > 0 && rate > 0) ? ((double)frames / (double)rate) : 10.0;
+            p2->pss_frame_count = (uint32_t)(secs * 25.0);
+            if (p2->pss_frame_count < 25) p2->pss_frame_count = 25;
+            p2->hdr.frame_count = p2->pss_frame_count;
+            p2->frame_rgba.assign((size_t)p2->hdr.width * (size_t)p2->hdr.height * 4, 0);
+            /* simple dark placeholder */
+            for (size_t i=0;i<p2->frame_rgba.size();i+=4) { p2->frame_rgba[i]=0; p2->frame_rgba[i+1]=0; p2->frame_rgba[i+2]=0; p2->frame_rgba[i+3]=255; }
+            p2->frame_index = 0;
+            p2->open = true;
+            fprintf(stderr, "xdk_movie: PSS audio-only open (%u audio frames, %u pseudo video frames)\n", (unsigned)frames, (unsigned)p2->pss_frame_count);
+            return true;
         } else {
             fprintf(stderr, "xdk_movie: unknown movie magic %02X %02X %02X %02X: %s\n", m[0],m[1],m[2],m[3], path);
         }
@@ -177,9 +204,13 @@ void Player::close() {
     if (p->f) { fclose(p->f); p->f = NULL; }
     if (p->tex) { glDeleteTextures(1, &p->tex); p->tex = 0; }
     p->frame_rgba.clear();
+    p->frame_src.clear();
     p->audio.clear();
     p->open = false;
+    p->rgb565 = false;
+    p->pss_audio_only = false;
     p->frame_index = 0;
+    p->pss_frame_count = 0;
     memset(&p->hdr, 0, sizeof(p->hdr));
 }
 
@@ -192,6 +223,16 @@ bool Player::next_frame(Frame& out) {
     PlayerImpl* p = (PlayerImpl*)impl_;
     if (!p->open) return false;
     if (p->frame_index >= p->hdr.frame_count) return false;
+    if (p->pss_audio_only) {
+        /* Video decode not wired yet: return placeholder black frame at PTS. */
+        out.rgba = &p->frame_rgba[0];
+        out.width = (int)p->hdr.width;
+        out.height = (int)p->hdr.height;
+        double fps = (p->hdr.fps_den != 0) ? ((double)p->hdr.fps_num / (double)p->hdr.fps_den) : 30.0;
+        out.pts_seconds = (double)p->frame_index / fps;
+        p->frame_index++;
+        return true;
+    }
     size_t frame_bytes = (size_t)p->hdr.width * (size_t)p->hdr.height * (p->rgb565 ? 2 : 4);
     if (!read_exact(p, &p->frame_src[0], frame_bytes)) return false;
     if (p->rgb565) {

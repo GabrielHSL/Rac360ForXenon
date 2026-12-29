@@ -601,9 +601,13 @@ void App::run() {
                  * (decomp bmain.c). alt/start_movies_alt: 88127,106464,116289,128890 */
                 const char* movies[] = {
                     "game:\\movies\\start_movies_alt_0.omv",
+                    "game:\\movies\\start_movies_alt_0.pss",
                     "game:\\movies\\start_movies_alt_1.omv",
+                    "game:\\movies\\start_movies_alt_1.pss",
                     "game:\\movies\\start_movies_alt_2.omv",
+                    "game:\\movies\\start_movies_alt_2.pss",
                     "game:\\movies\\start_movies_alt_3.omv",
+                    "game:\\movies\\start_movies_alt_3.pss",
                     "game:\\movies\\start_movies_0.omv",
                     "game:\\movies\\start_movies_2.omv",
                     "game:\\movies\\start_movies_3.omv",
