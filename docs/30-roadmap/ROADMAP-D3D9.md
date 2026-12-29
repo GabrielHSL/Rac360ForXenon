@@ -29,7 +29,7 @@ Saída: port compila unidades de plataforma XDK sem SDL/xsdk. (núcleo C++20 do 
 ## D2 — Runtime/guest XDK (32-bit)
 Meta: runtime do port rodando no XDK sem POSIX/mmap.
 - [x] D2.1 `xdk_guest_mem` (C++03): janelas 32-bit, alloc/free RAM, load/store BE-safe (modelo A). Compila XDK/host.
-- [ ] D2.2 File IO guest/disc paths: resolver paths ISO/disc para `game:\` e usar `openrac_file_*` / `xdk_fs`.
+- [x] D2.2 `xdk_disc_io` (C/C++03): resolve paths lógicos para `game:\`, wrappers openrac_file_* (offset 64-bit). Compila XDK.
 - [ ] D2.3 Levantar/substituir deps POSIX de `runtime/memory.cpp`/`guest.cpp` (mmap/mprotect/sigaction/backtrace/memfd) por guarda XDK.
 - [ ] D2.4 `__int128`/builtins: fallback C++03 onde necessário.
 Saída: `runtime/memory` + deps mínimas compilam/linkam no VS2010.
@@ -73,8 +73,9 @@ Meta: xsdk vira legado.
 Saída: caminho padrão = D3D9/XDK.
 
 ## Próxima tarefa (handoff)
-**D2.2 — File IO guest/disc paths (XDK)**
-- Criar `tools/port-build/src/gl360/xdk_disc_io.{h,cpp}`: resolver caminhos de ISO/disc/dados do port para `game:\` (e opcional `hdd:\`), API C simples.
-- Reusar `xdk_file_io` (`openrac_file_*`) e `xdk_fs`; garantir leitura por offset 64-bit.
-- Adicionar ao build XDK e compilar.
-- Ao concluir: marcar D2.2, atualizar STATUS e seguir para D2.3 (deps POSIX runtime/memory/guest).
+**D2.3 — Deps POSIX do runtime/guest (inventário + guardas XDK)**
+- Inventariar POSIX em `port/runtime/memory.cpp`, `guest.cpp`, `elf.cpp`, `ee.cpp` (mmap/mprotect/sigaction/backtrace/memfd/syscalls).
+- Criar shims XDK mínimos em `tools/port-build/src/gl360/xdk_posix_shim.h` (ou guards) para compilar unidades selecionadas.
+- Se tocar `port/`, aplicar mudança mínima e regenerar/sincronizar `tools/port-build/patches/0003-xsdk-host-gaps.patch`.
+- Compilar alvo XDK.
+- Ao concluir: marcar D2.3, atualizar STATUS e seguir para D2.4 (`__int128`/builtins).
