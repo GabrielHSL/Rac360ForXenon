@@ -370,7 +370,10 @@ def build_openrac_d3d9(builder, sample_dir, out_dir):
     sources = [
         gl360 / "d3d9_gl.cpp",
         gl360 / "gltf_load_360.cpp",
+        gl360 / "xdk_fs.cpp",
         gl360 / "xdk_file_360.cpp",
+        gl360 / "xdk_fs.cpp",
+        gl360 / "xdk_log.cpp",
         gl360 / "xdk_texture.cpp",
         gl360 / "xdk_placements.cpp",
         gl360 / "xdk_font.cpp",
@@ -398,7 +401,10 @@ def build_openrac_d3d9(builder, sample_dir, out_dir):
 def build_d3d9_gl_level00viewer(builder, sample_dir, out_dir):
     gl360 = ROOT / "tools" / "port-build" / "src" / "gl360"
     cgltf = find_cgltf()
-    sources = [gl360 / "d3d9_gl.cpp", gl360 / "gltf_load_360.cpp", gl360 / "xdk_file_360.cpp", gl360 / "test_direct_d3d9_level00viewer.cpp"]
+    sources = [gl360 / "d3d9_gl.cpp", gl360 / "gltf_load_360.cpp",
+        gl360 / "xdk_fs.cpp", gl360 / "xdk_file_360.cpp",
+        gl360 / "xdk_fs.cpp",
+        gl360 / "xdk_log.cpp", gl360 / "test_direct_d3d9_level00viewer.cpp"]
     for src in sources:
         if not src.exists():
             raise SystemExit(f"source not found: {src}")
@@ -416,7 +422,8 @@ def build_d3d9_gl_level00viewer(builder, sample_dir, out_dir):
 def build_d3d9_gl_level00frame(builder, sample_dir, out_dir):
     gl360 = ROOT / "tools" / "port-build" / "src" / "gl360"
     cgltf = find_cgltf()
-    sources = [gl360 / "d3d9_gl.cpp", gl360 / "gltf_load_360.cpp", gl360 / "test_direct_d3d9_level00frame.cpp"]
+    sources = [gl360 / "d3d9_gl.cpp", gl360 / "gltf_load_360.cpp",
+        gl360 / "xdk_fs.cpp", gl360 / "test_direct_d3d9_level00frame.cpp"]
     for src in sources:
         if not src.exists():
             raise SystemExit(f"source not found: {src}")
@@ -434,7 +441,8 @@ def build_d3d9_gl_level00frame(builder, sample_dir, out_dir):
 def build_d3d9_gl_worldframe(builder, sample_dir, out_dir):
     gl360 = ROOT / "tools" / "port-build" / "src" / "gl360"
     cgltf = find_cgltf()
-    sources = [gl360 / "d3d9_gl.cpp", gl360 / "gltf_load_360.cpp", gl360 / "test_direct_d3d9_worldframe.cpp"]
+    sources = [gl360 / "d3d9_gl.cpp", gl360 / "gltf_load_360.cpp",
+        gl360 / "xdk_fs.cpp", gl360 / "test_direct_d3d9_worldframe.cpp"]
     for src in sources:
         if not src.exists():
             raise SystemExit(f"source not found: {src}")
@@ -452,7 +460,10 @@ def build_d3d9_gl_worldframe(builder, sample_dir, out_dir):
 def build_d3d9_gl_levelscene(builder, sample_dir, out_dir):
     gl360 = ROOT / "tools" / "port-build" / "src" / "gl360"
     cgltf = find_cgltf()
-    sources = [gl360 / "d3d9_gl.cpp", gl360 / "gltf_load_360.cpp", gl360 / "xdk_file_360.cpp", gl360 / "xdk_texture.cpp", gl360 / "gs_state_360.cpp", gl360 / "xdk_scene_draw.cpp", gl360 / "test_direct_d3d9_levelscene.cpp"]
+    sources = [gl360 / "d3d9_gl.cpp", gl360 / "gltf_load_360.cpp",
+        gl360 / "xdk_fs.cpp", gl360 / "xdk_file_360.cpp",
+        gl360 / "xdk_fs.cpp",
+        gl360 / "xdk_log.cpp", gl360 / "xdk_texture.cpp", gl360 / "gs_state_360.cpp", gl360 / "xdk_scene_draw.cpp", gl360 / "test_direct_d3d9_levelscene.cpp"]
     for src in sources:
         if not src.exists():
             raise SystemExit(f"source not found: {src}")

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "gltf_load_360.h"
+#include "xdk_fs.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -57,30 +58,7 @@ static float rd_f32le(const void* p) {
 }
 
 static bool read_file(const char* path, std::vector<unsigned char>& out) {
-#ifdef _XBOX
-    {
-        HANDLE f = CreateFileA(path, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
-        if (f != INVALID_HANDLE_VALUE) {
-            DWORD sz = GetFileSize(f, NULL);
-            if (sz == INVALID_FILE_SIZE || sz == 0) { CloseHandle(f); return false; }
-            out.resize((size_t)sz);
-            DWORD rd = 0;
-            BOOL ok = ReadFile(f, &out[0], sz, &rd, NULL);
-            CloseHandle(f);
-            return ok && rd == sz;
-        }
-    }
-#endif
-    FILE* f = fopen(path, "rb");
-    if (!f) return false;
-    fseek(f, 0, SEEK_END);
-    long sz = ftell(f);
-    fseek(f, 0, SEEK_SET);
-    if (sz <= 0) { fclose(f); return false; }
-    out.resize((size_t)sz);
-    size_t rd = fread(&out[0], 1, (size_t)sz, f);
-    fclose(f);
-    return rd == (size_t)sz;
+    return xdkfs::read_all(path, out);
 }
 
 static void swap_mesh_indices(cgltf_data* data) {

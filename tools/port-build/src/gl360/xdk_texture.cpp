@@ -1,4 +1,5 @@
 #include "xdk_texture.h"
+#include "xdk_fs.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -18,24 +19,7 @@ using namespace openrac::gl;
 namespace xdktex {
 
 static bool read_file(const char* path, std::vector<unsigned char>& out) {
-#ifdef _XBOX
-    {
-        HANDLE hf = CreateFileA(path, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
-        if (hf != INVALID_HANDLE_VALUE) {
-            DWORD sz = GetFileSize(hf, NULL);
-            if (sz == INVALID_FILE_SIZE || sz == 0) { CloseHandle(hf); return false; }
-            out.resize((size_t)sz);
-            DWORD rd = 0; BOOL ok = ReadFile(hf, &out[0], sz, &rd, NULL); CloseHandle(hf);
-            return ok && rd == sz;
-        }
-    }
-#endif
-    FILE* f = fopen(path, "rb");
-    if (!f) return false;
-    fseek(f,0,SEEK_END); long sz=ftell(f); fseek(f,0,SEEK_SET);
-    if (sz<=0){ fclose(f); return false; }
-    out.resize((size_t)sz); size_t rd=fread(&out[0],1,(size_t)sz,f); fclose(f);
-    return rd==(size_t)sz;
+    return xdkfs::read_all(path, out);
 }
 
 openrac::gl::GLuint load_png_rgba(const char* path, int* out_w, int* out_h) {

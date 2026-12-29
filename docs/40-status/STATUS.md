@@ -4,50 +4,17 @@ Atualizado em: **2026-12-19**
 
 ## Handoff (retomar daqui)
 
-- **Última sessão:** 2026-12-28 · Sessão 95 (autônoma 8h): P34b + mundo xsdk. Commits: `194d07a`..`3da451b` (ver `git log --oneline`).
-  Handoff hora 2: xsdk XEX rebuildado 2x (GL state baseline + fallback de paths); `d3d9_gl_worldframe.xex` e `d3d9_gl_level00.xex` compilados (terrain+ties+shrubs, loader C++03 BE-safe, CreateFileA). Watcher FTP background ativo para upload automático quando console voltar.
-- **Estado:** worktree `port/` **alinhado** com `HEAD + 0001 + 0002 + 0003` (verificado aplicando patches em HEAD limpo e diffando; só `__pycache__` difere). XDK lane validada no console: probe/smoke/red/tex/mesh/scene PASS. `gs_state_360` (C++03, blend/alpha/depth/scissor/tex) compila no XDK. Smoke `d3d9_gl_levelmesh` (geometria real de shrubs `level_00` embutida) **desenhou no console** (visual confirmado; v2 log `nonbg=5/5 PASS`); `d3d9_gl_levelmany` (13 meshes) compila/enviado mas ainda FAIL por posicionamento (`nonbg=0/5`) — pipeline D3D9/GL ok, layout do conjunto a ajustar.
-  xsdk 360 rebuildado em `/tmp/opencode/port-build-360b` com fix glTF big-endian + logging `world_draw` + baseline GL state: XEX `/tmp/opencode/default-glfix-20261228.xex` (`0x4F520001`). **Novo (D3D9/world real):** `gltf_load_360` (C++03, cgltf, GLB LE manual + swap índices BE) carrega `terrain.glb` level_00 no PC (24300 verts/73560 idx). Smokes XDK compilados: `d3d9_gl_worldframe.xex` (carrega terrain/shrub do `game:`) e `d3d9_gl_level00.xex` (terrain+ties+shrubs). Upload pendente (console FTP fora da rota; watcher em background tenta reenviar).
-- **Próximo passo exato:**
-  1. **Mundo no console (xsdk, foco principal):** enviar `/tmp/opencode/default-glfix-20261228.xex` para `Hdd1/Jogos/OpenRAC - Ratchet & Clank (PAL)/default.xex` (FTP `xboxftp:xboxftp@192.168.1.9`) e rodar; puxar o log gerado para confirmar load do glTF/nível.
-  2. **P34b (integração):** usar `xdk_scene_draw` + `gs_state_360` para montar um smoke XDK que desenhe um subconjunto maior de nível (posicionamento/câmera corretos) como ponte para o renderer real.
-  3. **P34b (renderer real):** portar fatia de draw/estado do direct renderer para C++03 (sem STL C++20/`renderer/math.h` C++20) ou criar camada de compat C++03 maior; `direct.cpp` inteiro não compila no VS2010.
-  4. Simbolizar faults com
-     `~/xsdk-gcc/bin/powerpc-xsdk-elf-addr2line -f -C -e /tmp/opencode/port-build-360b/openrac-rac1-pal 0x....`.
-- **Bloqueio:** console FTP inacessível (watcher background ativo tentando upload a cada 60s). Quando console voltar: XEX xsdk pronto em `/tmp/opencode/default-glfix-20261228.xex` e smokes D3D9 em `build-xdk-wine/`. `direct.cpp` C++20-heavy para VS2010 (integração híbrida necessária); P13/P21 semânticos.
-- **Ambiente:** Linux Mint 22.2 (Ubuntu 24.04), `remux-server`, 4 núcleos, Docker/Wine presentes.
-  Toolchain xsdk em `~/xsdk-gcc` (GCC 15.3.0); árvore do xsdk em
-  `out/work/xsdk`; clone do xsdk em `/tmp/opencode/refs/xsdk`; decomp em
-  `/tmp/opencode/refs/rac1-decomp`, ligada por symlink em `games/rac1/decomp` e
-  `games/rac1/ntsc-decomp` (ignorados pelo git). Dados do port para o harness do M11 em
-  `out/work/game-packages/OpenRAC - Ratchet & Clank (PAL)/port/pal` (21 níveis, ~807 MB,
-  exportados da ISO do usuário; não versionados).
-- **Builds:** PC em `/tmp/opencode/port-build`; 360 em
-  `/tmp/opencode/port-build-360b`; harness do replay em `/tmp/opencode/port-build-soft`;
-  harness do M11 em `/tmp/opencode/port-build-front-soft` (efêmeros: reconfigurar com
-  `cmake -S port -B <dir> -G Ninja -DCMAKE_BUILD_TYPE=Release`; no 360 acrescentar
-  `-DCMAKE_TOOLCHAIN_FILE=$PWD/out/work/xsdk/cmake/xsdk.cmake
-  -DXSDK_TOOLCHAIN=$HOME/xsdk-gcc -DOPENRAC_PORT_WINDOW=OFF
-  -DOPENRAC_ENHANCED_RENDERING=OFF -DOPENRAC_32BIT=ON
-  "-DCMAKE_C_FLAGS=-I$PWD/tools/port-build/shim -include limits.h"
-  "-DCMAKE_CXX_FLAGS=-I$PWD/tools/port-build/shim -include climits"`;
-  no harness do replay: `-DOPENRAC_PORT_WINDOW=OFF -DOPENRAC_SOFT_REPLAY=ON
-  -DOPENRAC_ENHANCED_RENDERING=OFF`; no harness do M11: `-DOPENRAC_PORT_WINDOW=ON
-  -DOPENRAC_SOFT_GL=ON -DOPENRAC_ENHANCED_RENDERING=OFF -DOPENRAC_VULKAN=OFF`;
-  os `-include` cobrem headers que a newlib do 360 não puxa sozinha).
-  no 360 `libvulkan4xenon.a` em `out/work/vulkan4xenon/xsdk`; shader pack do replay em
-  `out/work/replay-shaders/vk360.spv.bin` + `vk360.meta.h` (gerado por
-  `out/work/glslang-xenon/install-xenon/bin/xsc` de `tools/port-build/src/shaders/*vk360*`).
-  Lane XDK oficial (opt-in): `tools/xdk-wine/` (Docker+Wine) — saída em `build-xdk-wine/`.
-- **Referências:** `/tmp/opencode/refs` (restaurar com `tools/fetch-references.sh`);
-  referência local Omni360 em `/home/gabriel/Documentos/Omni360/`.
-- **Patches aplicados em `port/` agora (reverter quando não precisar):**
-  `tools/port-build/patches/0001-skip-parity-with-one-decomp.patch`,
-  `0002-allow-32bit-build.patch` e `0003-xsdk-host-gaps.patch`
-  (`patch -R -p1 < ...`).
-- **Referências:** clones em `/tmp/opencode/refs` (efêmeros): os do projeto e, para o caminho GPU,
-  `vulkan4xenon` (`077b5e2`) e `glslang-xenon` (`d2f0018`), agora também no
-  `tools/fetch-references.sh`.
+- **Direção (2026-12-29):** migração completa para **D3D9/XDK** (lane XDK+Wine, C++03). xsdk/libxenon passa a legado a ser descontinuado. Sem smokes como meta; sem envio para console/teste; desenvolvimento contínuo por tarefas.
+- **Roadmap ativo:** `docs/30-roadmap/ROADMAP-D3D9.md`.
+- **Última tarefa concluída:** D1.1 — FS+log XDK (`xdk_fs`/`xdk_log` criados; loaders migrados; build XDK ok para `d3d9_gl_levelscene` e `openrac_d3d9`).
+- **Próxima tarefa exata (D1.2 — Plataforma time/input/audio/video XDK):**
+  1. Unificar `xdk_time`/`xdk_input`/`xdk_audio` como módulos de plataforma com API estável.
+  2. Corrigir lifetime de buffers de áudio XAudio2 (ring buffer/cópia interna) para PCM stream.
+  3. Expor adapter de vídeo/present sobre `d3d9_gl` (init/present/size) sem acoplamento ao app.
+  4. Compilar targets XDK.
+  5. Ao concluir: marcar D1.2 em `ROADMAP-D3D9.md`, atualizar este handoff para **D1.3 (adapter openrac::platform)** e continuar.
+- **Regra de continuidade:** ao terminar cada tarefa, atualizar roadmap + STATUS com a próxima tarefa exata e seguir sem aguardar aprovação.
+- **Estado técnico:** `d3d9_gl`/loaders/runtime modules XDK compilam; port completo ainda não compila no VS2010 (C++20). `xdk_app` é harness legado (não produto).
 
 ## Resumo
 

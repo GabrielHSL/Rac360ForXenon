@@ -1,4 +1,5 @@
 #include "xdk_placements.h"
+#include "xdk_fs.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -11,22 +12,12 @@
 namespace xdklevel {
 
 static bool read_file(const char* path, std::vector<char>& out) {
-#ifdef _XBOX
-    {
-        HANDLE hf = CreateFileA(path, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
-        if (hf != INVALID_HANDLE_VALUE) {
-            DWORD sz = GetFileSize(hf, NULL);
-            if (sz == INVALID_FILE_SIZE || sz == 0) { CloseHandle(hf); return false; }
-            out.resize((size_t)sz + 1);
-            DWORD rd = 0; BOOL ok = ReadFile(hf, &out[0], sz, &rd, NULL); CloseHandle(hf);
-            if (!ok) return false; out[rd]=0; return true;
-        }
-    }
-#endif
-    FILE* f = fopen(path, "rb"); if (!f) return false;
-    fseek(f,0,SEEK_END); long sz=ftell(f); fseek(f,0,SEEK_SET);
-    if (sz<=0){ fclose(f); return false; }
-    out.resize((size_t)sz+1); size_t rd=fread(&out[0],1,(size_t)sz,f); fclose(f); out[rd]=0; return rd==(size_t)sz;
+    std::vector<unsigned char> bytes;
+    if (!xdkfs::read_all(path, bytes)) return false;
+    out.resize(bytes.size() + 1);
+    if (!bytes.empty()) memcpy(&out[0], &bytes[0], bytes.size());
+    out[bytes.size()] = 0;
+    return true;
 }
 
 static const char* skip_ws(const char* p){ while(p && *p && (unsigned char)*p<=32) p++; return p; }
