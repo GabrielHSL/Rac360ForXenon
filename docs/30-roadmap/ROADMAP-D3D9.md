@@ -52,10 +52,9 @@ Saída: cena de nível real renderiza pelo caminho do port.
 
 ## D5 — Fluxo do jogo (boot/intro/videos/menu/gameplay)
 Meta: fluxo oficial do jogo.
-- [ ] Boot/title state machine do jogo (não UI paralela).
-- [ ] Movies PSS/intro com áudio (XAudio2) e skip por input.
-- [ ] Menu/input/save bindings.
-- [ ] Game loop/tick/update/draw integrados.
+- [ ] D5.1 Boot/intro/movie/title flow (base XDK): splash->intro(movie OMV1 se existir)->title->load->ingame; skip por input; XAudio2. (base existe em `xdk_app`, falta conteúdo oficial/fluxo do port)
+- [ ] D5.2 Menu/input/save bindings reais.
+- [ ] D5.3 Game loop/tick/update/draw integrados ao port.
 Saída: boot -> intro/video -> menu -> gameplay world.
 
 ## D6 — Build XDK do port completo
@@ -74,9 +73,9 @@ Meta: xsdk vira legado.
 Saída: caminho padrão = D3D9/XDK.
 
 ## Próxima tarefa (handoff)
-**D5.1 — Boot/intro/vídeo (fluxo do jogo, XDK)**
-- Conectar o fluxo de boot/intro ao pipeline D3D9 (substituir UI paralela por sequência oficial).
-- Implementar reprodução de movie (OMV1/PSS convertido) com XAudio2 + skip por input.
-- Manter menu/title mínimo funcional com input XInput.
+**D5.1b — Intro/movie oficial (conteúdo + fluxo)**
+- Converter PSS intro do ISO para OMV1 (ferramenta PC) e empacotar em `game:\movies\`.
+- Ajustar sequência intro para tocar filmes oficiais em ordem com áudio XAudio2 e skip.
+- Validar transição intro->title->loading->ingame (sem travar).
 - Compilar alvo XDK.
-- Ao concluir: marcar D5.1, atualizar STATUS e seguir para D5.2 (menu/game state) / D4 integração fina.
+- Ao concluir: marcar D5.1, atualizar STATUS e seguir para D5.2 (menu/input/save).

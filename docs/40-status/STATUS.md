@@ -6,13 +6,13 @@ Atualizado em: **2026-12-19**
 
 - **Direção (2026-12-29):** migração completa para **D3D9/XDK** (lane XDK+Wine, C++03). xsdk/libxenon passa a legado a ser descontinuado. Sem smokes como meta; sem envio para console/teste; desenvolvimento contínuo por tarefas.
 - **Roadmap ativo:** `docs/30-roadmap/ROADMAP-D3D9.md`.
-- **Última tarefa concluída:** D4.3 — instâncias/placements por classe (`xdk_placements`) no `xdk_level_scene` + câmera/look-at/perspective (MVP por item). Compila XDK.
-- **Próxima tarefa exata (D5.1 — Boot/intro/vídeo, fluxo do jogo XDK):**
-  1. Conectar fluxo de boot/intro ao pipeline D3D9 (sem UI paralela como produto).
-  2. Implementar reprodução de movie (OMV1/PSS convertido) com XAudio2 + skip por input.
-  3. Manter menu/title mínimo funcional com XInput.
+- **Última tarefa concluída:** D4.3 — instâncias/placements + câmera MVP no `xdk_level_scene`; D5.1 base já existe no `xdk_app` (splash/intro movie OMV1/title/loading/ingame + skip). Compila XDK.
+- **Próxima tarefa exata (D5.1b — Intro/movie oficial):**
+  1. Converter PSS intro do ISO para OMV1 (ferramenta PC) e empacotar em `game:\movies\`.
+  2. Ajustar sequência intro para tocar filmes oficiais em ordem com áudio XAudio2 e skip.
+  3. Validar transição intro->title->loading->ingame.
   4. Compilar alvo XDK.
-  5. Ao concluir: marcar D5.1, atualizar STATUS e seguir para **D5.2 (menu/game state)**.
+  5. Ao concluir: marcar D5.1, atualizar STATUS e seguir para **D5.2 (menu/input/save)**.
 - **Regra de continuidade:** ao terminar cada tarefa, atualizar roadmap + STATUS com a próxima tarefa exata e seguir sem aguardar aprovação.
 - **Estado técnico:** `d3d9_gl`/loaders/runtime modules XDK compilam; port completo ainda não compila no VS2010 (C++20). `xdk_app` é harness legado (não produto).
 
