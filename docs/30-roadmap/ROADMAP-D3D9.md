@@ -23,8 +23,8 @@ Meta: implementar no XDK os serviços que o port espera (fs/log/time/input/pad/a
 - [x] D1.2 `xdk_time/xdk_input` consolidados como módulos de plataforma (API estável).
 - [x] D1.2 `xdk_audio`: XAudio2 PCM16 com cópia interna + purge de buffers (lifetime seguro).
 - [x] D1.2 `xdk_video`: adapter init/present/size sobre `d3d9_gl`.
-- [ ] D1.3 Camada de adaptação para interface `openrac::platform` (substituir stubs SDL/xsdk onde necessário).
-Saída: port compila unidades de plataforma XDK sem SDL/xsdk.
+- [x] D1.3 Adapter base XDK: `xdk_platform` facade + `xdk_audio_bridge` (`openrac_xsdk_audio_*`) + `xdk_file_io` (`openrac_file_*`) + mapeamento (`docs/10-arquitetura/PLATAFORMA-XDK-D3D9.md`).
+Saída: port compila unidades de plataforma XDK sem SDL/xsdk. (núcleo C++20 do port ainda bloqueado para VS2010 — D6)
 
 ## D2 — Runtime/guest XDK (32-bit)
 Meta: runtime do port rodando no XDK sem POSIX/mmap.
@@ -73,9 +73,9 @@ Meta: xsdk vira legado.
 Saída: caminho padrão = D3D9/XDK.
 
 ## Próxima tarefa (handoff)
-**D1.3 — Adapter de plataforma para o port (XDK)**
-- Mapear os pontos de integração que o port espera (filesystem/log/time/input/audio/video) para os módulos `xdk_*`.
-- Criar camada de adaptação C/C++03 consumível pelo build XDK do port (sem SDL/xsdk).
-- Identificar símbolos/headers do `openrac::platform` necessários para link do núcleo.
-- Compilar alvo XDK.
-- Ao concluir: marcar D1.3, atualizar STATUS e seguir para D2 (runtime/guest 32-bit no XDK).
+**D2.1 — Runtime/memória guest XDK (32-bit, sem mmap/POSIX)**
+- Levantar deps POSIX do `port/runtime/memory.cpp`/`guest.cpp` (mmap/mprotect/sigaction/backtrace/memfd).
+- Implementar backend XDK C/C++03 para reserva/alocação da guest RAM (32MB) em `tools/port-build/src/gl360/xdk_guest_mem.{h,cpp}` (VirtualAlloc/XPhysicalAlloc ou malloc alinhado no XDK; fallback host para compilar).
+- Definir API mínima: reserve/commit/release/read/write/swap helpers (modelo A BE swap por acesso).
+- Integrar no build XDK e compilar.
+- Ao concluir: marcar D2.1, atualizar STATUS e seguir para D2.2 (file IO guest/disc paths + runtime deps).

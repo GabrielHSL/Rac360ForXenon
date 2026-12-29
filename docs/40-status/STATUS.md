@@ -6,13 +6,13 @@ Atualizado em: **2026-12-19**
 
 - **Direção (2026-12-29):** migração completa para **D3D9/XDK** (lane XDK+Wine, C++03). xsdk/libxenon passa a legado a ser descontinuado. Sem smokes como meta; sem envio para console/teste; desenvolvimento contínuo por tarefas.
 - **Roadmap ativo:** `docs/30-roadmap/ROADMAP-D3D9.md`.
-- **Última tarefa concluída:** D1.2 — time/input/audio/video XDK estabilizados (`xdk_audio` com cópia interna de PCM; `xdk_video` adapter; build XDK ok).
-- **Próxima tarefa exata (D1.3 — Adapter de plataforma para o port):**
-  1. Mapear pontos de integração que o port espera (fs/log/time/input/audio/video) para `xdk_*`.
-  2. Criar camada de adaptação C/C++03 consumível pelo build XDK do port (sem SDL/xsdk).
-  3. Identificar símbolos/headers de `openrac::platform` necessários para link do núcleo.
-  4. Compilar alvo XDK.
-  5. Ao concluir: marcar D1.3, atualizar STATUS e seguir para **D2 (runtime/guest 32-bit no XDK)**.
+- **Última tarefa concluída:** D1.3 — adapter plataforma XDK base (`xdk_platform`, `xdk_audio_bridge`, `xdk_file_io`, mapeamento `docs/10-arquitetura/PLATAFORMA-XDK-D3D9.md`; builds XDK `openrac_d3d9` e `d3d9_gl_levelscene` OK).
+- **Próxima tarefa exata (D2.1 — Runtime/memória guest XDK, 32-bit):**
+  1. Levantar deps POSIX de `port/runtime/memory.cpp`/`guest.cpp`.
+  2. Implementar `tools/port-build/src/gl360/xdk_guest_mem.{h,cpp}` (reserva/commit 32MB, BE swap por acesso, fallback host).
+  3. Expor API mínima reserve/commit/release/read/write.
+  4. Integrar/compilar no build XDK.
+  5. Ao concluir: marcar D2.1, atualizar STATUS e seguir para **D2.2 (file IO guest/disc paths + runtime deps)**.
 - **Regra de continuidade:** ao terminar cada tarefa, atualizar roadmap + STATUS com a próxima tarefa exata e seguir sem aguardar aprovação.
 - **Estado técnico:** `d3d9_gl`/loaders/runtime modules XDK compilam; port completo ainda não compila no VS2010 (C++20). `xdk_app` é harness legado (não produto).
 
