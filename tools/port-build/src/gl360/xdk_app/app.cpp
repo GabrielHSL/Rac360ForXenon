@@ -152,11 +152,22 @@ static void draw_item_transformed(const DrawItem& it, float yaw, float pitch, fl
 App::App() : running_(false) {}
 App::~App() { shutdown(); }
 
+static void present_loading_frame(const Config& cfg, float r, float g, float b) {
+    glViewport(0,0,cfg.width,cfg.height);
+    glDisable(GL_SCISSOR_TEST);
+    glColorMask(GL_TRUE,GL_TRUE,GL_TRUE,GL_TRUE);
+    glClearColor(r,g,b,1.0f);
+    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    glFinish();
+    openrac::d3d9_gl::present();
+}
+
 bool App::init(const Config& cfg) {
     cfg_ = cfg;
     openrac::d3d9_gl::set_screen(cfg_.width, cfg_.height);
     logmsg("xdkapp: init");
     running_ = true;
+    present_loading_frame(cfg_, 0.05f, 0.08f, 0.15f);
     return init_world(cfg_.start_level);
 }
 
