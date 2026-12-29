@@ -43,7 +43,8 @@ struct DrawItem {
     GLuint ebo;
     GLuint tex;
     bool alpha_blend;
-    DrawItem(): vbo(0), ebo(0), tex(0), alpha_blend(false) {}
+    bool sky;
+    DrawItem(): vbo(0), ebo(0), tex(0), alpha_blend(false), sky(false) {}
 };
 
 struct World {
@@ -111,9 +112,10 @@ static void draw_item_transformed(const DrawItem& it, float cam_x, float cam_y, 
     const float fov = 1.0f / (float)tan(60.0f * 3.14159265f / 360.0f);
     const float nearp = 0.02f, farp = 50.0f;
     for (size_t i=0;i+9<it.base.size(); i+=10) {
-        float x=it.base[i+0] - cam_x;
-        float y=it.base[i+1] - cam_y;
-        float z=it.base[i+2] - cam_z;
+        float x = it.base[i+0];
+        float y = it.base[i+1];
+        float z = it.base[i+2];
+        if (!it.sky) { x -= cam_x; y -= cam_y; z -= cam_z; }
         /* yaw around Y (world up in our normalized space is Y?) keep Y up */
         float x1=x*ca + z*sa;
         float z1=-x*sa + z*ca;
@@ -205,31 +207,45 @@ bool App::init_world(int level) {
         for (size_t i=0;i<tfrags.size() && i<400;i++) files.push_back(tfrags[i]);
     }
 
-    std::vector<gltf360::Mesh> meshes;
-    for (size_t i=0;i<files.size();i++) {
-        std::vector<gltf360::Mesh> part; char err[256]; err[0]=0;
-        bool ok = gltf360::load_meshes(files[i].c_str(), part, err, sizeof(err));
-        if (ok) {
-            for (size_t k=0;k<part.size();k++) if (!part[k].verts.empty()) meshes.push_back(part[k]);
-        }
-        if (i==0 || (i%25)==0) { sprintf(msg, "xdkapp: %u/%u %s (%u meshes)", (unsigned)i, (unsigned)files.size(), ok?"ok":"fail", (unsigned)meshes.size()); logmsg(msg); }
+    /* First pass: load terrain to establish bounds */
+    std::vector<gltf360::Mesh> terrainMeshes;
+    {
+        char err[256]; err[0]=0;
+        gltf360::load_meshes(files[0].c_str(), terrainMeshes, err, sizeof(err));
     }
-    if (meshes.empty()) { logmsg("xdkapp: no meshes"); return false; }
-
-    /* bounds from first mesh (terrain) */
+    if (terrainMeshes.empty()) { logmsg("xdkapp: no terrain"); return false; }
     float minx=1e9f,miny=1e9f,minz=1e9f,maxx=-1e9f,maxy=-1e9f,maxz=-1e9f;
-    const gltf360::Mesh& terrain = meshes[0];
-    for (size_t i=0;i<terrain.verts.size();i++){ const gltf360::Vertex& v=terrain.verts[i];
-        if(v.x<minx)minx=v.x; if(v.y<miny)miny=v.y; if(v.z<minz)minz=v.z;
-        if(v.x>maxx)maxx=v.x; if(v.y>maxy)maxy=v.y; if(v.z>maxz)maxz=v.z; }
+    for (size_t mi=0; mi<terrainMeshes.size(); mi++) {
+        const gltf360::Mesh& tm = terrainMeshes[mi];
+        for (size_t i=0;i<tm.verts.size();i++){ const gltf360::Vertex& v=tm.verts[i];
+            if(v.x<minx)minx=v.x; if(v.y<miny)miny=v.y; if(v.z<minz)minz=v.z;
+            if(v.x>maxx)maxx=v.x; if(v.y>maxy)maxy=v.y; if(v.z>maxz)maxz=v.z; }
+    }
     g_world.cx=(minx+maxx)*0.5f; g_world.cy=(miny+maxy)*0.5f; g_world.cz=(minz+maxz)*0.5f;
     float ext=maxx-minx; if(maxy-miny>ext)ext=maxy-miny; if(maxz-minz>ext)ext=maxz-minz;
     if(ext<1e-3f) ext=1.0f; g_world.scale = 1.8f/ext;
 
-    for (size_t i=0;i<meshes.size();i++) {
-        DrawItem it; build_item(meshes[i], g_world.cx,g_world.cy,g_world.cz,g_world.scale, NULL, it);
+    /* add terrain (already loaded) */
+    for (size_t k=0;k<terrainMeshes.size();k++) {
+        if (terrainMeshes[k].verts.empty()) continue;
+        DrawItem it; build_item(terrainMeshes[k], g_world.cx,g_world.cy,g_world.cz,g_world.scale, NULL, it);
         g_world.items.push_back(it);
     }
+    for (size_t i=1;i<files.size();i++) {
+        std::vector<gltf360::Mesh> part; char err[256]; err[0]=0;
+        bool ok = gltf360::load_meshes(files[i].c_str(), part, err, sizeof(err));
+        if (ok) {
+            bool isSky = (files[i].find("sky.glb") != std::string::npos);
+            for (size_t k=0;k<part.size();k++) {
+                if (part[k].verts.empty()) continue;
+                DrawItem it; build_item(part[k], g_world.cx,g_world.cy,g_world.cz,g_world.scale, NULL, it);
+                it.sky = isSky;
+                g_world.items.push_back(it);
+            }
+        }
+        if (i==1 || (i%25)==0) { sprintf(msg, "xdkapp: %u/%u %s (%u items)", (unsigned)i, (unsigned)files.size(), ok?"ok":"fail", (unsigned)g_world.items.size()); logmsg(msg); }
+    }
+    if (g_world.items.empty()) { logmsg("xdkapp: no items"); return false; }
 
     /* placements: ties/shrubs instanced at world matrices */
     xdklevel::LevelPlacements pl;
@@ -401,7 +417,10 @@ void App::frame(float /*dt*/) {
 
     float aspect = (float)cfg_.width / (float)(cfg_.height > 0 ? cfg_.height : 1);
     for (size_t mi=0; mi<g_world.items.size(); mi++) {
+        const bool isSky = g_world.items[mi].sky;
+        if (isSky) glDepthMask(GL_FALSE);
         draw_item_transformed(g_world.items[mi], g_cam_x, g_cam_y, g_cam_z, g_cam_yaw, g_cam_pitch, aspect);
+        if (isSky) glDepthMask(GL_TRUE);
     }
 
     /* HUD */
