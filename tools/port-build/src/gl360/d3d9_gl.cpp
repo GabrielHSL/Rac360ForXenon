@@ -120,8 +120,13 @@ const char* kDirectHlsl =
 "float4 consts0 : register(c1); // textured,tcc,tfx,tex_alpha_scale\n"
 "float4 consts1 : register(c2); // fog_enable,alpha_test,alpha_ref,alpha_keep_failing\n"
 "float4 fog_colour : register(c3);\n"
+"float4x4 world_matrix : register(c4);\n"
+"float4 use_matrix : register(c8);\n"
 "VSOut vs_main(VSIn i){\n"
-"  VSOut o; o.pos=float4(i.pos.xy+pixel_offset,i.pos.z,1.0);\n"
+"  VSOut o;\n"
+"  float4 p = float4(i.pos.xyz, 1.0);\n"
+"  if (use_matrix.x != 0.0) { o.pos = mul(p, world_matrix); }\n"
+"  else { o.pos=float4(i.pos.xy+pixel_offset,i.pos.z,1.0); }\n"
 "  o.stq=i.stq; o.col=float4(i.col.rgb*255.0,i.col.a*255.0); o.fog=i.fog; return o;\n"
 "}\n"
 "sampler2D tex0 : register(s0);\n"
@@ -290,6 +295,9 @@ void glColorMask(GLboolean r, GLboolean gg, GLboolean b, GLboolean a) { if(!ensu
 void glBlendFunc(GLenum src, GLenum dst) { if(!ensure_device())return; g().dev->SetRenderState(D3DRS_SRCBLEND,d3d_blend(src)); g().dev->SetRenderState(D3DRS_DESTBLEND,d3d_blend(dst)); }
 void glBlendFuncSeparate(GLenum srcRGB, GLenum dstRGB, GLenum, GLenum) { glBlendFunc(srcRGB,dstRGB); }
 void glBlendEquation(GLenum) {}
+void glBlendEquationSeparate(GLenum, GLenum) {}
+void glDepthRange(GLdouble, GLdouble) {}
+void glPolygonOffset(GLfloat, GLfloat) {}
 void glCullFace(GLenum) {}
 void glFrontFace(GLenum) {}
 void glPixelStorei(GLenum, GLint) {}
@@ -395,6 +403,7 @@ GLint glGetUniformLocation(GLuint, const GLchar* name) {
     return 100; // unknown but accepted
 }
 static float g_uniforms[64*4] = {};
+static float g_use_matrix = 0.0f;
 static void set_u(GLint loc, int comp, float v){ if(loc>=0){ int i=loc*4+comp; if(i < (int)(sizeof(g_uniforms)/sizeof(g_uniforms[0]))) g_uniforms[i]=v; } }
 void glUniform1i(GLint loc, GLint v) { set_u(loc,0,(float)v); }
 void glUniform1f(GLint loc, GLfloat v) { set_u(loc,0,v); }
@@ -406,10 +415,22 @@ void glUniform2fv(GLint loc, GLsizei count, const GLfloat* v) { for(GLsizei i=0;
 void glUniform3fv(GLint loc, GLsizei count, const GLfloat* v) { for(GLsizei i=0;i<count;i++){ set_u(loc+i,0,v[i*3+0]); set_u(loc+i,1,v[i*3+1]); set_u(loc+i,2,v[i*3+2]); } }
 void glUniform4fv(GLint loc, GLsizei count, const GLfloat* v) { for(GLsizei i=0;i<count;i++){ set_u(loc+i,0,v[i*4+0]); set_u(loc+i,1,v[i*4+1]); set_u(loc+i,2,v[i*4+2]); set_u(loc+i,3,v[i*4+3]); } }
 static float g_matrix4[16] = {1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1};
-void glUniformMatrix3fv(GLint, GLsizei, GLboolean, const GLfloat*) { /* no-op: fixed shader has no 3x3 */ }
+void glUniformMatrix3fv(GLint, GLsizei count, GLboolean, const GLfloat* v) {
+    if (count > 0 && v) {
+        float m[16] = {1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1};
+        m[0]=v[0]; m[1]=v[1]; m[2]=v[2];
+        m[4]=v[3]; m[5]=v[4]; m[6]=v[5];
+        m[8]=v[6]; m[9]=v[7]; m[10]=v[8];
+        memcpy(g_matrix4, m, sizeof(m));
+        g_use_matrix = 1.0f;
+    }
+}
 void glUniformMatrix4fv(GLint loc, GLsizei count, GLboolean /*transpose*/, const GLfloat* v) {
     (void)loc;
-    if (count > 0 && v) { /* store first matrix; shader not wired yet */ memcpy(g_matrix4, v, sizeof(float)*16); }
+    if (count > 0 && v) {
+        memcpy(g_matrix4, v, sizeof(float)*16);
+        g_use_matrix = 1.0f;
+    }
 }
 
 static void apply_uniforms() {
@@ -422,6 +443,10 @@ static void apply_uniforms() {
     g().dev->SetPixelShaderConstantF(1, c1b, 1);
     g().dev->SetPixelShaderConstantF(2, c2b, 1);
     g().dev->SetPixelShaderConstantF(3, c3b, 1);
+    /* matrix (c4-c7) + use_matrix flag (c8) */
+    g().dev->SetVertexShaderConstantF(4, g_matrix4, 4);
+    float c8[4] = { g_use_matrix, 0, 0, 0 };
+    g().dev->SetVertexShaderConstantF(8, c8, 1);
 }
 
 struct Vtx { float x,y,z; float s,t,q; DWORD color; float fog; };
