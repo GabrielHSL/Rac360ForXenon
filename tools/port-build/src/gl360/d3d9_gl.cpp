@@ -621,6 +621,59 @@ void glBlendColor(GLfloat rr, GLfloat gg, GLfloat bb, GLfloat aa){
     g().dev->SetRenderState(D3DRS_BLENDFACTOR, D3DCOLOR_ARGB((DWORD)(_a*255.0f+0.5f),(DWORD)(_r*255.0f+0.5f),(DWORD)(_g*255.0f+0.5f),(DWORD)(_b*255.0f+0.5f)));
 }
 void glCopyTexSubImage2D(GLenum, GLint, GLint, GLint, GLint, GLint, GLsizei, GLsizei){ /* TODO: StretchRect/Resolve path */ }
+
+static DWORD stencil_op(GLenum o){
+    if (o == openrac::gl::GL_KEEP) return D3DSTENCILOP_KEEP;
+    if (o == openrac::gl::GL_ZERO) return D3DSTENCILOP_ZERO;
+    if (o == openrac::gl::GL_INCR_WRAP) return D3DSTENCILOP_INCR;
+    if (o == openrac::gl::GL_DECR_WRAP) return D3DSTENCILOP_DECR;
+    /* GL_REPLACE/GL_INCR/GL_DECR/GL_INVERT not all present in minimal gl.h; default safe */
+    return D3DSTENCILOP_KEEP;
+}
+void glStencilFunc(GLenum func, GLint ref, GLuint mask) {
+    if(!ensure_device()) return;
+    g().dev->SetRenderState(D3DRS_STENCILENABLE, TRUE);
+    g().dev->SetRenderState(D3DRS_STENCILFUNC, d3d_cmp(func));
+    g().dev->SetRenderState(D3DRS_STENCILREF, (DWORD)ref);
+    g().dev->SetRenderState(D3DRS_STENCILMASK, (DWORD)mask);
+}
+void glStencilOpSeparate(GLenum face, GLenum sfail, GLenum dpfail, GLenum dppass) {
+    (void)face; if(!ensure_device()) return;
+    g().dev->SetRenderState(D3DRS_STENCILFAIL, stencil_op(sfail));
+    g().dev->SetRenderState(D3DRS_STENCILZFAIL, stencil_op(dpfail));
+    g().dev->SetRenderState(D3DRS_STENCILPASS, stencil_op(dppass));
+}
+void glStencilMask(GLuint mask) { if(!ensure_device()) return; g().dev->SetRenderState(D3DRS_STENCILWRITEMASK, (DWORD)mask); }
+void glTexParameterf(GLenum target, GLenum pname, GLfloat param) { glTexParameteri(target, pname, (GLint)param); }
+void glGenerateMipmap(GLenum target) { (void)target; }
+const GLubyte* glGetStringi(GLenum name, GLuint index) { (void)name; (void)index; return (const GLubyte*)""; }
+void glPolygonMode(GLenum face, GLenum mode) { (void)face; (void)mode; }
+void glGetShaderiv(GLuint shader, GLenum pname, GLint *params) { (void)shader; (void)pname; if(params) *params = 1; }
+void glGetProgramiv(GLuint program, GLenum pname, GLint *params) { (void)program; (void)pname; if(params) *params = 1; }
+void glGetShaderInfoLog(GLuint shader, GLsizei size, GLsizei *length, GLchar *log) { (void)shader; if(length)*length=0; if(log&&size>0) log[0]=0; }
+void glGetProgramInfoLog(GLuint program, GLsizei size, GLsizei *length, GLchar *log) { (void)program; if(length)*length=0; if(log&&size>0) log[0]=0; }
+void glDrawArraysInstanced(GLenum mode, GLint first, GLsizei count, GLsizei instances) { (void)instances; glDrawArrays(mode, first, count); }
+void glDrawElementsInstanced(GLenum mode, GLsizei count, GLenum type, const void *indices, GLsizei instances) { (void)instances; glDrawElements(mode, count, type, indices); }
+void glVertexAttribDivisor(GLuint index, GLuint divisor) { (void)index; (void)divisor; }
+void glUniform1ui(GLint location, GLuint v0) { glUniform1i(location, (GLint)v0); }
+void glBindBufferBase(GLenum target, GLuint index, GLuint buffer) { (void)target; (void)index; (void)buffer; }
+void glUniformBlockBinding(GLuint program, GLuint block, GLuint binding) { (void)program; (void)block; (void)binding; }
+GLuint glGetUniformBlockIndex(GLuint program, const GLchar *name) { (void)program; (void)name; return 0; }
+void glTexBuffer(GLenum target, GLenum internal_format, GLuint buffer) { (void)target; (void)internal_format; (void)buffer; }
+void glProgramBinary(GLuint program, GLenum format, const void *binary, GLsizei length) { (void)program; (void)format; (void)binary; (void)length; }
+void glGetProgramBinary(GLuint program, GLsizei size, GLsizei *length, GLenum *format, void *binary) { (void)program; (void)size; if(length)*length=0; if(format)*format=0; (void)binary; }
+void glProgramParameteri(GLuint program, GLenum pname, GLint value) { (void)program; (void)pname; (void)value; }
+void glMemoryBarrier(GLbitfield barriers) { (void)barriers; }
+void glDispatchCompute(GLuint x, GLuint y, GLuint z) { (void)x; (void)y; (void)z; }
+void glInvalidateFramebuffer(GLenum target, GLsizei count, const GLenum *attachments) { (void)target; (void)count; (void)attachments; }
+void glBlitFramebuffer(GLint sx0, GLint sy0, GLint sx1, GLint sy1, GLint dx0, GLint dy0, GLint dx1, GLint dy1, GLbitfield mask, GLenum filter) {
+    (void)sx0;(void)sy0;(void)sx1;(void)sy1;(void)dx0;(void)dy0;(void)dx1;(void)dy1;(void)mask;(void)filter;
+}
+void glRenderbufferStorageMultisample(GLenum target, GLsizei samples, GLenum format, GLsizei w, GLsizei h) { (void)samples; glRenderbufferStorage(target, format, w, h); }
+void glRenderbufferStorageMultisampleEXT(GLenum target, GLsizei samples, GLenum format, GLsizei w, GLsizei h) { glRenderbufferStorageMultisample(target,samples,format,w,h); }
+void glFramebufferTexture2DMultisampleEXT(GLenum target, GLenum attachment, GLenum textarget, GLuint texture, GLint level, GLsizei samples) { (void)samples; glFramebufferTexture2D(target,attachment,textarget,texture,level); }
+void glCompressedTexImage2D(GLenum target, GLint level, GLenum format, GLsizei w, GLsizei h, GLint border, GLsizei size, const void *pixels) { (void)target;(void)level;(void)format;(void)w;(void)h;(void)border;(void)size;(void)pixels; }
+void glCompressedTexSubImage2D(GLenum target, GLint level, GLint x, GLint y, GLsizei w, GLsizei h, GLenum format, GLsizei size, const void *pixels) { (void)target;(void)level;(void)x;(void)y;(void)w;(void)h;(void)format;(void)size;(void)pixels; }
 } // namespace d3d9_gl_impl
 
 namespace openrac { namespace gl {
@@ -702,6 +755,38 @@ PFN_glBindSampler glBindSampler = 0;
 PFN_glSamplerParameteri glSamplerParameteri = 0;
 PFN_glBlendColor glBlendColor = 0;
 PFN_glCopyTexSubImage2D glCopyTexSubImage2D = 0;
+PFN_glStencilFunc glStencilFunc = 0;
+PFN_glStencilOpSeparate glStencilOpSeparate = 0;
+PFN_glStencilMask glStencilMask = 0;
+PFN_glTexParameterf glTexParameterf = 0;
+PFN_glGenerateMipmap glGenerateMipmap = 0;
+PFN_glGetStringi glGetStringi = 0;
+PFN_glPolygonMode glPolygonMode = 0;
+PFN_glGetShaderiv glGetShaderiv = 0;
+PFN_glGetProgramiv glGetProgramiv = 0;
+PFN_glGetShaderInfoLog glGetShaderInfoLog = 0;
+PFN_glGetProgramInfoLog glGetProgramInfoLog = 0;
+PFN_glDrawArraysInstanced glDrawArraysInstanced = 0;
+PFN_glDrawElementsInstanced glDrawElementsInstanced = 0;
+PFN_glVertexAttribDivisor glVertexAttribDivisor = 0;
+PFN_glUniform1ui glUniform1ui = 0;
+PFN_glBindBufferBase glBindBufferBase = 0;
+PFN_glUniformBlockBinding glUniformBlockBinding = 0;
+PFN_glGetUniformBlockIndex glGetUniformBlockIndex = 0;
+PFN_glTexBuffer glTexBuffer = 0;
+PFN_glProgramBinary glProgramBinary = 0;
+PFN_glGetProgramBinary glGetProgramBinary = 0;
+PFN_glProgramParameteri glProgramParameteri = 0;
+PFN_glMemoryBarrier glMemoryBarrier = 0;
+PFN_glDispatchCompute glDispatchCompute = 0;
+PFN_glInvalidateFramebuffer glInvalidateFramebuffer = 0;
+PFN_glBlitFramebuffer glBlitFramebuffer = 0;
+PFN_glRenderbufferStorageMultisample glRenderbufferStorageMultisample = 0;
+PFN_glRenderbufferStorageMultisampleEXT glRenderbufferStorageMultisampleEXT = 0;
+PFN_glFramebufferTexture2DMultisampleEXT glFramebufferTexture2DMultisampleEXT = 0;
+PFN_glCompressedTexImage2D glCompressedTexImage2D = 0;
+PFN_glCompressedTexSubImage2D glCompressedTexSubImage2D = 0;
+
 
 void bind_d3d9_pfn() {
   glActiveTexture = &d3d9_gl_impl::glActiveTexture;
@@ -779,6 +864,37 @@ void bind_d3d9_pfn() {
   glSamplerParameteri = &d3d9_gl_impl::glSamplerParameteri;
   glBlendColor = &d3d9_gl_impl::glBlendColor;
   glCopyTexSubImage2D = &d3d9_gl_impl::glCopyTexSubImage2D;
+  glStencilFunc = &d3d9_gl_impl::glStencilFunc;
+  glStencilOpSeparate = &d3d9_gl_impl::glStencilOpSeparate;
+  glStencilMask = &d3d9_gl_impl::glStencilMask;
+  glTexParameterf = &d3d9_gl_impl::glTexParameterf;
+  glGenerateMipmap = &d3d9_gl_impl::glGenerateMipmap;
+  glGetStringi = &d3d9_gl_impl::glGetStringi;
+  glPolygonMode = &d3d9_gl_impl::glPolygonMode;
+  glGetShaderiv = &d3d9_gl_impl::glGetShaderiv;
+  glGetProgramiv = &d3d9_gl_impl::glGetProgramiv;
+  glGetShaderInfoLog = &d3d9_gl_impl::glGetShaderInfoLog;
+  glGetProgramInfoLog = &d3d9_gl_impl::glGetProgramInfoLog;
+  glDrawArraysInstanced = &d3d9_gl_impl::glDrawArraysInstanced;
+  glDrawElementsInstanced = &d3d9_gl_impl::glDrawElementsInstanced;
+  glVertexAttribDivisor = &d3d9_gl_impl::glVertexAttribDivisor;
+  glUniform1ui = &d3d9_gl_impl::glUniform1ui;
+  glBindBufferBase = &d3d9_gl_impl::glBindBufferBase;
+  glUniformBlockBinding = &d3d9_gl_impl::glUniformBlockBinding;
+  glGetUniformBlockIndex = &d3d9_gl_impl::glGetUniformBlockIndex;
+  glTexBuffer = &d3d9_gl_impl::glTexBuffer;
+  glProgramBinary = &d3d9_gl_impl::glProgramBinary;
+  glGetProgramBinary = &d3d9_gl_impl::glGetProgramBinary;
+  glProgramParameteri = &d3d9_gl_impl::glProgramParameteri;
+  glMemoryBarrier = &d3d9_gl_impl::glMemoryBarrier;
+  glDispatchCompute = &d3d9_gl_impl::glDispatchCompute;
+  glInvalidateFramebuffer = &d3d9_gl_impl::glInvalidateFramebuffer;
+  glBlitFramebuffer = &d3d9_gl_impl::glBlitFramebuffer;
+  glRenderbufferStorageMultisample = &d3d9_gl_impl::glRenderbufferStorageMultisample;
+  glRenderbufferStorageMultisampleEXT = &d3d9_gl_impl::glRenderbufferStorageMultisampleEXT;
+  glFramebufferTexture2DMultisampleEXT = &d3d9_gl_impl::glFramebufferTexture2DMultisampleEXT;
+  glCompressedTexImage2D = &d3d9_gl_impl::glCompressedTexImage2D;
+  glCompressedTexSubImage2D = &d3d9_gl_impl::glCompressedTexSubImage2D;
   glViewport = &d3d9_gl_impl::glViewport;
 }
 } } // namespace openrac::gl

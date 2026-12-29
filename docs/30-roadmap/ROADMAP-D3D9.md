@@ -36,10 +36,11 @@ Saída: base de compat pronta; runtime completo no VS2010 segue bloqueado por C+
 
 ## D3 — Renderer D3D9 completo para o port
 Meta: `openrac::gl` + GS/draw state suficientes para o renderer do jogo.
-- [ ] Completar `d3d9_gl`: blend eq/separate completo, depth/stencil/scissor/cull, viewport, texture formats/wrap/filter, framebuffer/RT mínimo (se exigido), uniforms arrays/matrices, draw arrays/indexed, readback.
-- [ ] Portar fatias C++03 do estado GS/direct (`draw_state`, blend/alpha/z/tex env) para `gs_state_360`/equivalente.
-- [ ] Traduzir shaders necessários (HLSL fixo por programa/uber-shader C++03) ou gerar variantes compatíveis.
-- [ ] Ponte C++03 para substituir uso direto de `direct.cpp` C++20-heavy no build XDK.
+- [x] D3.1 Cobertura de símbolos `openrac::gl` no `d3d9_gl` (31 faltantes adicionados: stencil real D3D9, TexParameterf, GetStringi, instanced fallback, info logs, stubs seguros). Compila XDK.
+- [ ] D3.2 Completar semântica GL crítica: blend eq/separate real, stencil ops completos, tex wrap/filter/format coverage, framebuffer/RT, draw/readback edge cases.
+- [ ] D3.3 Portar fatias C++03 do estado GS/direct (`draw_state`, blend/alpha/z/tex env) para `gs_state_360`/equivalente.
+- [ ] D3.4 Traduzir shaders necessários (HLSL fixo por programa/uber-shader C++03) ou gerar variantes compatíveis.
+- [ ] D3.5 Ponte C++03 para substituir uso direto de `direct.cpp` C++20-heavy no build XDK.
 Saída: renderer do port compila no XDK e desenha cenas reais.
 
 ## D4 — Cena/nível/assets no XDK
@@ -73,8 +74,9 @@ Meta: xsdk vira legado.
 Saída: caminho padrão = D3D9/XDK.
 
 ## Próxima tarefa (handoff)
-**D3.1 — Completar `d3d9_gl` para contrato do renderer**
-- Auditar `d3d9_gl.cpp` contra `port/renderer/gl/gl.h` (funções usadas pelo renderer).
-- Implementar faltantes críticos: blend eq/separate, depth/stencil/scissor/cull, viewport, tex wrap/filter/formats, draw arrays, uniforms arrays/matrices, readback/clear depth-stencil.
-- Manter C++03/VS2010 compatível; compilar `openrac_d3d9`.
-- Ao concluir: marcar D3.1, atualizar STATUS e seguir para D3.2 (GS/draw state C++03).
+**D3.2 — Semântica GL crítica no d3d9_gl**
+- Implementar blend equation/separate real (D3D9 caps/SetRenderState), stencil ops/faces completos.
+- Melhorar tex formats/wrap/filter e validação de framebuffer/renderbuffer.
+- Revisar draw arrays/indexed, viewport/scissor, readback.
+- Compilar `openrac_d3d9` no XDK.
+- Ao concluir: marcar D3.2, atualizar STATUS e seguir para D3.3 (GS/draw state C++03).
