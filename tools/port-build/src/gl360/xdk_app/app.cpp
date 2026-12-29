@@ -14,6 +14,7 @@
 #include <math.h>
 #include <vector>
 #include <string>
+#include <map>
 
 namespace xdkapp {
 using namespace openrac::gl;
@@ -209,22 +210,41 @@ bool App::init_world(int level) {
     xdklevel::LevelPlacements pl;
     if (xdklevel::load_placements((dir + "\\placements.json").c_str(), pl)) {
         sprintf(msg, "xdkapp: placements ties=%u shrubs=%u", (unsigned)pl.ties.size(), (unsigned)pl.shrubs.size()); logmsg(msg);
-        /* ties */
-        for (size_t i=0;i<pl.ties.size() && i<200;i++) {
-            char pth[256]; sprintf(pth, "%s\\ties\\tie_%d.glb", dir.c_str(), pl.ties[i].cls);
-            std::vector<gltf360::Mesh> part; char err[256]; err[0]=0;
-            if (!gltf360::load_meshes(pth, part, err, sizeof(err))) continue;
+        std::map<int, std::vector<gltf360::Mesh> > tieCache;
+        std::map<int, std::vector<gltf360::Mesh> > shrubCache;
+
+        for (size_t i=0;i<pl.ties.size() && i<300;i++) {
+            int cls = pl.ties[i].cls;
+            std::map<int, std::vector<gltf360::Mesh> >::iterator itc = tieCache.find(cls);
+            if (itc == tieCache.end()) {
+                char pth[256]; sprintf(pth, "%s\\ties\\tie_%d.glb", dir.c_str(), cls);
+                std::vector<gltf360::Mesh> part; char err[256]; err[0]=0;
+                gltf360::load_meshes(pth, part, err, sizeof(err));
+                tieCache[cls] = part;
+                itc = tieCache.find(cls);
+            }
+            const std::vector<gltf360::Mesh>& part = itc->second;
             for (size_t k=0;k<part.size();k++) {
                 if (part[k].verts.empty()) continue;
                 DrawItem it; build_item(part[k], g_world.cx,g_world.cy,g_world.cz,g_world.scale, pl.ties[i].matrix, it);
                 g_world.items.push_back(it);
             }
         }
-        /* shrubs */
-        for (size_t i=0;i<pl.shrubs.size() && i<120;i++) {
-            char pth[256]; sprintf(pth, "%s\\shrubs\\shrub_%d.glb", dir.c_str(), pl.shrubs[i].cls);
-            std::vector<gltf360::Mesh> part; char err[256]; err[0]=0;
-            if (!gltf360::load_meshes(pth, part, err, sizeof(err))) continue;
+
+        for (size_t i=0;i<pl.shrubs.size() && i<200;i++) {
+            int cls = pl.shrubs[i].cls;
+            std::map<int, std::vector<gltf360::Mesh> >::iterator itc = shrubCache.find(cls);
+            if (itc == shrubCache.end()) {
+                std::vector<gltf360::Mesh> part; char err[256]; err[0]=0;
+                char pth[256]; sprintf(pth, "%s\\shrubs\\shrub_%d.glb", dir.c_str(), cls);
+                if (!gltf360::load_meshes(pth, part, err, sizeof(err))) {
+                    char pth2[256]; sprintf(pth2, "%s\\shrubs\\billboard_%d.glb", dir.c_str(), cls);
+                    gltf360::load_meshes(pth2, part, err, sizeof(err));
+                }
+                shrubCache[cls] = part;
+                itc = shrubCache.find(cls);
+            }
+            const std::vector<gltf360::Mesh>& part = itc->second;
             for (size_t k=0;k<part.size();k++) {
                 if (part[k].verts.empty()) continue;
                 DrawItem it; build_item(part[k], g_world.cx,g_world.cy,g_world.cz,g_world.scale, pl.shrubs[i].matrix, it);
