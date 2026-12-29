@@ -56,7 +56,7 @@ static void draw_built(const Built& b) {
     if (b.tex) { openrac::gl::glBindTexture(openrac::gl::GL_TEXTURE_2D, b.tex); }
     xdkdraw::Mesh m; m.verts=&b.vbo[0]; m.vcount=(int)(b.vbo.size()/10); m.idx=&b.ibo[0]; m.icount=(int)b.ibo.size();
     gs360::Blend bl; bl.mode = b.alpha ? 1 : 0;
-    gs360::AlphaTest at; at.enable=false; at.method=0; at.ref=0; at.keep_fail=false;
+    gs360::AlphaTest at; at.enable=false; at.func=0; at.ref=0; at.keep_fail=false;
     xdkdraw::draw_mesh(m, b.tex != 0, bl, at);
 }
 

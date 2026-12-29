@@ -21,7 +21,7 @@ void begin_frame(int w, int h, float r, float g, float b, float a) {
     glColorMask(GL_TRUE,GL_TRUE,GL_TRUE,GL_TRUE);
     apply_default_state();
     set_matrix_identity();
-    gs360::AlphaTest at; at.enable=false; at.method=0; at.ref=0; at.keep_fail=false;
+    gs360::AlphaTest at; at.enable=false; at.func=0; at.ref=0.0f; at.keep_fail=false;
     gs360::apply_alpha_test(at);
     glClearColor(r,g,b,a); glClearDepth(1.0);
     glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
@@ -42,7 +42,8 @@ void draw_mesh(const Mesh& m, bool textured, const gs360::Blend& blend, const gs
     if(!m.verts || !m.idx || m.vcount<=0 || m.icount<=0) return;
     gs360::apply_blend(blend);
     gs360::apply_alpha_test(at);
-    gs360::apply_texture(textured, textured?1:0, textured?0:0, 1.0f);
+    gs360::TextureState ts; ts.enabled=textured; ts.tcc=textured?1:0; ts.tfx=textured?0:0; ts.alpha_scale=1.0f;
+    gs360::apply_texture(ts);
 
     GLuint vbo=0,ebo=0; glGenBuffers(1,&vbo); glGenBuffers(1,&ebo);
     glBindBuffer(GL_ARRAY_BUFFER,vbo);
@@ -59,7 +60,7 @@ void draw_mesh(const Mesh& m, bool textured, const gs360::Blend& blend, const gs
 
 void draw_mesh_simple(const Mesh& m, bool textured) {
     gs360::Blend b; b.mode = 0;
-    gs360::AlphaTest at; at.enable=false; at.method=0; at.ref=0; at.keep_fail=false;
+    gs360::AlphaTest at; at.enable=false; at.func=0; at.ref=0.0f; at.keep_fail=false;
     draw_mesh(m, textured, b, at);
 }
 
