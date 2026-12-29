@@ -3,6 +3,7 @@
 #include "../gltf_load_360.h"
 #include "../xdk_file_360.h"
 #include "../xdk_texture.h"
+#include "../xdk_placements.h"
 #include "renderer/gl/gl.h"
 
 #ifdef _XBOX
@@ -55,10 +56,19 @@ static float g_cam_yaw = 0.0f;
 static float g_cam_pitch = 0.2f;
 static float g_cam_dist = 1.0f;
 
-static void build_item(const gltf360::Mesh& m, float tcx,float tcy,float tcz,float tsc, DrawItem& it) {
+static void apply_mat4(const float m[16], float& x, float& y, float& z) {
+    float ix=x, iy=y, iz=z;
+    x = m[0]*ix + m[4]*iy + m[8]*iz  + m[12];
+    y = m[1]*ix + m[5]*iy + m[9]*iz  + m[13];
+    z = m[2]*ix + m[6]*iy + m[10]*iz + m[14];
+}
+
+static void build_item(const gltf360::Mesh& m, float tcx,float tcy,float tcz,float tsc, const float* mat4, DrawItem& it) {
     it.base.resize(m.verts.size()*10);
     for(size_t i=0;i<m.verts.size();i++){ const gltf360::Vertex& v=m.verts[i]; float* d=&it.base[i*10];
-        d[0]=(v.x-tcx)*tsc; d[1]=(v.y-tcy)*tsc; d[2]=(v.z-tcz)*tsc;
+        float x=v.x, y=v.y, z=v.z;
+        if (mat4) apply_mat4(mat4, x,y,z);
+        d[0]=(x-tcx)*tsc; d[1]=(y-tcy)*tsc; d[2]=(z-tcz)*tsc;
         d[3]=v.u; d[4]=v.v; d[5]=v.w; d[6]=v.r; d[7]=v.g; d[8]=v.b; d[9]=v.a; }
     it.ibo = m.indices;
     if (it.vbo) { glDeleteBuffers(1,&it.vbo); it.vbo=0; }
@@ -163,14 +173,10 @@ bool App::init_world(int level) {
     std::vector<std::string> files;
     files.push_back(dir + "\\terrain.glb");
     files.push_back(dir + "\\sky.glb");
-    files.push_back(dir + "\\collision.glb");
+    /* static world geometry (tfrags are world-space) */
     {
-        const char* subdirs[] = {"\\tfrags", "\\ties", "\\shrubs", "\\mobys", "\\actors"};
-        const int limits[] = {400, 200, 120, 60, 60};
-        for (int s=0;s<5;s++) {
-            std::vector<std::string> found = xdk360::list_files((dir + subdirs[s]).c_str(), ".glb");
-            for (size_t i=0;i<found.size() && (int)i<limits[s]; i++) files.push_back(found[i]);
-        }
+        std::vector<std::string> tfrags = xdk360::list_files((dir + "\\tfrags").c_str(), ".glb");
+        for (size_t i=0;i<tfrags.size() && i<400;i++) files.push_back(tfrags[i]);
     }
 
     std::vector<gltf360::Mesh> meshes;
@@ -195,8 +201,38 @@ bool App::init_world(int level) {
     if(ext<1e-3f) ext=1.0f; g_world.scale = 1.8f/ext;
 
     for (size_t i=0;i<meshes.size();i++) {
-        DrawItem it; build_item(meshes[i], g_world.cx,g_world.cy,g_world.cz,g_world.scale, it);
+        DrawItem it; build_item(meshes[i], g_world.cx,g_world.cy,g_world.cz,g_world.scale, NULL, it);
         g_world.items.push_back(it);
+    }
+
+    /* placements: ties/shrubs instanced at world matrices */
+    xdklevel::LevelPlacements pl;
+    if (xdklevel::load_placements((dir + "\\placements.json").c_str(), pl)) {
+        sprintf(msg, "xdkapp: placements ties=%u shrubs=%u", (unsigned)pl.ties.size(), (unsigned)pl.shrubs.size()); logmsg(msg);
+        /* ties */
+        for (size_t i=0;i<pl.ties.size() && i<200;i++) {
+            char pth[256]; sprintf(pth, "%s\\ties\\tie_%d.glb", dir.c_str(), pl.ties[i].cls);
+            std::vector<gltf360::Mesh> part; char err[256]; err[0]=0;
+            if (!gltf360::load_meshes(pth, part, err, sizeof(err))) continue;
+            for (size_t k=0;k<part.size();k++) {
+                if (part[k].verts.empty()) continue;
+                DrawItem it; build_item(part[k], g_world.cx,g_world.cy,g_world.cz,g_world.scale, pl.ties[i].matrix, it);
+                g_world.items.push_back(it);
+            }
+        }
+        /* shrubs */
+        for (size_t i=0;i<pl.shrubs.size() && i<120;i++) {
+            char pth[256]; sprintf(pth, "%s\\shrubs\\shrub_%d.glb", dir.c_str(), pl.shrubs[i].cls);
+            std::vector<gltf360::Mesh> part; char err[256]; err[0]=0;
+            if (!gltf360::load_meshes(pth, part, err, sizeof(err))) continue;
+            for (size_t k=0;k<part.size();k++) {
+                if (part[k].verts.empty()) continue;
+                DrawItem it; build_item(part[k], g_world.cx,g_world.cy,g_world.cz,g_world.scale, pl.shrubs[i].matrix, it);
+                g_world.items.push_back(it);
+            }
+        }
+    } else {
+        logmsg("xdkapp: no placements.json");
     }
     g_world.loaded = true;
     sprintf(msg, "xdkapp: level %d ready (%u meshes)", level, (unsigned)g_world.items.size()); logmsg(msg);
