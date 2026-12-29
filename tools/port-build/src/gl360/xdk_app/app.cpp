@@ -598,7 +598,15 @@ void App::run() {
             /* Step 2: play pre-rendered intro videos (OMV1) with sound. */
             {
                 const char* movies[] = {
+                    "game:\\movies\\movie_0_44148.omv",
+                    "game:\\movies\\movie_1_580721.omv",
+                    "game:\\movies\\movie_2_591666.omv",
+                    "game:\\movies\\movie_3_612235.omv",
+                    "game:\\movies\\opening.omv",
                     "game:\\movies\\intro.omv",
+                    "game:\\movies\\scea.omv",
+                    "game:\\movies\\sony.omv",
+                    "game:\\movies\\insomniac.omv",
                     "game:\\movies\\intro_01.omv",
                     "game:\\port\\pal\\movies\\intro.omv",
                     NULL

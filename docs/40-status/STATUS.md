@@ -6,7 +6,7 @@ Atualizado em: **2026-12-19**
 
 - **Direção (2026-12-29):** migração completa para **D3D9/XDK** (lane XDK+Wine, C++03). xsdk/libxenon passa a legado a ser descontinuado. Sem smokes como meta; sem envio para console/teste; desenvolvimento contínuo por tarefas.
 - **Roadmap ativo:** `docs/30-roadmap/ROADMAP-D3D9.md`.
-- **Última tarefa concluída:** D4.3 + D5.1b (parcial) — ISO PAL achada (`ISO/Ratchet & Clank (Europe) (En,Fr,De,Es,It) (v2.00).iso`). PSS extraídos (LSNs 44148,580721,591666,612235) e validados com `tools/pss_to_omv` (movie0: 363f 512x416 25fps+áudio). OMV1 raw inviável. `movie360/` iniciado (cópia port/media + compat shim; bit_reader/idct adaptados parcialmente para C++03).
+- **Última tarefa concluída:** D4.3 + D5.1b (parcial) — ISO PAL achada (`ISO/`). PSS extraídos (LSNs 44148,580721,591666,612235) e validados com `tools/pss_to_omv`. `xdk_movie` agora suporta OMV2 RGB565; conversor PC gera OMV2 reduzido; 4 filmes convertidos localmente (`/tmp/opencode/movies/*.omv`). `xdk_app` procura esses nomes. Build XDK OK. `movie360/` (decoder PSS C++03) segue pendente para reprodução PSS direta no 360.
 - **Próxima tarefa exata (D5.1b continuação — decoder PSS no XDK):**
   1. Terminar adaptação C++03/VS2010 de `movie360/*` (vlc/mpeg2/movie restantes: optional/span/unique_ptr/shared_ptr/auto/range-for/array).
   2. Integrar decoder ao `xdk_movie` (abrir PSS real) e compilar no XDK.

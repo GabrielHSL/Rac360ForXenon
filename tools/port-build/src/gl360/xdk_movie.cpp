@@ -12,9 +12,9 @@ using namespace openrac::gl;
 
 namespace xdkmovie {
 
-/* Simple OMV1 format (raw, uncompressed for now)
-   struct Header {
-     char magic[4]; // 'O','M','V','1'
+/* OMV1/OMV2 format
+   Header:
+     char magic[4]; // 'O','M','V','1' or 'O','M','V','2'
      uint32_t width, height;
      uint32_t fps_num, fps_den;
      uint32_t frame_count;
@@ -23,9 +23,8 @@ namespace xdkmovie {
      uint32_t audio_sample_frames; // per channel
      uint32_t audio_bytes;
      uint32_t video_offset; // from file start
-   };
-   audio: int16 interleaved at audio_offset (=sizeof(Header))
-   video: frame_count * (width*height*4) RGBA8888 raw
+   OMV1 video: frame_count * (width*height*4) RGBA8888
+   OMV2 video: frame_count * (width*height*2) RGB565 little-endian
 */
 
 struct OMVHeader {
@@ -47,7 +46,9 @@ struct PlayerImpl {
 #endif
     OMVHeader hdr;
     bool open;
+    bool rgb565;
     std::vector<unsigned char> frame_rgba;
+    std::vector<unsigned char> frame_src;
     std::vector<int16_t> audio;
     uint32_t frame_index;
     GLuint tex;
@@ -55,7 +56,7 @@ struct PlayerImpl {
 #ifdef _XBOX
         hf(INVALID_HANDLE_VALUE),
 #endif
-        open(false), frame_index(0), tex(0) { memset(&hdr,0,sizeof(hdr)); }
+        open(false), rgb565(false), frame_index(0), tex(0) { memset(&hdr,0,sizeof(hdr)); }
 };
 
 static bool read_exact(PlayerImpl* p, void* dst, size_t n) {
@@ -96,9 +97,12 @@ bool Player::open_pss(const char* path, int /*audio_channel*/) {
     if (!p->f) return false;
 #endif
     if (!read_exact(p, &p->hdr, sizeof(p->hdr))) { close(); return false; }
-    if (memcmp(p->hdr.magic, "OMV1", 4) != 0) { close(); return false; }
+    if (memcmp(p->hdr.magic, "OMV1", 4) == 0) p->rgb565 = false;
+    else if (memcmp(p->hdr.magic, "OMV2", 4) == 0) p->rgb565 = true;
+    else { close(); return false; }
     if (p->hdr.width == 0 || p->hdr.height == 0 || p->hdr.frame_count == 0) { close(); return false; }
     p->frame_rgba.resize((size_t)p->hdr.width * (size_t)p->hdr.height * 4);
+    p->frame_src.resize((size_t)p->hdr.width * (size_t)p->hdr.height * (p->rgb565 ? 2 : 4));
     /* read audio if present */
     if (p->hdr.audio_bytes > 0) {
         p->audio.resize(p->hdr.audio_bytes / 2);
@@ -129,12 +133,29 @@ void Player::close() {
 
 bool Player::is_open() const { return ((PlayerImpl*)impl_)->open; }
 
+static inline uint8_t expand5(uint16_t v){ return (uint8_t)((v<<3) | (v>>2)); }
+static inline uint8_t expand6(uint16_t v){ return (uint8_t)((v<<2) | (v>>4)); }
+
 bool Player::next_frame(Frame& out) {
     PlayerImpl* p = (PlayerImpl*)impl_;
     if (!p->open) return false;
     if (p->frame_index >= p->hdr.frame_count) return false;
-    size_t frame_bytes = (size_t)p->hdr.width * (size_t)p->hdr.height * 4;
-    if (!read_exact(p, &p->frame_rgba[0], frame_bytes)) return false;
+    size_t frame_bytes = (size_t)p->hdr.width * (size_t)p->hdr.height * (p->rgb565 ? 2 : 4);
+    if (!read_exact(p, &p->frame_src[0], frame_bytes)) return false;
+    if (p->rgb565) {
+        const uint8_t* src = &p->frame_src[0];
+        uint8_t* dst = &p->frame_rgba[0];
+        size_t n = (size_t)p->hdr.width * (size_t)p->hdr.height;
+        for (size_t i=0;i<n;i++) {
+            uint16_t px = (uint16_t)src[i*2] | ((uint16_t)src[i*2+1] << 8);
+            uint8_t r = expand5((px >> 11) & 0x1F);
+            uint8_t g = expand6((px >> 5) & 0x3F);
+            uint8_t b = expand5(px & 0x1F);
+            dst[i*4+0]=r; dst[i*4+1]=g; dst[i*4+2]=b; dst[i*4+3]=255;
+        }
+    } else {
+        memcpy(&p->frame_rgba[0], &p->frame_src[0], frame_bytes);
+    }
     out.rgba = &p->frame_rgba[0];
     out.width = (int)p->hdr.width;
     out.height = (int)p->hdr.height;

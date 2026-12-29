@@ -20,7 +20,7 @@ static bool read_file(const std::string& path, std::vector<uint8_t>& out) {
 }
 
 struct OMVHeader {
-    char magic[4];
+    char magic[4]; // OMV1 RGBA8888, OMV2 RGB565
     uint32_t width, height;
     uint32_t fps_num, fps_den;
     uint32_t frame_count;
@@ -32,6 +32,7 @@ struct OMVHeader {
 };
 
 static inline uint8_t clamp_u8(int v){ return (uint8_t)(v<0?0:(v>255?255:v)); }
+static inline uint16_t rgb565(uint8_t r,uint8_t g,uint8_t b){ return (uint16_t)(((r>>3)<<11)|((g>>2)<<5)|(b>>3)); }
 
 static void ycbcr_to_rgba(const openrac::media::VideoFrame& fr, std::vector<uint8_t>& rgba) {
     int w = (int)fr.width, h = (int)fr.height;
@@ -64,12 +65,22 @@ static void ycbcr_to_rgba(const openrac::media::VideoFrame& fr, std::vector<uint
 
 int main(int argc, char** argv) {
     if (argc < 3) {
-        std::fprintf(stderr, "usage: pss_to_omv <input.pss> <output.omv> [channel]\n");
+        std::fprintf(stderr, "usage: pss_to_omv <input.pss> <output.omv> [channel] [--rgb565] [--fps N] [--scale N]\n");
         return 2;
     }
     std::string inPath = argv[1];
     std::string outPath = argv[2];
-    int channel = (argc >= 4) ? std::atoi(argv[3]) : 0;
+    int channel = 0;
+    bool use_rgb565 = false;
+    int out_fps = 0;
+    int scale = 1;
+    for (int i=3;i<argc;i++) {
+        std::string a = argv[i];
+        if (a == "--rgb565") use_rgb565 = true;
+        else if (a == "--fps" && i+1 < argc) { out_fps = std::atoi(argv[++i]); }
+        else if (a == "--scale" && i+1 < argc) { scale = std::atoi(argv[++i]); if(scale<1) scale=1; }
+        else if (a[0] != '-') channel = std::atoi(a.c_str());
+    }
 
     std::vector<uint8_t> file;
     if (!read_file(inPath, file)) { std::fprintf(stderr, "failed to read %s\n", inPath.c_str()); return 1; }
@@ -81,24 +92,53 @@ int main(int argc, char** argv) {
         int h = seq.height;
         double fps = seq.fps();
         if (fps <= 0.1) fps = 30.0;
+        int target_fps = out_fps > 0 ? out_fps : (int)(fps + 0.5);
+        int step = (target_fps > 0 && fps > target_fps) ? (int)(fps/target_fps + 0.5) : 1;
+        if (step < 1) step = 1;
 
-        std::vector<std::vector<uint8_t>> frames;
+        std::vector<std::vector<uint8_t> > frames;
+        int frame_no = 0;
         for (;;) {
             auto fr = movie.next_frame();
             if (!fr) break;
+            if ((frame_no % step) != 0) { frame_no++; continue; }
             std::vector<uint8_t> rgba;
             ycbcr_to_rgba(*fr, rgba);
-            frames.push_back(std::move(rgba));
+            int ow = w/scale, oh = h/scale;
+            if (ow<1) ow=1; if (oh<1) oh=1;
+            std::vector<uint8_t> outpx;
+            if (use_rgb565) {
+                outpx.resize((size_t)ow*(size_t)oh*2);
+                for(int y=0;y<oh;y++) for(int x=0;x<ow;x++){
+                    int sx = x*scale; int sy = y*scale;
+                    size_t so = ((size_t)sy*(size_t)w + (size_t)sx)*4;
+                    uint16_t px = rgb565(rgba[so+0], rgba[so+1], rgba[so+2]);
+                    size_t d = ((size_t)y*(size_t)ow + (size_t)x)*2;
+                    outpx[d+0] = (uint8_t)(px & 0xFF);
+                    outpx[d+1] = (uint8_t)((px>>8) & 0xFF);
+                }
+            } else {
+                outpx.resize((size_t)ow*(size_t)oh*4);
+                for(int y=0;y<oh;y++) for(int x=0;x<ow;x++){
+                    int sx = x*scale; int sy = y*scale;
+                    size_t so = ((size_t)sy*(size_t)w + (size_t)sx)*4;
+                    size_t d = ((size_t)y*(size_t)ow + (size_t)x)*4;
+                    outpx[d+0]=rgba[so+0]; outpx[d+1]=rgba[so+1]; outpx[d+2]=rgba[so+2]; outpx[d+3]=255;
+                }
+            }
+            frames.push_back(outpx);
+            frame_no++;
             if ((frames.size() % 30) == 0) std::fprintf(stderr, "decoded %zu frames\n", frames.size());
         }
 
         const auto& audio = movie.audio(); // int16 interleaved stereo 48k
         OMVHeader hdr;
         memset(&hdr,0,sizeof(hdr));
-        memcpy(hdr.magic, "OMV1", 4);
-        hdr.width = (uint32_t)w;
-        hdr.height = (uint32_t)h;
-        hdr.fps_num = (uint32_t)(fps * 1000.0 + 0.5);
+        memcpy(hdr.magic, use_rgb565 ? "OMV2" : "OMV1", 4);
+        hdr.width = (uint32_t)(w/scale);
+        hdr.height = (uint32_t)(h/scale);
+        double actual_fps = fps / (double)step;
+        hdr.fps_num = (uint32_t)(actual_fps * 1000.0 + 0.5);
         hdr.fps_den = 1000;
         hdr.frame_count = (uint32_t)frames.size();
         hdr.audio_rate = 48000;
@@ -111,11 +151,9 @@ int main(int argc, char** argv) {
         if (!out) { std::fprintf(stderr, "failed to write %s\n", outPath.c_str()); return 1; }
         out.write((const char*)&hdr, sizeof(hdr));
         if (!audio.empty()) out.write((const char*)audio.data(), (std::streamsize)hdr.audio_bytes);
-        for (size_t i=0;i<frames.size();i++) {
-            out.write((const char*)frames[i].data(), (std::streamsize)frames[i].size());
-        }
+        for (size_t i=0;i<frames.size();i++) out.write((const char*)frames[i].data(), (std::streamsize)frames[i].size());
         out.close();
-        std::fprintf(stderr, "ok %s frames=%zu size=%dx%d fps=%.3f audio_bytes=%u\n", outPath.c_str(), frames.size(), w,h,fps,hdr.audio_bytes);
+        std::fprintf(stderr, "ok %s frames=%zu size=%ux%u fps=%.3f audio_bytes=%u\n", outPath.c_str(), frames.size(), hdr.width,hdr.height,actual_fps,hdr.audio_bytes);
         return 0;
     } catch (const std::exception& e) {
         std::fprintf(stderr, "error: %s\n", e.what());
