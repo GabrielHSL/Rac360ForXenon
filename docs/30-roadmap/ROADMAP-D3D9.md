@@ -28,10 +28,10 @@ Saída: port compila unidades de plataforma XDK sem SDL/xsdk. (núcleo C++20 do 
 
 ## D2 — Runtime/guest XDK (32-bit)
 Meta: runtime do port rodando no XDK sem POSIX/mmap.
-- [ ] Alocador/arena para guest RAM (32MB) + janelas/espelhos (modelo A, BE swap por acesso).
-- [ ] Substituir dependências POSIX (`sys/mman`, sinais, backtrace, memfd/shm) por implementações XDK/PC.
-- [ ] File IO do guest (iso/disc paths) mapeado para FS XDK.
-- [ ] `__int128`/builtins: usar fallback C++03 já existente onde necessário.
+- [x] D2.1 `xdk_guest_mem` (C++03): janelas 32-bit, alloc/free RAM, load/store BE-safe (modelo A). Compila XDK/host.
+- [ ] D2.2 File IO guest/disc paths: resolver paths ISO/disc para `game:\` e usar `openrac_file_*` / `xdk_fs`.
+- [ ] D2.3 Levantar/substituir deps POSIX de `runtime/memory.cpp`/`guest.cpp` (mmap/mprotect/sigaction/backtrace/memfd) por guarda XDK.
+- [ ] D2.4 `__int128`/builtins: fallback C++03 onde necessário.
 Saída: `runtime/memory` + deps mínimas compilam/linkam no VS2010.
 
 ## D3 — Renderer D3D9 completo para o port
@@ -73,9 +73,8 @@ Meta: xsdk vira legado.
 Saída: caminho padrão = D3D9/XDK.
 
 ## Próxima tarefa (handoff)
-**D2.1 — Runtime/memória guest XDK (32-bit, sem mmap/POSIX)**
-- Levantar deps POSIX do `port/runtime/memory.cpp`/`guest.cpp` (mmap/mprotect/sigaction/backtrace/memfd).
-- Implementar backend XDK C/C++03 para reserva/alocação da guest RAM (32MB) em `tools/port-build/src/gl360/xdk_guest_mem.{h,cpp}` (VirtualAlloc/XPhysicalAlloc ou malloc alinhado no XDK; fallback host para compilar).
-- Definir API mínima: reserve/commit/release/read/write/swap helpers (modelo A BE swap por acesso).
-- Integrar no build XDK e compilar.
-- Ao concluir: marcar D2.1, atualizar STATUS e seguir para D2.2 (file IO guest/disc paths + runtime deps).
+**D2.2 — File IO guest/disc paths (XDK)**
+- Criar `tools/port-build/src/gl360/xdk_disc_io.{h,cpp}`: resolver caminhos de ISO/disc/dados do port para `game:\` (e opcional `hdd:\`), API C simples.
+- Reusar `xdk_file_io` (`openrac_file_*`) e `xdk_fs`; garantir leitura por offset 64-bit.
+- Adicionar ao build XDK e compilar.
+- Ao concluir: marcar D2.2, atualizar STATUS e seguir para D2.3 (deps POSIX runtime/memory/guest).
