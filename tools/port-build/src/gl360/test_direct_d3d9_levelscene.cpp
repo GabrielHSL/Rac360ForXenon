@@ -7,6 +7,7 @@
 #include "xdk_scene_draw.h"
 #include "gs_state_360.h"
 #include "xdk_file_360.h"
+#include "xdk_texture.h"
 
 #ifdef _XBOX
 #include <xtl.h>
@@ -36,7 +37,7 @@ static void append_log(const char* msg) {
 #endif
 }
 
-struct Built { std::vector<float> vbo; std::vector<unsigned short> ibo; };
+struct Built { std::vector<float> vbo; std::vector<unsigned short> ibo; openrac::gl::GLuint tex; bool alpha; Built():tex(0),alpha(false){} };
 
 static void build_in_terrain_frame(const gltf360::Mesh& m, float tcx,float tcy,float tcz,float tsc, Built& out) {
     out.vbo.resize(m.verts.size()*10);
@@ -46,6 +47,17 @@ static void build_in_terrain_frame(const gltf360::Mesh& m, float tcx,float tcy,f
         d[0]=x*ca + z*sa; d[1]=y*0.7f - z*0.2f; d[2]=(-x*sa + z*ca)*0.3f+0.5f;
         d[3]=v.u; d[4]=v.v; d[5]=v.w; d[6]=v.r; d[7]=v.g; d[8]=v.b; d[9]=v.a; }
     out.ibo = m.indices;
+    out.alpha = m.alpha_blend;
+    if (!m.texture_uri.empty()) out.tex = xdktex::load_png_rgba(m.texture_uri.c_str(), 0, 0);
+}
+
+static void draw_built(const Built& b) {
+    if (b.vbo.empty() || b.ibo.empty()) return;
+    if (b.tex) { openrac::gl::glBindTexture(openrac::gl::GL_TEXTURE_2D, b.tex); }
+    xdkdraw::Mesh m; m.verts=&b.vbo[0]; m.vcount=(int)(b.vbo.size()/10); m.idx=&b.ibo[0]; m.icount=(int)b.ibo.size();
+    gs360::Blend bl; bl.mode = b.alpha ? 1 : 0;
+    gs360::AlphaTest at; at.enable=false; at.method=0; at.ref=0; at.keep_fail=false;
+    xdkdraw::draw_mesh(m, b.tex != 0, bl, at);
 }
 
 int main() {
@@ -64,7 +76,6 @@ int main() {
         for (size_t i=0;i<tfrags.size() && i<30;i++) files.push_back(tfrags[i]);
     }
 
-    /* Load terrain first for common frame */
     gltf360::Mesh terrain; char err[256]; err[0]=0;
     bool hasTerrain = gltf360::load_first_mesh(files[0].c_str(), terrain, err, sizeof(err));
     char msg[320]; sprintf(msg, "levelscene: terrain => %s (%u v %u i)", hasTerrain?"ok":"FAIL", (unsigned)terrain.verts.size(), (unsigned)terrain.indices.size());
@@ -81,18 +92,14 @@ int main() {
 
     int drawn = 0;
     {
-        Built b; build_in_terrain_frame(terrain, tcx,tcy,tcz,tsc, b);
-        xdkdraw::Mesh m; m.verts=&b.vbo[0]; m.vcount=(int)(b.vbo.size()/10); m.idx=&b.ibo[0]; m.icount=(int)b.ibo.size();
-        xdkdraw::draw_mesh_simple(m,false); drawn++;
+        Built b; build_in_terrain_frame(terrain, tcx,tcy,tcz,tsc, b); draw_built(b); drawn++;
     }
 
     for (size_t i=1;i<files.size();i++) {
         gltf360::Mesh gm; err[0]=0;
         bool ok = gltf360::load_first_mesh(files[i].c_str(), gm, err, sizeof(err));
         if (!ok || gm.verts.empty() || gm.indices.empty()) continue;
-        Built b; build_in_terrain_frame(gm, tcx,tcy,tcz,tsc, b);
-        xdkdraw::Mesh m; m.verts=&b.vbo[0]; m.vcount=(int)(b.vbo.size()/10); m.idx=&b.ibo[0]; m.icount=(int)b.ibo.size();
-        xdkdraw::draw_mesh_simple(m,false); drawn++;
+        Built b; build_in_terrain_frame(gm, tcx,tcy,tcz,tsc, b); draw_built(b); drawn++;
         if (drawn==2 || (drawn%10)==0) { sprintf(msg,"levelscene: drawn=%d last=%s", drawn, files[i].c_str()); append_log(msg); }
     }
     openrac::gl::glFinish();
