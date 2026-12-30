@@ -8,7 +8,7 @@ Atualizado em: **2026-12-19**
 - **Roadmap ativo (técnico):** `docs/30-roadmap/ROADMAP-D3D9.md`.
 - **Roadmap de produto (até XEX jogável):** `docs/30-roadmap/ROADMAP-JOGAVEL-XEX.md`.
 - **Última tarefa concluída:** J2 parcial — title sem auto-load por timeout (espera input A/START). J1 parcial mantém intro PAL real + script de movies. Layout `game:\` documentado (`docs/10-arquitetura/LAYOUT-GAME-XDK.md`).
-- **Próxima tarefa (J4):** pipeline reproduzível ISO->pasta `game:\` (níveis/texturas/movies) para o runtime XDK, reaproveitando tools existentes (`ingest_iso.py`/extract/export do port) e validando um nível real (level_00).
+- **Próxima tarefa (J4):** completar pipeline ISO->pasta `game:\` para XDK: ligar export real de níveis GLB/placements (port/export) ao `tools/prepare_xdk_game.py` e validar montagem de `level_00` PAL (sem commitar assets). Depois J3 (spawn/movimento do herói).
 - **Próxima tarefa exata (D5.1b continuação — decoder PSS no XDK):**
   1. Terminar adaptação C++03/VS2010 de `movie360/*` (vlc/mpeg2/movie restantes: optional/span/unique_ptr/shared_ptr/auto/range-for/array).
   2. Integrar decoder ao `xdk_movie` (abrir PSS real) e compilar no XDK.
