@@ -9,15 +9,23 @@
 extern "C" {
 #endif
 
-/* Mapped globals (subset). */
+/* Mapped globals (subset, from decomp pause.c/bmain.c). */
 extern int32_t g_game_mode;
-struct MenuSystemMin { int32_t state; int32_t close_request; int32_t unk10; int32_t update_count; };
-extern struct MenuSystemMin menu_system_min;
+struct MenuSystemState {
+    int32_t state;
+    int32_t close_request;
+    int32_t unk10;
+    int32_t update_count;
+    int32_t unk13C;
+    int32_t unk140;
+};
+extern struct MenuSystemState menu_system;
 
 /* Adapted decomp entry points. */
 void decomp_enter_main_menu(void); /* game/ui/pause.c:enter_main_menu */
 void decomp_start_level(int level); /* game/system/bmain.c:start_level (state subset) */
 void decomp_boot_tick_intro(int pad_pressed); /* transition.c intro path subset */
+void decomp_update_menu_system(int pad_pressed); /* pause.c subset for state 0/0x2D */
 
 #ifdef __cplusplus
 }

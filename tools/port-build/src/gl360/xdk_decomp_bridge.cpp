@@ -5,7 +5,7 @@
 
 /* Minimal global state (guest-mirrored subset). */
 int32_t g_game_mode = 0;
-struct MenuSystemMin menu_system_min;
+struct MenuSystemState menu_system;
 
 /* Adapted from R&C1 PAL decomp: game/ui/pause.c enter_main_menu()
  * Original:
@@ -17,7 +17,7 @@ struct MenuSystemMin menu_system_min;
  *   p->update_count = 0;
  */
 void decomp_enter_main_menu(void) {
-    struct MenuSystemMin* p = &menu_system_min;
+    struct MenuSystemState* p = &menu_system;
     g_game_mode = 3;
     p->state = 0x2D;
     p->close_request = 0;
@@ -46,5 +46,23 @@ void decomp_start_level(int level) {
 void decomp_boot_tick_intro(int pad_pressed) {
     if (g_game_mode == 0 && pad_pressed) {
         decomp_enter_main_menu();
+    }
+}
+
+/* Adapted subset from pause.c update_menu_system().
+ * Real function handles many states; here we keep the title-entry path:
+ * - increments update_count
+ * - for state 0/0x2D triggers menu preview init (stubbed)
+ */
+void decomp_update_menu_system(int /*pad_pressed*/) {
+    menu_system.update_count++;
+    if (menu_system.update_count > 0x7D00) menu_system.update_count = 0x7D00;
+
+    if (menu_system.state == 0 || menu_system.state == 0x2D) {
+        /* Original: initialize_menu_preview_scene_r();
+         * Stub: mark initialized/title-ready. */
+        if (menu_system.state == 0x2D) {
+            /* stay in title/menu state; real UI draw handled by game draw path later */
+        }
     }
 }

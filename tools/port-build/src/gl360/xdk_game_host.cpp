@@ -157,9 +157,12 @@ static void step_guest_stub() {
 static void step_native_boot() {
     if (g_status.boot_state == BOOT_INIT) {
         g_status.boot_state = has_movies(g_cfg) ? BOOT_MOVIES : BOOT_TITLE;
+        if (g_status.boot_state == BOOT_MOVIES) g_game_mode = 0; /* intro/title overlay */
     }
-    /* MOVIES->TITLE is notified by app when playback ends. */
-    /* TITLE->INGAME is notified by app on New Game; later owned by menu_system state 0x2D. */
+    if (g_status.boot_state == BOOT_TITLE) {
+        /* keep decomp menu state ticking */
+        if (g_game_mode == 3) decomp_update_menu_system(0);
+    }
 }
 
 void tick(float /*dt_sec*/) {
