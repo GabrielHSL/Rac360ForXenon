@@ -10,7 +10,7 @@ Atualizado em: **2026-12-19**
 - **Última tarefa concluída:** boot XDK/D3D9 entra direto nos filmes reais de abertura PAL (`start_movies_alt_0..3.omv`); playback de filme mais seguro (áudio em chunks, sem recriar VBO por frame); menu limpo sem branding de debug. XEX buildado; deploy FTP tentado (console offline no momento).
 - **Pacote console (Hdd1):** `/Hdd1/Jogos/OpenRAC - Ratchet & Clank (PAL)/` com `default.xex`, `movies/start_movies_alt_0..3.omv`, `rac1/pal/level_00/`.
 - **Bloqueio principal (pedido do usuário):** título/menu ORIGINAL do R&C1 vem da lógica/runtime do jogo (não do shell/host frontend). `port/` é C++20; XDK é C++03/VS2010. Estratégia aprovada: portar/integrar fatia mínima do runtime do jogo (C do decomp + adapters C++03) para XDK+D3D9.
-- **Próxima tarefa exata (Fase B/C):** implementar stubs hw com side effects úteis (pad->boot_tick_intro, fade/sound), mapear/implementar subset de menu page handlers/draw para state 2/0x2D, e carregar overlay/asset table PAL no host.
+- **Próxima tarefa exata (Fase D):** carregar assets de menu/UI do pacote PAL e desenhar páginas/menu original (state 2/0x2D) com texturas/layout; manter fallback. Depois Fase E só se precisar para ASM crítico.
 
 ## Progresso por marco (%)
 
@@ -35,7 +35,7 @@ Atualizado em: **2026-12-19**
 | J3 Mundo/level_00 | 35% | Loader manifest+render existe; falta fluxo real/spawn/gameplay |
 | J4 Pipeline de dados | 45% | `prepare_xdk_*` + layout; falta automação completa/mais níveis |
 | J5 Gameplay mínimo | 5% | Somente câmera livre |
-| J6 Runtime original do jogo (boot/title/menu) | 68% | Fase A/B/C: bridge decomp XDK + stubs hw + host tick no caminho decomp (intro->menu, start_level) + HUD de estado; guest RAM/ELF32/módulos; título com fundo 3D real. Draw/menu pages/assets originais ainda pendentes. |
+| J6 Runtime original do jogo (boot/title/menu) | 70% | Fase A-D inicial: bridge decomp + stubs hw + tick no caminho decomp (intro->menu,start_level) + `xdk_menu_draw` guiado por `g_game_mode/menu_system.state` + título com fundo 3D real. Pendente: assets/páginas/menu UI original e handlers/draw reais. |
 | J7 Conteúdo completo | 0% | Não iniciado |
 
 ## Resumo
