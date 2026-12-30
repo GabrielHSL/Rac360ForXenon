@@ -10,6 +10,7 @@
 #include "../xdk_audio.h"
 #include "../xdk_movie.h"
 #include "../xdk_level_scene.h"
+#include "../xdk_game_host.h"
 #include "renderer/gl/gl.h"
 
 #ifdef _XBOX
@@ -199,6 +200,14 @@ bool App::init(const Config& cfg) {
     xdkinput::init();
     xdkaudio::init();
     xdkfont::init();
+    /* J6: game-host skeleton (original runtime integration point). */
+    {
+        xdkgame::Config gc;
+        gc.game_root = cfg_.level_root;
+        gc.region = "pal";
+        gc.boot_level = cfg_.start_level;
+        xdkgame::init(gc);
+    }
     running_ = true;
     g_selected_level = cfg_.start_level;
     g_state = STATE_TITLE;
@@ -698,6 +707,7 @@ void App::run() {
         } else { /* INGAME */
             frame(1.0f/60.0f);
         }
+        xdkgame::tick(1.0f/60.0f);
         frame_no++;
         if (frame_no==1 || frame_no%300==0) { char msg[64]; sprintf(msg, "xdkapp: frame %d state=%d level=%d", frame_no, (int)g_state, g_world.level); logmsg(msg); }
         xdkaudio::pump();
@@ -706,6 +716,7 @@ void App::run() {
 }
 
 void App::shutdown() {
+    xdkgame::shutdown();
     xdkaudio::shutdown();
     g_world = World();
 }
