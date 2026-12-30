@@ -28,6 +28,11 @@ struct MenuSystemState {
 extern struct MenuSystemState menu_system;
 extern struct MenuPageMin g_pause_menu_start_page;
 
+struct MenuItemMin { const char* label; int id; };
+extern const MenuItemMin g_main_menu_items[];
+extern int g_main_menu_item_count;
+extern int g_main_menu_selected;
+
 /* Adapted decomp entry points. */
 void decomp_enter_main_menu(void); /* game/ui/pause.c:enter_main_menu */
 void decomp_start_level(int level); /* game/system/bmain.c:start_level (state subset) */

@@ -8,6 +8,13 @@
 int32_t g_game_mode = 0;
 struct MenuSystemState menu_system;
 struct MenuPageMin g_pause_menu_start_page = { 2 };
+const MenuItemMin g_main_menu_items[] = {
+    {"New Game", 0},
+    {"Load Game", 1},
+    {"Options", 2},
+};
+int g_main_menu_item_count = 3;
+int g_main_menu_selected = 0;
 
 /* Adapted from R&C1 PAL decomp: game/ui/pause.c enter_main_menu()
  * Original:
