@@ -35,7 +35,7 @@ Atualizado em: **2026-12-19**
 | J3 Mundo/level_00 | 35% | Loader manifest+render existe; falta fluxo real/spawn/gameplay |
 | J4 Pipeline de dados | 45% | `prepare_xdk_*` + layout; falta automação completa/mais níveis |
 | J5 Gameplay mínimo | 5% | Somente câmera livre |
-| J6 Runtime original do jogo (boot/title/menu) | 70% | Fase A-D inicial: bridge decomp + stubs hw + tick no caminho decomp (intro->menu,start_level) + `xdk_menu_draw` guiado por `g_game_mode/menu_system.state` + título com fundo 3D real. Pendente: assets/páginas/menu UI original e handlers/draw reais. |
+| J6 Runtime original do jogo (boot/title/menu) | 72% | Fase A-D: bridge decomp + stubs hw + tick caminho decomp (intro->menu,start_level) + menu draw guiado por `g_game_mode/menu_system.state` + fundo 3D real; HUD debug só no ingame. Pendente: páginas/assets/menu UI original e handlers/draw reais. |
 | J7 Conteúdo completo | 0% | Não iniciado |
 
 ## Resumo
