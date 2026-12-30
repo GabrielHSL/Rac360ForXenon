@@ -601,27 +601,30 @@ static void draw_title_screen(const Config& cfg, int frame_no) {
     glDisable(GL_DEPTH_TEST);
     glDisable(GL_SCISSOR_TEST);
     glColorMask(GL_TRUE,GL_TRUE,GL_TRUE,GL_TRUE);
-    float t = (float)frame_no * 0.01f;
-    float bg = 0.10f + 0.05f * (float)sin(t);
-    glClearColor(0.04f, 0.06f, bg, 1.0f);
+    float t = (float)frame_no * 0.02f;
+    float pulse = 0.04f + 0.03f * (float)sin(t);
+    glClearColor(0.02f, 0.03f, 0.08f + pulse, 1.0f);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
     glEnable(GL_BLEND);
     glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
-    glDisable(GL_DEPTH_TEST);
 
-    xdkfont::draw_text(80, 120, 4.0f, 1.0f, 0.85f, 0.20f, 1.0f, "OPENRAC", cfg.width, cfg.height);
-    xdkfont::draw_text(80, 170, 2.0f, 0.9f, 0.9f, 0.9f, 1.0f, "Ratchet & Clank - D3D9/XDK Runtime", cfg.width, cfg.height);
+    /* Logo-style title */
+    xdkfont::draw_text(140, 110, 4.8f, 1.0f, 0.86f, 0.18f, 1.0f, "RATCHET & CLANK", cfg.width, cfg.height);
+    xdkfont::draw_text(260, 175, 1.6f, 0.80f, 0.80f, 0.85f, 1.0f, "PAL  -  Xbox 360 Port", cfg.width, cfg.height);
 
+    /* Menu panel */
+    float selA = 0.85f + 0.15f * (float)sin(t*2.0f);
+    xdkfont::draw_text(180, 300, 2.4f, 1.0f, 0.95f, 0.55f, selA, "> New Game", cfg.width, cfg.height);
+    xdkfont::draw_text(180, 345, 2.0f, 0.75f, 0.75f, 0.75f, 1.0f, "  Level Select (DPAD L/R)", cfg.width, cfg.height);
     char line[128];
-    sprintf(line, "Selected level: %02d", g_selected_level);
-    xdkfont::draw_text(80, 250, 2.5f, 0.7f, 0.9f, 1.0f, 1.0f, line, cfg.width, cfg.height);
-    xdkfont::draw_text(80, 295, 1.8f, 0.8f, 0.8f, 0.8f, 1.0f, "New Game: Level 00   |   Level Select: DPAD LEFT/RIGHT", cfg.width, cfg.height);
-    xdkfont::draw_text(80, 330, 1.9f, 0.9f, 0.9f, 0.6f, 1.0f, "Press A / START to play", cfg.width, cfg.height);
-    xdkfont::draw_text(80, 360, 1.8f, 0.7f, 0.7f, 0.7f, 1.0f, "B (in game): reset camera to hero", cfg.width, cfg.height);
-    xdkfont::draw_text(80, 390, 1.8f, 0.7f, 0.7f, 0.7f, 1.0f, "START (in game): back to title", cfg.width, cfg.height);
+    sprintf(line, "  Planet/Level: %02d", g_selected_level);
+    xdkfont::draw_text(180, 380, 1.8f, 0.70f, 0.80f, 0.95f, 1.0f, line, cfg.width, cfg.height);
 
-    xdkfont::draw_text(80, 470, 1.5f, 0.5f, 0.8f, 0.5f, 1.0f, "D3D9 backend - real level data", cfg.width, cfg.height);
+    /* Buttons hint */
+    xdkfont::draw_text(180, 470, 1.5f, 0.90f, 0.90f, 0.90f, 1.0f, "A / START  -  Play", cfg.width, cfg.height);
+    xdkfont::draw_text(180, 500, 1.4f, 0.65f, 0.65f, 0.65f, 1.0f, "DPAD       -  Select level", cfg.width, cfg.height);
+    xdkfont::draw_text(180, 530, 1.4f, 0.65f, 0.65f, 0.65f, 1.0f, "B          -  (in game) reset camera", cfg.width, cfg.height);
 
     glDisable(GL_BLEND);
     glFinish();
