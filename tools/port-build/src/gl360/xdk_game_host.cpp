@@ -4,6 +4,7 @@
 #include "xdk_disc_io.h"
 #include "xdk_draw_bridge.h"
 #include "xdk_fs.h"
+#include "xdk_decomp_bridge.h"
 #include <string.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -184,10 +185,11 @@ void notify_title() { if (g_inited) set_state(BOOT_TITLE); }
 
 void native_enter_main_menu() {
     if (!g_inited) return;
-    /* Mirrors decomp enter_main_menu(): g_game_mode=3, menu_system.state=0x2D */
+    /* Calls adapted decomp enter_main_menu() (mirrors PAL decomp). */
+    decomp_enter_main_menu();
     g_status.boot_state = BOOT_TITLE;
-    g_status.title_ready = true;
-    xdklog::write("xdkgame: native_enter_main_menu (mode=3 state=0x2D)");
+    g_status.title_ready = (g_game_mode == 3);
+    xdklog::write("xdkgame: native_enter_main_menu synced to decomp state");
 }
 
 void native_new_game(int level) {
