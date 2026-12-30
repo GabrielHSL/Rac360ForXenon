@@ -41,4 +41,8 @@ void notify_movies_done();
 void notify_level_loaded(int level);
 void notify_title();
 
+/* J6h: runtime bootstrap (guest mem + module/blob loading). */
+bool boot_runtime();
+bool load_blob_to_guest(const char* path, unsigned int guest_addr, unsigned int* out_size);
+
 } // namespace xdkgame

@@ -6,12 +6,15 @@
 #include "xdk_fs.h"
 #include <string.h>
 #include <stdio.h>
+#include <stdlib.h>
 
 namespace xdkgame {
 
 static Config g_cfg;
 static Status g_status;
 static bool g_inited = false;
+static void* g_guest_ram = NULL;
+static uint32_t g_guest_ram_size = 32 * 1024 * 1024;
 
 static void set_state(int s) { g_status.boot_state = s; }
 
@@ -99,10 +102,13 @@ bool init(const Config& cfg) {
     /* Runtime not yet executing original game logic; this host tracks boot flow and data readiness. */
     g_status.game_logic_running = false;
     g_status.title_ready = has_level_data(g_cfg, g_cfg.boot_level);
+    /* Prepare guest memory/runtime container (no game execution yet). */
+    boot_runtime();
     return true;
 }
 
 void shutdown() {
+    if (g_guest_ram) { xdk_guest_unmap_all(); xdk_guest_free_ram(g_guest_ram); g_guest_ram = NULL; }
     g_inited = false;
     g_status.game_logic_running = false;
 }
@@ -124,5 +130,58 @@ const Status& status() { return g_status; }
 void notify_movies_done() { if (g_inited) set_state(BOOT_TITLE); }
 void notify_level_loaded(int level) { if (!g_inited) return; g_status.current_level = level; set_state(BOOT_INGAME); }
 void notify_title() { if (g_inited) set_state(BOOT_TITLE); }
+
+bool load_blob_to_guest(const char* path, unsigned int guest_addr, unsigned int* out_size) {
+    if (out_size) *out_size = 0;
+    if (!path || !path[0]) return false;
+    FILE* f = fopen(path, "rb");
+    if (!f) return false;
+    fseek(f, 0, SEEK_END);
+    long sz = ftell(f);
+    fseek(f, 0, SEEK_SET);
+    if (sz <= 0) { fclose(f); return false; }
+    unsigned char* buf = (unsigned char*)malloc((size_t)sz);
+    if (!buf) { fclose(f); return false; }
+    size_t rd = fread(buf, 1, (size_t)sz, f);
+    fclose(f);
+    if ((long)rd != sz) { free(buf); return false; }
+    /* copy into guest RAM window if mapped */
+    for (long i = 0; i < sz; i++) {
+        xdk_guest_store_u8((xdk_gaddr)(guest_addr + (unsigned int)i), buf[i]);
+    }
+    free(buf);
+    if (out_size) *out_size = (unsigned int)sz;
+    char msg[256]; sprintf(msg, "xdkgame: loaded blob %s -> 0x%08X (%ld bytes)", path, guest_addr, sz);
+    xdklog::write(msg);
+    return true;
+}
+
+bool boot_runtime() {
+    if (!g_inited) return false;
+    if (!g_guest_ram) {
+        g_guest_ram = xdk_guest_alloc_ram(g_guest_ram_size);
+        if (!g_guest_ram) {
+            xdklog::write("xdkgame: guest RAM alloc failed");
+            set_state(BOOT_ERROR);
+            return false;
+        }
+        xdk_guest_map(0x00000000u, g_guest_ram_size, g_guest_ram);
+        xdklog::write("xdkgame: guest RAM mapped (32MB)");
+    }
+    /* J6h: try loading PAL boot/module blobs if present in package.
+     * These names are placeholders until full ISO/module extraction is wired. */
+    unsigned int sz = 0;
+    char p[256];
+    const char* root = g_cfg.game_root ? g_cfg.game_root : "game:\\rac1\\pal";
+    sprintf(p, "%s\\boot\\SCES_509.16", root);
+    if (file_exists(p)) load_blob_to_guest(p, 0x00100000u, &sz);
+    sprintf(p, "%s\\boot.bin", root);
+    if (file_exists(p)) load_blob_to_guest(p, 0x00100000u, &sz);
+
+    g_status.game_logic_running = false; /* real execution not wired yet */
+    if (g_status.boot_state == BOOT_INIT) set_state(BOOT_MOVIES);
+    xdklog::write("xdkgame: boot_runtime prepared (execution pending)");
+    return true;
+}
 
 } // namespace xdkgame
