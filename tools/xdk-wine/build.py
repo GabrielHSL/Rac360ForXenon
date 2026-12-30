@@ -389,6 +389,7 @@ def build_openrac_d3d9(builder, sample_dir, out_dir):
         gl360 / "xdk_disc_io.cpp",
         gl360 / "xdk_decomp_hw.cpp",
         gl360 / "xdk_decomp_bridge.cpp",
+        gl360 / "xdk_menu_draw.cpp",
         gl360 / "xdk_game_host.cpp",
         gl360 / "xdk_level_scene.cpp",
         gl360 / "xdk_movie.cpp",

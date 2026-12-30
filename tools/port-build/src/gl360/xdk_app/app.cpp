@@ -11,6 +11,7 @@
 #include "../xdk_movie.h"
 #include "../xdk_level_scene.h"
 #include "../xdk_game_host.h"
+#include "../xdk_menu_draw.h"
 #include "renderer/gl/gl.h"
 
 #ifdef _XBOX
@@ -728,16 +729,14 @@ void App::run() {
                 glUniform1f(glGetUniformLocation(0,"tex_alpha_scale"),1.0f);
                 glDrawElements(GL_TRIANGLES,6,GL_UNSIGNED_SHORT,(const void*)0);
                 glDeleteBuffers(1,&dv); glDeleteBuffers(1,&de);
-                /* menu text */
+                /* menu text (driven by decomp state) */
                 float pulse = 0.85f + 0.15f * (float)sin((float)g_state_frames*0.04f);
+                (void)pulse;
                 xdkfont::draw_text(140, 110, 4.8f, 1.0f, 0.86f, 0.18f, 1.0f, "RATCHET & CLANK", cfg_.width, cfg_.height);
                 xdkfont::draw_text(260, 175, 1.6f, 0.85f, 0.85f, 0.90f, 1.0f, "PAL  -  Xbox 360", cfg_.width, cfg_.height);
-                xdkfont::draw_text(180, 300, 2.4f, 1.0f, 0.95f, 0.55f, pulse, "> New Game", cfg_.width, cfg_.height);
-                xdkfont::draw_text(180, 345, 2.0f, 0.75f, 0.75f, 0.75f, 1.0f, "  Level Select (DPAD L/R)", cfg_.width, cfg_.height);
-                char line[128]; sprintf(line, "  Planet/Level: %02d", g_selected_level);
-                xdkfont::draw_text(180, 380, 1.8f, 0.70f, 0.80f, 0.95f, 1.0f, line, cfg_.width, cfg_.height);
-                xdkfont::draw_text(180, 470, 1.5f, 0.90f, 0.90f, 0.90f, 1.0f, "A / START  -  Play", cfg_.width, cfg_.height);
-                xdkfont::draw_text(180, 500, 1.4f, 0.65f, 0.65f, 0.65f, 1.0f, "DPAD       -  Select level", cfg_.width, cfg_.height);
+                xdkmenu::draw_from_decomp_state(cfg_.width, cfg_.height);
+                char line[128]; sprintf(line, "Level Select: %02d (DPAD)", g_selected_level);
+                xdkfont::draw_text(180, 500, 1.4f, 0.65f, 0.65f, 0.65f, 1.0f, line, cfg_.width, cfg_.height);
                 glDisable(GL_BLEND);
                 glFinish();
                 openrac::d3d9_gl::present();
