@@ -10,7 +10,7 @@ Atualizado em: **2026-12-19**
 - **Última tarefa concluída:** boot XDK/D3D9 entra direto nos filmes reais de abertura PAL (`start_movies_alt_0..3.omv`); playback de filme mais seguro (áudio em chunks, sem recriar VBO por frame); menu limpo sem branding de debug. XEX buildado; deploy FTP tentado (console offline no momento).
 - **Pacote console (Hdd1):** `/Hdd1/Jogos/OpenRAC - Ratchet & Clank (PAL)/` com `default.xex`, `movies/start_movies_alt_0..3.omv`, `rac1/pal/level_00/`.
 - **Bloqueio principal (pedido do usuário):** título/menu ORIGINAL do R&C1 vem da lógica/runtime do jogo (não do shell/host frontend). `port/` é C++20; XDK é C++03/VS2010. Estratégia aprovada: portar/integrar fatia mínima do runtime do jogo (C do decomp + adapters C++03) para XDK+D3D9.
-- **Próxima tarefa exata (J6b/J6c):** mapear handlers de `menu_system.state=0x2D` e suas dependências (init/overlays/assets); implementar bootstrap real no `xdk_game_host` (guest mem + disc/io + tick) para reproduzir fluxo intro/title original no XDK+D3D9 (substituir shell por runtime do jogo).
+- **Próxima tarefa exata (J6b/J6c):** mapear handlers de `menu_system.state=0x2D` e dependências (init/overlays/assets); implementar bootstrap real no `xdk_game_host` (guest mem + disc/io + carga de overlays/módulos) para reproduzir fluxo intro/title original no XDK+D3D9 (substituir shell por runtime do jogo).
 
 ## Progresso por marco (%)
 
@@ -35,7 +35,7 @@ Atualizado em: **2026-12-19**
 | J3 Mundo/level_00 | 35% | Loader manifest+render existe; falta fluxo real/spawn/gameplay |
 | J4 Pipeline de dados | 45% | `prepare_xdk_*` + layout; falta automação completa/mais níveis |
 | J5 Gameplay mínimo | 5% | Somente câmera livre |
-| J6 Runtime original do jogo (boot/title/menu) | 20% | Boot/transition + `game_mode` 0/3/4 + `enter_main_menu()`(mode3/state 0x2D) mapeados; `xdk_game_host` wired no build e inicializado pelo `xdk_app` |
+| J6 Runtime original do jogo (boot/title/menu) | 28% | Boot/transition + `game_mode` 0/3/4 + `enter_main_menu()`(mode3/state 0x2D) mapeados; `xdk_game_host` wired/init+boot-state; título usa fundo 3D real do `level_00` (assets do jogo) com overlay de menu |
 | J7 Conteúdo completo | 0% | Não iniciado |
 
 ## Resumo

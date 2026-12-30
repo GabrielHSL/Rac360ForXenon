@@ -687,7 +687,59 @@ void App::run() {
             g_state_frames = 0;
             logmsg("xdkapp: state -> TITLE");
         } else if (g_state == STATE_TITLE) {
-            draw_title_screen(cfg_, frame_no);
+            /* J6e: load real level scene as title background (game visuals). */
+            if (!g_world.loaded || g_world.level != g_selected_level) {
+                init_world(g_selected_level);
+            }
+            if (g_use_xscene && !g_xscene.items.empty()) {
+                float t = (float)g_state_frames * 0.003f;
+                xdklevel::Camera cam;
+                cam.pos[0] = sinf(t) * 0.8f; cam.pos[1] = 0.15f; cam.pos[2] = -0.8f + cosf(t) * 0.3f;
+                cam.target[0] = 0.0f; cam.target[1] = 0.0f; cam.target[2] = 0.2f;
+                cam.up[0]=0; cam.up[1]=1; cam.up[2]=0;
+                cam.fov_y_deg = 60.0f; cam.aspect = (float)cfg_.width/(float)(cfg_.height>0?cfg_.height:1);
+                cam.znear = 0.01f; cam.zfar = 20.0f;
+                xdklevel::render_scene(g_xscene, cam, cfg_.width, cfg_.height);
+                /* dim + menu overlay */
+                glDisable(GL_DEPTH_TEST);
+                glEnable(GL_BLEND);
+                glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+                float dimv[] = {
+                    -1, 1,0, 0,0,0, 0,0,0,0.50f,
+                     1, 1,0, 1,0,0, 0,0,0,0.50f,
+                     1,-1,0, 1,1,0, 0,0,0,0.50f,
+                    -1,-1,0, 0,1,0, 0,0,0,0.50f,
+                };
+                unsigned short dimi[] = {0,1,2,0,2,3};
+                GLuint dv=0,de=0; glGenBuffers(1,&dv); glGenBuffers(1,&de);
+                glBindBuffer(GL_ARRAY_BUFFER,dv); glBufferData(GL_ARRAY_BUFFER,(GLsizeiptr)sizeof(dimv),dimv,GL_DYNAMIC_DRAW);
+                glBindBuffer(GL_ELEMENT_ARRAY_BUFFER,de); glBufferData(GL_ELEMENT_ARRAY_BUFFER,(GLsizeiptr)sizeof(dimi),dimi,GL_DYNAMIC_DRAW);
+                const GLsizei stride=10*sizeof(float);
+                glEnableVertexAttribArray(0); glVertexAttribPointer(0,3,GL_FLOAT,GL_FALSE,stride,(const void*)0);
+                glEnableVertexAttribArray(1); glVertexAttribPointer(1,3,GL_FLOAT,GL_FALSE,stride,(const void*)(3*sizeof(float)));
+                glEnableVertexAttribArray(2); glVertexAttribPointer(2,4,GL_FLOAT,GL_FALSE,stride,(const void*)(6*sizeof(float)));
+                glUniform1f(glGetUniformLocation(0,"textured"),0.0f);
+                glUniform1f(glGetUniformLocation(0,"tcc"),0.0f);
+                glUniform1f(glGetUniformLocation(0,"tfx"),0.0f);
+                glUniform1f(glGetUniformLocation(0,"tex_alpha_scale"),1.0f);
+                glDrawElements(GL_TRIANGLES,6,GL_UNSIGNED_SHORT,(const void*)0);
+                glDeleteBuffers(1,&dv); glDeleteBuffers(1,&de);
+                /* menu text */
+                float pulse = 0.85f + 0.15f * (float)sin((float)g_state_frames*0.04f);
+                xdkfont::draw_text(140, 110, 4.8f, 1.0f, 0.86f, 0.18f, 1.0f, "RATCHET & CLANK", cfg_.width, cfg_.height);
+                xdkfont::draw_text(260, 175, 1.6f, 0.85f, 0.85f, 0.90f, 1.0f, "PAL  -  Xbox 360", cfg_.width, cfg_.height);
+                xdkfont::draw_text(180, 300, 2.4f, 1.0f, 0.95f, 0.55f, pulse, "> New Game", cfg_.width, cfg_.height);
+                xdkfont::draw_text(180, 345, 2.0f, 0.75f, 0.75f, 0.75f, 1.0f, "  Level Select (DPAD L/R)", cfg_.width, cfg_.height);
+                char line[128]; sprintf(line, "  Planet/Level: %02d", g_selected_level);
+                xdkfont::draw_text(180, 380, 1.8f, 0.70f, 0.80f, 0.95f, 1.0f, line, cfg_.width, cfg_.height);
+                xdkfont::draw_text(180, 470, 1.5f, 0.90f, 0.90f, 0.90f, 1.0f, "A / START  -  Play", cfg_.width, cfg_.height);
+                xdkfont::draw_text(180, 500, 1.4f, 0.65f, 0.65f, 0.65f, 1.0f, "DPAD       -  Select level", cfg_.width, cfg_.height);
+                glDisable(GL_BLEND);
+                glFinish();
+                openrac::d3d9_gl::present();
+            } else {
+                draw_title_screen(cfg_, frame_no);
+            }
             g_state_frames++;
             /* No auto-load in normal mode; wait for user input (A/START). */
         } else if (g_state == STATE_LOADING) {
