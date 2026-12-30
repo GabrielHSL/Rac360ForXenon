@@ -481,7 +481,7 @@ void App::frame(float /*dt*/) {
     openrac::d3d9_gl::present();
 }
 
-static void draw_splash_screen(const Config& cfg, int frame_no) {
+static void draw_boot_screen(const Config& cfg, int frame_no) {
     glViewport(0,0,cfg.width,cfg.height);
     glDisable(GL_DEPTH_TEST);
     glDisable(GL_SCISSOR_TEST);
@@ -490,16 +490,15 @@ static void draw_splash_screen(const Config& cfg, int frame_no) {
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
     glEnable(GL_BLEND);
     glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
-    /* fade in/out over ~3s */
     float t = (float)frame_no / 180.0f;
     float a = 1.0f;
-    if (t < 0.2f) a = t / 0.2f;
-    else if (t > 0.8f) a = (1.0f - t) / 0.2f;
+    if (t < 0.15f) a = t / 0.15f;
+    else if (t > 0.85f) a = (1.0f - t) / 0.15f;
     if (a < 0) a = 0; if (a > 1) a = 1;
-    xdkfont::draw_text(220, 220, 5.0f, 1.0f, 0.85f, 0.15f, a, "OPENRAC", cfg.width, cfg.height);
-    xdkfont::draw_text(220, 290, 2.2f, 0.95f, 0.95f, 0.95f, a, "RATCHET & CLANK", cfg.width, cfg.height);
-    xdkfont::draw_text(220, 330, 1.6f, 0.6f, 0.7f, 0.8f, a, "Xbox 360 D3D9/XDK Runtime", cfg.width, cfg.height);
-    xdkfont::draw_text(220, 420, 1.4f, 0.5f, 0.5f, 0.5f, a, "Press A/START to skip", cfg.width, cfg.height);
+    /* Minimal legal/boot text (real logo art assets not bundled). */
+    xdkfont::draw_text(220, 260, 2.2f, 0.95f, 0.95f, 0.95f, a, "Sony Computer Entertainment America", cfg.width, cfg.height);
+    xdkfont::draw_text(320, 320, 1.6f, 0.80f, 0.80f, 0.80f, a, "presents", cfg.width, cfg.height);
+    xdkfont::draw_text(300, 390, 1.8f, 0.90f, 0.90f, 0.90f, a, "An Insomniac Games Production", cfg.width, cfg.height);
     glDisable(GL_BLEND);
     glFinish();
     openrac::d3d9_gl::present();
@@ -511,19 +510,12 @@ static int play_movie_file(const Config& cfg, const char* path) {
     if (!player.open_pss(path, 0)) return 0;
     logmsg("xdkapp: movie open");
 
-    /* push all audio up-front (simple). Buffer must remain valid in player. */
+    /* Push audio in capped chunks (avoid huge upfront queue). */
     const int16_t* audio = player.audio_samples();
     size_t audio_count = player.audio_sample_count();
-    if (audio && audio_count > 0) {
-        /* queue in chunks */
-        size_t frames = audio_count / 2;
-        size_t pos = 0;
-        while (pos < frames) {
-            int chunk = (int)((frames - pos) > 4096 ? 4096 : (frames - pos));
-            xdkaudio::push_pcm16(audio + pos*2, chunk);
-            pos += (size_t)chunk;
-        }
-    }
+    size_t audio_frames_total = audio_count / 2;
+    size_t audio_pos = 0;
+    const size_t audio_chunk_frames = 4096;
 
     GLuint tex = 0;
     glGenTextures(1, &tex);
@@ -531,15 +523,40 @@ static int play_movie_file(const Config& cfg, const char* path) {
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
 
+    float verts[] = {
+        -1,  1, 0,  0,0,0,  1,1,1,1,
+         1,  1, 0,  1,0,0,  1,1,1,1,
+         1, -1, 0,  1,1,0,  1,1,1,1,
+        -1, -1, 0,  0,1,0,  1,1,1,1,
+    };
+    unsigned short idx[] = {0,1,2, 0,2,3};
+    GLuint vbo=0,ebo=0; glGenBuffers(1,&vbo); glGenBuffers(1,&ebo);
+    glBindBuffer(GL_ARRAY_BUFFER,vbo); glBufferData(GL_ARRAY_BUFFER,(GLsizeiptr)sizeof(verts),verts,GL_STATIC_DRAW);
+    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER,ebo); glBufferData(GL_ELEMENT_ARRAY_BUFFER,(GLsizeiptr)sizeof(idx),idx,GL_STATIC_DRAW);
+
     xdkmovie::Frame f;
     int frame_no = 0;
     while (player.next_frame(f)) {
         /* skip on input */
         xdkinput::PadState pad; xdkinput::poll(0, pad);
         if (pad.connected && (pad.buttons & (xdkinput::PAD_A | xdkinput::PAD_START | xdkinput::PAD_B))) {
+            glDeleteBuffers(1,&vbo); glDeleteBuffers(1,&ebo);
             if (tex) glDeleteTextures(1,&tex);
             logmsg("xdkapp: movie skipped");
             return 2;
+        }
+
+        /* Stream audio a bit ahead of video. */
+        if (audio && audio_pos < audio_frames_total) {
+            double fps = player.fps(); if (fps <= 0) fps = 30.0;
+            size_t target = (size_t)(((double)(frame_no + 30) / fps) * 48000.0); /* ~1s ahead */
+            if (target > audio_frames_total) target = audio_frames_total;
+            while (audio_pos < target) {
+                size_t n = target - audio_pos;
+                if (n > audio_chunk_frames) n = audio_chunk_frames;
+                xdkaudio::push_pcm16(audio + audio_pos*2, (int)n);
+                audio_pos += n;
+            }
         }
 
         glBindTexture(GL_TEXTURE_2D, tex);
@@ -549,19 +566,10 @@ static int play_movie_file(const Config& cfg, const char* path) {
         glDisable(GL_DEPTH_TEST); glDisable(GL_SCISSOR_TEST);
         glColorMask(GL_TRUE,GL_TRUE,GL_TRUE,GL_TRUE);
         glClearColor(0,0,0,1); glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
-        glEnable(GL_BLEND);
-        glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+        glDisable(GL_BLEND);
 
-        float verts[] = {
-            -1,  1, 0,  0,0,1,  255,255,255,255,
-             1,  1, 0,  1,0,1,  255,255,255,255,
-             1, -1, 0,  1,1,1,  255,255,255,255,
-            -1, -1, 0,  0,1,1,  255,255,255,255,
-        };
-        unsigned short idx[] = {0,1,2, 0,2,3};
-        GLuint vbo=0,ebo=0; glGenBuffers(1,&vbo); glGenBuffers(1,&ebo);
-        glBindBuffer(GL_ARRAY_BUFFER,vbo); glBufferData(GL_ARRAY_BUFFER,(GLsizeiptr)sizeof(verts),verts,GL_DYNAMIC_DRAW);
-        glBindBuffer(GL_ELEMENT_ARRAY_BUFFER,ebo); glBufferData(GL_ELEMENT_ARRAY_BUFFER,(GLsizeiptr)sizeof(idx),idx,GL_DYNAMIC_DRAW);
+        glBindBuffer(GL_ARRAY_BUFFER,vbo);
+        glBindBuffer(GL_ELEMENT_ARRAY_BUFFER,ebo);
         const GLsizei stride = 10*sizeof(float);
         glEnableVertexAttribArray(0); glVertexAttribPointer(0,3,GL_FLOAT,GL_FALSE,stride,(const void*)0);
         glEnableVertexAttribArray(1); glVertexAttribPointer(1,3,GL_FLOAT,GL_FALSE,stride,(const void*)(3*sizeof(float)));
@@ -572,7 +580,6 @@ static int play_movie_file(const Config& cfg, const char* path) {
         glUniform1f(glGetUniformLocation(0,"tfx"),0.0f);
         glUniform1f(glGetUniformLocation(0,"tex_alpha_scale"),1.0f);
         glDrawElements(GL_TRIANGLES,6,GL_UNSIGNED_SHORT,(const void*)0);
-        glDeleteBuffers(1,&vbo); glDeleteBuffers(1,&ebo);
         glFinish();
         openrac::d3d9_gl::present();
 
@@ -583,6 +590,7 @@ static int play_movie_file(const Config& cfg, const char* path) {
         xdkaudio::pump();
     }
 
+    glDeleteBuffers(1,&vbo); glDeleteBuffers(1,&ebo);
     if (tex) glDeleteTextures(1,&tex);
     logmsg("xdkapp: movie end");
     return 1;
@@ -629,9 +637,12 @@ void App::run() {
     while (running_) {
         handle_input();
         if (g_state == STATE_BOOT || g_state == STATE_SPLASH) {
-            draw_splash_screen(cfg_, g_state_frames);
+            draw_boot_screen(cfg_, g_state_frames);
             g_state_frames++;
-            if (g_state_frames > 180) {
+            /* Short boot screen, then go to real intro movies. */
+            xdkinput::PadState pad; xdkinput::poll(0, pad);
+            bool skip = pad.connected && (pad.buttons & (xdkinput::PAD_A | xdkinput::PAD_START | xdkinput::PAD_B));
+            if (g_state_frames > 120 || skip) {
                 g_state = STATE_INTRO;
                 g_state_frames = 0;
                 logmsg("xdkapp: state -> INTRO");
