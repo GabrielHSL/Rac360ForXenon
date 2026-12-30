@@ -33,6 +33,9 @@ extern const MenuItemMin g_main_menu_items[];
 extern int g_main_menu_item_count;
 extern int g_main_menu_selected;
 
+enum MenuPageId { MENU_PAGE_MAIN=0, MENU_PAGE_LOAD=1, MENU_PAGE_OPTIONS=2 };
+extern int g_menu_page;
+
 /* Adapted decomp entry points. */
 void decomp_enter_main_menu(void); /* game/ui/pause.c:enter_main_menu */
 void decomp_start_level(int level); /* game/system/bmain.c:start_level (state subset) */

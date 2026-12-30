@@ -68,15 +68,26 @@ void draw_from_decomp_state(int fb_w, int fb_h) {
         /* Intro/title overlay state (decomp mode 0): prompt */
         xdkfont::draw_text(420, 620, 1.8f, 1.0f, 1.0f, 1.0f, 0.95f, "Press START / A", fb_w, fb_h);
     } else if (g_game_mode == 3) {
-        /* Menu system (decomp mode 3). Main menu structure mirrors R&C1 start page. */
         float pulse = 0.85f + 0.15f * (float)sinf((float)menu_system.update_count * 0.05f);
-        for (int i=0;i<g_main_menu_item_count;i++) {
-            float y = 300.0f + i*45.0f;
-            char line[96];
-            const bool sel = (i == g_main_menu_selected);
-            sprintf(line, "%s %s", sel ? ">" : " ", g_main_menu_items[i].label);
-            if (sel) xdkfont::draw_text(180, y, 2.4f, 1.0f, 0.95f, 0.55f, pulse, line, fb_w, fb_h);
-            else     xdkfont::draw_text(180, y, 2.0f, 0.75f, 0.75f, 0.75f, 1.0f, line, fb_w, fb_h);
+        if (g_menu_page == MENU_PAGE_MAIN) {
+            for (int i=0;i<g_main_menu_item_count;i++) {
+                float y = 300.0f + i*45.0f;
+                char line[96];
+                const bool sel = (i == g_main_menu_selected);
+                sprintf(line, "%s %s", sel ? ">" : " ", g_main_menu_items[i].label);
+                if (sel) xdkfont::draw_text(180, y, 2.4f, 1.0f, 0.95f, 0.55f, pulse, line, fb_w, fb_h);
+                else     xdkfont::draw_text(180, y, 2.0f, 0.75f, 0.75f, 0.75f, 1.0f, line, fb_w, fb_h);
+            }
+        } else if (g_menu_page == MENU_PAGE_LOAD) {
+            xdkfont::draw_text(180, 280, 2.2f, 1.0f, 0.95f, 0.55f, 1.0f, "Load Game", fb_w, fb_h);
+            xdkfont::draw_text(180, 340, 1.8f, 0.80f, 0.80f, 0.80f, 1.0f, "No save data found.", fb_w, fb_h);
+            xdkfont::draw_text(180, 390, 1.5f, 0.65f, 0.65f, 0.65f, 1.0f, "B - Back", fb_w, fb_h);
+        } else if (g_menu_page == MENU_PAGE_OPTIONS) {
+            xdkfont::draw_text(180, 280, 2.2f, 1.0f, 0.95f, 0.55f, 1.0f, "Options", fb_w, fb_h);
+            xdkfont::draw_text(180, 340, 1.7f, 0.80f, 0.80f, 0.80f, 1.0f, "Music: On", fb_w, fb_h);
+            xdkfont::draw_text(180, 375, 1.7f, 0.80f, 0.80f, 0.80f, 1.0f, "SFX: On", fb_w, fb_h);
+            xdkfont::draw_text(180, 410, 1.7f, 0.80f, 0.80f, 0.80f, 1.0f, "Region: PAL", fb_w, fb_h);
+            xdkfont::draw_text(180, 460, 1.5f, 0.65f, 0.65f, 0.65f, 1.0f, "B - Back", fb_w, fb_h);
         }
         char line[96];
         sprintf(line, "menu state=%ld  (decomp mode 3)", (long)menu_system.state);

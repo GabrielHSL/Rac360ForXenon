@@ -418,17 +418,25 @@ void App::handle_input() {
     } else if (g_state == STATE_TITLE) {
         bool up = xdkinput::pressed(pad, g_pad_prev, xdkinput::PAD_DPAD_UP);
         bool down = xdkinput::pressed(pad, g_pad_prev, xdkinput::PAD_DPAD_DOWN);
-        if (up) { g_main_menu_selected--; if (g_main_menu_selected < 0) g_main_menu_selected = g_main_menu_item_count-1; }
-        if (down) { g_main_menu_selected++; if (g_main_menu_selected >= g_main_menu_item_count) g_main_menu_selected = 0; }
-        if (right) g_selected_level++;
-        if (left) { if (g_selected_level>0) g_selected_level--; }
-        if (a || start) {
-            if (g_main_menu_selected == 0) {
-                xdkgame::native_new_game(g_selected_level);
-                g_state = STATE_LOADING;
-                g_state_frames = 0;
+        bool b = xdkinput::pressed(pad, g_pad_prev, xdkinput::PAD_B);
+        if (g_menu_page == MENU_PAGE_MAIN) {
+            if (up) { g_main_menu_selected--; if (g_main_menu_selected < 0) g_main_menu_selected = g_main_menu_item_count-1; }
+            if (down) { g_main_menu_selected++; if (g_main_menu_selected >= g_main_menu_item_count) g_main_menu_selected = 0; }
+            if (right) g_selected_level++;
+            if (left) { if (g_selected_level>0) g_selected_level--; }
+            if (a || start) {
+                if (g_main_menu_selected == 0) {
+                    xdkgame::native_new_game(g_selected_level);
+                    g_state = STATE_LOADING;
+                    g_state_frames = 0;
+                } else if (g_main_menu_selected == 1) {
+                    g_menu_page = MENU_PAGE_LOAD;
+                } else if (g_main_menu_selected == 2) {
+                    g_menu_page = MENU_PAGE_OPTIONS;
+                }
             }
-            /* Load Game / Options: placeholders (no action yet) */
+        } else {
+            if (b || start) g_menu_page = MENU_PAGE_MAIN;
         }
     } else if (g_state == STATE_INGAME) {
         /* right stick: look */
