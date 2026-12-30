@@ -35,6 +35,7 @@ bool init(const Config& cfg) {
      */
     g_status.game_logic_running = false;
     g_status.title_ready = false;
+    g_status.boot_state = BOOT_INIT;
     return true;
 }
 

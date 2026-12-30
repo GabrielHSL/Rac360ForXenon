@@ -13,11 +13,20 @@ struct Config {
     Config() : game_root("game:\\rac1\\pal"), region("pal"), boot_level(0) {}
 };
 
+enum BootState {
+    BOOT_INIT = 0,
+    BOOT_MOVIES,
+    BOOT_TITLE,
+    BOOT_INGAME,
+    BOOT_ERROR
+};
+
 struct Status {
     bool game_logic_running;
     bool title_ready;
     int current_level;
-    Status() : game_logic_running(false), title_ready(false), current_level(-1) {}
+    int boot_state; /* BootState */
+    Status() : game_logic_running(false), title_ready(false), current_level(-1), boot_state(BOOT_INIT) {}
 };
 
 bool init(const Config& cfg);
