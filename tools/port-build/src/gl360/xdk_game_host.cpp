@@ -3,6 +3,7 @@
 #include "xdk_guest_mem.h"
 #include "xdk_disc_io.h"
 #include "xdk_draw_bridge.h"
+#include "xdk_fs.h"
 #include <string.h>
 #include <stdio.h>
 
@@ -12,35 +13,69 @@ static Config g_cfg;
 static Status g_status;
 static bool g_inited = false;
 
+static void set_state(int s) { g_status.boot_state = s; }
+
+static bool file_exists(const char* path) {
+    FILE* f = fopen(path, "rb");
+    if (!f) return false;
+    fclose(f);
+    return true;
+}
+
+static bool has_movies(const Config& cfg) {
+    /* Real PAL opening movies packaged by tools/prepare_xdk_movies.py */
+    (void)cfg;
+    return file_exists("game:\\movies\\start_movies_alt_0.omv") ||
+           file_exists("game:\\movies\\start_movies_alt_0.pss");
+}
+
+static bool has_level_data(const Config& cfg, int level) {
+    char p[256];
+    sprintf(p, "%s\\level_%02d\\manifest.json", cfg.game_root ? cfg.game_root : "game:\\rac1\\pal", level);
+    if (file_exists(p)) return true;
+    sprintf(p, "%s\\level_%02d\\terrain.glb", cfg.game_root ? cfg.game_root : "game:\\rac1\\pal", level);
+    return file_exists(p);
+}
+
 bool init(const Config& cfg) {
     g_cfg = cfg;
     memset(&g_status, 0, sizeof(g_status));
     g_status.current_level = -1;
+    g_status.boot_state = BOOT_INIT;
     g_inited = true;
+
     char msg[256];
-    sprintf(msg, "xdkgame: init root=%s region=%s boot=%d (skeleton)",
+    sprintf(msg, "xdkgame: init root=%s region=%s boot=%d",
             g_cfg.game_root ? g_cfg.game_root : "(null)",
             g_cfg.region ? g_cfg.region : "(null)",
             g_cfg.boot_level);
     xdklog::write(msg);
-    /* J6 TODO (mapped from decomp):
-     * - start_level(): out/work/rac1-decomp/src/game/system/bmain.c
-     *   PAL uses disc_table_g.alt[level] (a,b), stops audio, play_mpeg_movie, resets display.
-     * - transition/intro loop calls start_level(): out/work/rac1-decomp/src/game/ui/transition.c
-     *   (cycles levels when game_mode==0 after timeout).
-     * - game_mode (D_0015F6E8) observed states:
-     *   0 = intro/title overlay (draws intro overlay, pad press -> enter_main_menu())
-     *   3 = menu system (update_menu_system)
-     *   4 = freeze (update_mode_freeze)
-     * - enter_main_menu() (game/ui/pause.c): sets game_mode=3, menu_system.state=0x2D.
-     * - Next: map menu state 0x2D handlers/assets/overlays and required init chain.
-     * - load decomp/game modules for R&C1 PAL boot/title
-     * - init guest memory windows and disc/data IO
-     * - enter game boot state (start_level / title flow)
+
+    /* Mapped from decomp (R&C1 PAL):
+     * - start_level(): bmain.c uses disc_table_g.alt[level] in PAL, stops audio, play_mpeg_movie, resets display.
+     * - transition/intro: game_mode 0 shows intro overlay; pad press -> enter_main_menu().
+     * - enter_main_menu(): game_mode=3, menu_system.state=0x2D.
+     * - update_menu_system(): state 0/0x2D initializes preview scene.
      */
+    if (has_movies(g_cfg)) {
+        set_state(BOOT_MOVIES);
+        xdklog::write("xdkgame: boot movies detected");
+    } else {
+        set_state(BOOT_TITLE);
+        xdklog::write("xdkgame: no boot movies, going to title");
+    }
+
+    if (has_level_data(g_cfg, g_cfg.boot_level)) {
+        char m[128]; sprintf(m, "xdkgame: level_%02d data present", g_cfg.boot_level);
+        xdklog::write(m);
+    } else {
+        char m[128]; sprintf(m, "xdkgame: level_%02d data missing", g_cfg.boot_level);
+        xdklog::write(m);
+    }
+
+    /* Runtime not yet executing original game logic; this host tracks boot flow and data readiness. */
     g_status.game_logic_running = false;
-    g_status.title_ready = false;
-    g_status.boot_state = BOOT_INIT;
+    g_status.title_ready = has_level_data(g_cfg, g_cfg.boot_level);
     return true;
 }
 
@@ -51,7 +86,8 @@ void shutdown() {
 
 void tick(float /*dt_sec*/) {
     if (!g_inited) return;
-    /* J6 TODO: step original game loop tick */
+    /* J6 TODO: step original game loop tick.
+     * For now, boot state is advanced by xdk_app when movies/title/level transitions happen. */
 }
 
 bool draw(int /*fb_w*/, int /*fb_h*/) {
@@ -61,5 +97,9 @@ bool draw(int /*fb_w*/, int /*fb_h*/) {
 }
 
 const Status& status() { return g_status; }
+
+void notify_movies_done() { if (g_inited) set_state(BOOT_TITLE); }
+void notify_level_loaded(int level) { if (!g_inited) return; g_status.current_level = level; set_state(BOOT_INGAME); }
+void notify_title() { if (g_inited) set_state(BOOT_TITLE); }
 
 } // namespace xdkgame

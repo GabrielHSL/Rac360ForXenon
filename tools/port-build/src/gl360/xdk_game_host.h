@@ -36,4 +36,9 @@ void tick(float dt_sec);
 bool draw(int fb_w, int fb_h);
 const Status& status();
 
+/* Host boot-state notifications from app/shell. */
+void notify_movies_done();
+void notify_level_loaded(int level);
+void notify_title();
+
 } // namespace xdkgame

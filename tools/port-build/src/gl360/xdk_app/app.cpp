@@ -430,7 +430,7 @@ void App::handle_input() {
         float move = 0.01f;
         g_cam_x += (pad.lx * ca + pad.ly * sa) * move;
         g_cam_z += (-pad.lx * sa + pad.ly * ca) * move;
-        if (start) { g_state = STATE_TITLE; g_state_frames = 0; }
+        if (start) { xdkgame::notify_title(); g_state = STATE_TITLE; g_state_frames = 0; }
         if (right) { g_selected_level = g_world.level + 1; g_state = STATE_LOADING; g_state_frames = 0; }
         if (left) { if (g_world.level>0) { g_selected_level = g_world.level - 1; g_state = STATE_LOADING; g_state_frames = 0; } }
         if (bHeld) {
@@ -682,6 +682,7 @@ void App::run() {
                 }
                 if (!played_any) logmsg("xdkapp: no intro movies found (skipping)");
             }
+            xdkgame::notify_movies_done();
             g_state = STATE_TITLE;
             g_state_frames = 0;
             logmsg("xdkapp: state -> TITLE");
@@ -696,12 +697,14 @@ void App::run() {
                 if (!init_world(g_selected_level)) {
                     /* failed to load: go back to title */
                     logmsg("xdkapp: level load failed, back to title");
+                    xdkgame::notify_title();
                     g_state = STATE_TITLE;
                     g_state_frames = 0;
                     frame_no++;
                     continue;
                 }
             }
+            xdkgame::notify_level_loaded(g_selected_level);
             g_state = STATE_INGAME;
             logmsg("xdkapp: state -> INGAME");
         } else { /* INGAME */
