@@ -468,9 +468,10 @@ static void draw_splash_screen(const Config& cfg, int frame_no) {
     openrac::d3d9_gl::present();
 }
 
-static bool play_movie_file(const Config& cfg, const char* path) {
+/* 0=not opened, 1=played, 2=skipped by user */
+static int play_movie_file(const Config& cfg, const char* path) {
     xdkmovie::Player player;
-    if (!player.open_pss(path, 0)) return false;
+    if (!player.open_pss(path, 0)) return 0;
     logmsg("xdkapp: movie open");
 
     /* push all audio up-front (simple). Buffer must remain valid in player. */
@@ -498,7 +499,11 @@ static bool play_movie_file(const Config& cfg, const char* path) {
     while (player.next_frame(f)) {
         /* skip on input */
         xdkinput::PadState pad; xdkinput::poll(0, pad);
-        if (pad.connected && (pad.buttons & (xdkinput::PAD_A | xdkinput::PAD_START))) break;
+        if (pad.connected && (pad.buttons & (xdkinput::PAD_A | xdkinput::PAD_START | xdkinput::PAD_B))) {
+            if (tex) glDeleteTextures(1,&tex);
+            logmsg("xdkapp: movie skipped");
+            return 2;
+        }
 
         glBindTexture(GL_TEXTURE_2D, tex);
         glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, f.width, f.height, 0, GL_RGBA, GL_UNSIGNED_BYTE, f.rgba);
@@ -543,7 +548,7 @@ static bool play_movie_file(const Config& cfg, const char* path) {
 
     if (tex) glDeleteTextures(1,&tex);
     logmsg("xdkapp: movie end");
-    return true;
+    return 1;
 }
 
 static void draw_title_screen(const Config& cfg, int frame_no) {
@@ -599,27 +604,22 @@ void App::run() {
             {
                 /* R&C1 PAL boot movies: start_level() uses DiscTable.alt when pal_mode!=0
                  * (decomp bmain.c). alt/start_movies_alt: 88127,106464,116289,128890 */
-                const char* movies[] = {
-                    "game:\\movies\\start_movies_alt_0.omv",
-                    "game:\\movies\\start_movies_alt_0.pss",
-                    "game:\\movies\\start_movies_alt_1.omv",
-                    "game:\\movies\\start_movies_alt_1.pss",
-                    "game:\\movies\\start_movies_alt_2.omv",
-                    "game:\\movies\\start_movies_alt_2.pss",
-                    "game:\\movies\\start_movies_alt_3.omv",
-                    "game:\\movies\\start_movies_alt_3.pss",
-                    "game:\\movies\\start_movies_0.omv",
-                    "game:\\movies\\start_movies_2.omv",
-                    "game:\\movies\\start_movies_3.omv",
-                    "game:\\movies\\intro.omv",
-                    "game:\\movies\\opening.omv",
-                    NULL
+                const char* slots[][3] = {
+                    { "game:\\movies\\start_movies_alt_0.omv", "game:\\movies\\start_movies_alt_0.pss", NULL },
+                    { "game:\\movies\\start_movies_alt_1.omv", "game:\\movies\\start_movies_alt_1.pss", NULL },
+                    { "game:\\movies\\start_movies_alt_2.omv", "game:\\movies\\start_movies_alt_2.pss", NULL },
+                    { "game:\\movies\\start_movies_alt_3.omv", "game:\\movies\\start_movies_alt_3.pss", NULL },
                 };
-                bool played = false;
-                for (int mi=0; movies[mi]; mi++) {
-                    if (play_movie_file(cfg_, movies[mi])) played = true;
+                bool played_any = false;
+                bool skipped = false;
+                for (int si=0; si<4 && !skipped; si++) {
+                    for (int ci=0; ci<2 && slots[si][ci]; ci++) {
+                        int r = play_movie_file(cfg_, slots[si][ci]);
+                        if (r == 2) { skipped = true; played_any = true; break; }
+                        if (r == 1) { played_any = true; break; }
+                    }
                 }
-                if (!played) logmsg("xdkapp: no intro movies found (skipping)");
+                if (!played_any) logmsg("xdkapp: no intro movies found (skipping)");
             }
             g_state = STATE_TITLE;
             g_state_frames = 0;
