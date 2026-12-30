@@ -5,6 +5,7 @@
 #include "xdk_draw_bridge.h"
 #include "xdk_fs.h"
 #include "xdk_decomp_bridge.h"
+#include "xdk_decomp_hw.h"
 #include <string.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -159,8 +160,14 @@ static void step_native_boot() {
         g_status.boot_state = has_movies(g_cfg) ? BOOT_MOVIES : BOOT_TITLE;
         if (g_status.boot_state == BOOT_MOVIES) g_game_mode = 0; /* intro/title overlay */
     }
+    if (g_status.boot_state == BOOT_MOVIES) {
+        /* Decomp path: intro overlay (game_mode 0) waits for pad -> enter_main_menu(). */
+        if (g_game_mode == 0 && hw_stub_pad_pressed_start_or_a()) {
+            decomp_boot_tick_intro(1);
+        }
+    }
     if (g_status.boot_state == BOOT_TITLE) {
-        /* keep decomp menu state ticking */
+        if (g_game_mode == 0) decomp_boot_tick_intro(hw_stub_pad_pressed_start_or_a());
         if (g_game_mode == 3) decomp_update_menu_system(0);
     }
 }
