@@ -7,9 +7,9 @@ namespace xdkapp {
 struct Config {
     int width;
     int height;
-    const char* level_root;   // e.g. "game:\\port\\pal"
+    const char* level_root;   // e.g. "game:\\rac1\\pal"
     int start_level;
-    Config() : width(1280), height(720), level_root("game:\\port\\pal"), start_level(0) {}
+    Config() : width(1280), height(720), level_root("game:\\rac1\\pal"), start_level(0) {}
 };
 
 class App {

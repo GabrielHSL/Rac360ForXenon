@@ -9,6 +9,7 @@
 #include "../xdk_input.h"
 #include "../xdk_audio.h"
 #include "../xdk_movie.h"
+#include "../xdk_level_scene.h"
 #include "renderer/gl/gl.h"
 
 #ifdef _XBOX
@@ -63,6 +64,8 @@ struct World {
 enum AppState { STATE_BOOT, STATE_SPLASH, STATE_INTRO, STATE_TITLE, STATE_LOADING, STATE_INGAME };
 
 static World g_world;
+static xdklevel::Scene g_xscene;
+static bool g_use_xscene = false;
 static float g_cam_yaw = 0.0f;
 static float g_cam_pitch = 0.15f;
 static float g_cam_dist = 1.0f;
@@ -211,9 +214,29 @@ static std::string level_dir(const Config& cfg, int level) {
 
 bool App::init_world(int level) {
     g_world = World();
+    g_use_xscene = false;
+    g_xscene = xdklevel::Scene();
     g_world.level = level;
     std::string dir = level_dir(cfg_, level);
     char msg[256]; sprintf(msg, "xdkapp: loading %s", dir.c_str()); logmsg(msg);
+
+    /* Preferred path: manifest-aware loader (OpenRAC export). */
+    {
+        xdklevel::LoadLimits lim;
+        char err[256]; err[0]=0;
+        if (xdklevel::load_level_ex(cfg_.level_root, level, g_xscene, lim, err, sizeof(err))) {
+            g_use_xscene = true;
+            g_world.loaded = true;
+            /* Place camera near level center in pretransformed space. */
+            g_cam_x = 0.0f; g_cam_y = 0.0f; g_cam_z = -0.8f;
+            g_cam_yaw = 0.0f; g_cam_pitch = 0.20f;
+            sprintf(msg, "xdkapp: xdk_level_scene loaded level %d items=%u", level, (unsigned)g_xscene.items.size());
+            logmsg(msg);
+            return true;
+        } else {
+            sprintf(msg, "xdkapp: xdk_level_scene failed: %s (falling back)", err); logmsg(msg);
+        }
+    }
 
     std::vector<std::string> files;
     files.push_back(dir + "\\terrain.glb");
@@ -401,33 +424,46 @@ void App::handle_input() {
         if (start) { g_state = STATE_TITLE; g_state_frames = 0; }
         if (right) { g_selected_level = g_world.level + 1; g_state = STATE_LOADING; g_state_frames = 0; }
         if (left) { if (g_world.level>0) { g_selected_level = g_world.level - 1; g_state = STATE_LOADING; g_state_frames = 0; } }
-        if (bHeld) { g_cam_x = g_world.hero_x; g_cam_y = g_world.hero_y; g_cam_z = g_world.hero_z; }
+        if (bHeld) {
+            if (g_use_xscene) { g_cam_x = 0.0f; g_cam_y = 0.0f; g_cam_z = -0.8f; g_cam_yaw = 0.0f; g_cam_pitch = 0.20f; }
+            else { g_cam_x = g_world.hero_x; g_cam_y = g_world.hero_y; g_cam_z = g_world.hero_z; }
+        }
     }
 
     g_pad_prev = pad;
 }
 
 void App::frame(float /*dt*/) {
-    glViewport(0,0,cfg_.width,cfg_.height);
-    glEnable(GL_DEPTH_TEST); glDepthFunc(GL_LEQUAL); glDepthMask(GL_TRUE);
-    glDisable(GL_BLEND); glDisable(GL_SCISSOR_TEST); glDisable(GL_CULL_FACE);
-    glColorMask(GL_TRUE,GL_TRUE,GL_TRUE,GL_TRUE);
-    glUniform2f(glGetUniformLocation(0,"pixel_offset"),0.0f,0.0f);
-    glUniform1f(glGetUniformLocation(0,"fog_enable"),0.0f);
-    glUniform3f(glGetUniformLocation(0,"fog_colour"),0.0f,0.0f,0.0f);
-    glUniform1f(glGetUniformLocation(0,"alpha_test"),0.0f);
-    glUniform1f(glGetUniformLocation(0,"alpha_ref"),0.0f);
-    glUniform1f(glGetUniformLocation(0,"alpha_keep_failing"),0.0f);
-    glUniform1i(glGetUniformLocation(0,"tex_T0"),0);
-    glClearColor(0.10f,0.12f,0.20f,1.0f); glClearDepth(1.0);
-    glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
-
     float aspect = (float)cfg_.width / (float)(cfg_.height > 0 ? cfg_.height : 1);
-    for (size_t mi=0; mi<g_world.items.size(); mi++) {
-        const bool isSky = g_world.items[mi].sky;
-        if (isSky) glDepthMask(GL_FALSE);
-        draw_item_transformed(g_world.items[mi], g_cam_x, g_cam_y, g_cam_z, g_cam_yaw, g_cam_pitch, aspect);
-        if (isSky) glDepthMask(GL_TRUE);
+    if (g_use_xscene) {
+        xdklevel::Camera cam;
+        cam.pos[0] = g_cam_x; cam.pos[1] = g_cam_y; cam.pos[2] = g_cam_z;
+        cam.target[0] = g_cam_x + sinf(g_cam_yaw) * cosf(g_cam_pitch);
+        cam.target[1] = g_cam_y + sinf(g_cam_pitch);
+        cam.target[2] = g_cam_z + cosf(g_cam_yaw) * cosf(g_cam_pitch);
+        cam.up[0]=0; cam.up[1]=1; cam.up[2]=0;
+        cam.fov_y_deg = 60.0f; cam.aspect = aspect; cam.znear = 0.01f; cam.zfar = 20.0f;
+        xdklevel::render_scene(g_xscene, cam, cfg_.width, cfg_.height);
+    } else {
+        glViewport(0,0,cfg_.width,cfg_.height);
+        glEnable(GL_DEPTH_TEST); glDepthFunc(GL_LEQUAL); glDepthMask(GL_TRUE);
+        glDisable(GL_BLEND); glDisable(GL_SCISSOR_TEST); glDisable(GL_CULL_FACE);
+        glColorMask(GL_TRUE,GL_TRUE,GL_TRUE,GL_TRUE);
+        glUniform2f(glGetUniformLocation(0,"pixel_offset"),0.0f,0.0f);
+        glUniform1f(glGetUniformLocation(0,"fog_enable"),0.0f);
+        glUniform3f(glGetUniformLocation(0,"fog_colour"),0.0f,0.0f,0.0f);
+        glUniform1f(glGetUniformLocation(0,"alpha_test"),0.0f);
+        glUniform1f(glGetUniformLocation(0,"alpha_ref"),0.0f);
+        glUniform1f(glGetUniformLocation(0,"alpha_keep_failing"),0.0f);
+        glUniform1i(glGetUniformLocation(0,"tex_T0"),0);
+        glClearColor(0.10f,0.12f,0.20f,1.0f); glClearDepth(1.0);
+        glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
+        for (size_t mi=0; mi<g_world.items.size(); mi++) {
+            const bool isSky = g_world.items[mi].sky;
+            if (isSky) glDepthMask(GL_FALSE);
+            draw_item_transformed(g_world.items[mi], g_cam_x, g_cam_y, g_cam_z, g_cam_yaw, g_cam_pitch, aspect);
+            if (isSky) glDepthMask(GL_TRUE);
+        }
     }
 
     /* HUD */
@@ -435,7 +471,8 @@ void App::frame(float /*dt*/) {
     glEnable(GL_BLEND);
     glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
     char hud[128];
-    sprintf(hud, "LEVEL %02d  ITEMS %u", g_world.level, (unsigned)g_world.items.size());
+    unsigned itemCount = g_use_xscene ? (unsigned)g_xscene.items.size() : (unsigned)g_world.items.size();
+    sprintf(hud, "LEVEL %02d  ITEMS %u", g_selected_level, itemCount);
     xdkfont::draw_text(20, 20, 2.0f, 1.0f, 1.0f, 0.6f, 1.0f, hud, cfg_.width, cfg_.height);
     xdkfont::draw_text(20, 42, 1.5f, 0.8f, 0.8f, 0.8f, 1.0f, "LS:MOVE RS:LOOK  DPAD:LEVEL  START:TITLE  B:RESET CAM", cfg_.width, cfg_.height);
     glDisable(GL_BLEND);
