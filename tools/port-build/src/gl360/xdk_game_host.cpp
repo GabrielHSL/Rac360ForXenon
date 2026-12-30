@@ -37,6 +37,28 @@ static bool has_level_data(const Config& cfg, int level) {
     return file_exists(p);
 }
 
+static void probe_game_data(const Config& cfg) {
+    /* Report presence of key data needed for original boot/title runtime. */
+    const char* root = cfg.game_root ? cfg.game_root : "game:\\rac1\\pal";
+    char p[256]; char msg[256];
+    sprintf(p, "%s\\level_00\\manifest.json", root);
+    sprintf(msg, "xdkgame: level_00 manifest: %s", file_exists(p) ? "yes" : "no");
+    xdklog::write(msg);
+    sprintf(p, "%s\\level_00\\terrain.glb", root);
+    sprintf(msg, "xdkgame: level_00 terrain: %s", file_exists(p) ? "yes" : "no");
+    xdklog::write(msg);
+    sprintf(p, "game:\\movies\\start_movies_alt_0.omv");
+    sprintf(msg, "xdkgame: intro movie0: %s", file_exists(p) ? "yes" : "no");
+    xdklog::write(msg);
+    /* Original game runtime inputs (future): boot elf/overlays/wad extracted data */
+    sprintf(p, "game:\\rac1\\pal\\boot.bin");
+    sprintf(msg, "xdkgame: boot.bin: %s", file_exists(p) ? "yes" : "no");
+    xdklog::write(msg);
+    sprintf(p, "game:\\rac1\\pal\\wad\\manifest.json");
+    sprintf(msg, "xdkgame: wad manifest: %s", file_exists(p) ? "yes" : "no");
+    xdklog::write(msg);
+}
+
 bool init(const Config& cfg) {
     g_cfg = cfg;
     memset(&g_status, 0, sizeof(g_status));
@@ -65,6 +87,7 @@ bool init(const Config& cfg) {
         xdklog::write("xdkgame: no boot movies, going to title");
     }
 
+    probe_game_data(g_cfg);
     if (has_level_data(g_cfg, g_cfg.boot_level)) {
         char m[128]; sprintf(m, "xdkgame: level_%02d data present", g_cfg.boot_level);
         xdklog::write(m);
