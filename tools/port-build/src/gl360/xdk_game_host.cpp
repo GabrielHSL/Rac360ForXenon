@@ -28,7 +28,11 @@ bool init(const Config& cfg) {
      *   PAL uses disc_table_g.alt[level] (a,b), stops audio, play_mpeg_movie, resets display.
      * - transition/intro loop calls start_level(): out/work/rac1-decomp/src/game/ui/transition.c
      *   (cycles levels when game_mode==0 after timeout).
-     * - Next: identify title/menu game_mode/state and required overlays/assets.
+     * - game_mode (D_0015F6E8) observed states:
+     *   0 = intro/title overlay (draws intro overlay, pad press -> enter_main_menu())
+     *   3 = menu system (update_menu_system)
+     *   4 = freeze (update_mode_freeze)
+     * - Next: map enter_main_menu()/menu init and required overlays/assets/data.
      * - load decomp/game modules for R&C1 PAL boot/title
      * - init guest memory windows and disc/data IO
      * - enter game boot state (start_level / title flow)

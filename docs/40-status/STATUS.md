@@ -10,7 +10,7 @@ Atualizado em: **2026-12-19**
 - **Última tarefa concluída:** boot XDK/D3D9 entra direto nos filmes reais de abertura PAL (`start_movies_alt_0..3.omv`); playback de filme mais seguro (áudio em chunks, sem recriar VBO por frame); menu limpo sem branding de debug. XEX buildado; deploy FTP tentado (console offline no momento).
 - **Pacote console (Hdd1):** `/Hdd1/Jogos/OpenRAC - Ratchet & Clank (PAL)/` com `default.xex`, `movies/start_movies_alt_0..3.omv`, `rac1/pal/level_00/`.
 - **Bloqueio principal (pedido do usuário):** título/menu ORIGINAL do R&C1 vem da lógica/runtime do jogo (não do shell/host frontend). `port/` é C++20; XDK é C++03/VS2010. Estratégia aprovada: portar/integrar fatia mínima do runtime do jogo (C do decomp + adapters C++03) para XDK+D3D9.
-- **Próxima tarefa exata (J6b/J6c):** mapear fluxo de boot/title no decomp R&C1 PAL (`start_level`/bmain + loop/title state), definir símbolos/overlays necessários e criar esqueleto `xdk_game_host` (C++03) ligado a `xdk_guest_mem`/`xdk_disc_io`/`xdk_draw_bridge`/`d3d9_gl`.
+- **Próxima tarefa exata (J6b/J6c):** mapear `enter_main_menu()`/init do menu/title no decomp R&C1 PAL e definir overlays/assets/módulos mínimos; depois implementar bootstrap real no `xdk_game_host` (guest mem + disc/io + tick) para reproduzir o fluxo intro/title original no XDK+D3D9.
 
 ## Progresso por marco (%)
 
@@ -35,7 +35,7 @@ Atualizado em: **2026-12-19**
 | J3 Mundo/level_00 | 35% | Loader manifest+render existe; falta fluxo real/spawn/gameplay |
 | J4 Pipeline de dados | 45% | `prepare_xdk_*` + layout; falta automação completa/mais níveis |
 | J5 Gameplay mínimo | 5% | Somente câmera livre |
-| J6 Runtime original do jogo (boot/title/menu) | 10% | Plano aprovado, mapeamento inicial do decomp iniciado |
+| J6 Runtime original do jogo (boot/title/menu) | 15% | Plano aprovado; mapeado boot (`start_level`, transition) e `game_mode` 0/3/4; skeleton `xdk_game_host` wired no build XDK |
 | J7 Conteúdo completo | 0% | Não iniciado |
 
 ## Resumo
