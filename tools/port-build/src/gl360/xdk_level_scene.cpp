@@ -6,7 +6,9 @@
 #include "xdk_placements.h"
 #include <stdio.h>
 #include <string.h>
+#include <stdlib.h>
 #include <math.h>
+#include <map>
 
 namespace xdklevel {
 using namespace openrac::gl;
@@ -96,33 +98,185 @@ static void append_dir_glbs(const std::string& dir, size_t limit, std::vector<st
     for (size_t i=0;i<files.size() && i<limit;i++) out.push_back(files[i]);
 }
 
+struct Manifest {
+    std::string terrain;
+    std::string sky_mesh;
+    std::map<int, std::string> tie_mesh;
+    std::map<int, std::string> shrub_mesh;
+    std::map<int, std::string> moby_mesh;
+    bool loaded;
+    Manifest(): loaded(false) {}
+};
+
+static bool read_text_file(const char* path, std::string& out) {
+    std::vector<unsigned char> bytes;
+    if (!xdkfs::read_all(path, bytes)) return false;
+    out.assign((const char*)&bytes[0], bytes.size());
+    return true;
+}
+
+static const char* skip_ws(const char* p){ while(p && *p && (unsigned char)*p<=32) p++; return p; }
+
+static bool parse_json_string(const char*& p, std::string& out) {
+    p = skip_ws(p);
+    if (!p || *p != '"') return false;
+    p++;
+    out.clear();
+    while (*p && *p != '"') {
+        if (*p == '\\' && p[1]) { p++; out.push_back(*p++); }
+        else out.push_back(*p++);
+    }
+    if (*p != '"') return false;
+    p++;
+    return true;
+}
+
+static const char* find_key_pos(const std::string& s, const char* key) {
+    std::string pat = std::string("\"") + key + "\"";
+    return strstr(s.c_str(), pat.c_str());
+}
+
+static bool parse_string_field(const std::string& s, const char* key, std::string& out) {
+    const char* p = find_key_pos(s, key);
+    if (!p) return false;
+    p = strchr(p, ':'); if (!p) return false; p++;
+    return parse_json_string(p, out);
+}
+
+/* Parse "sky": { ... "mesh": "..." ... } */
+static bool parse_sky_mesh(const std::string& s, std::string& out) {
+    const char* p = find_key_pos(s, "sky");
+    if (!p) return false;
+    p = strchr(p, ':'); if (!p) return false; p++;
+    p = skip_ws(p);
+    if (!p || *p != '{') return false;
+    const char* end = strchr(p, '}');
+    if (!end) return false;
+    std::string obj(p, end - p + 1);
+    return parse_string_field(obj, "mesh", out);
+}
+
+/* Parse class map: "tie": { "2020": { "mesh": "ties/tie_2020.glb" }, ... } */
+static void parse_class_map(const std::string& obj, std::map<int,std::string>& out) {
+    const char* p = obj.c_str();
+    while (*p) {
+        const char* q = strchr(p, '"');
+        if (!q) break;
+        const char* keyStart = q+1;
+        const char* keyEnd = strchr(keyStart, '"');
+        if (!keyEnd) break;
+        std::string key(keyStart, keyEnd - keyStart);
+        p = keyEnd + 1;
+        p = skip_ws(p);
+        if (*p != ':') continue;
+        p++; p = skip_ws(p);
+        if (*p != '{') continue;
+        /* find matching brace for this object */
+        int depth = 0; const char* objStart = p;
+        while (*p) {
+            if (*p == '{') depth++;
+            else if (*p == '}') { depth--; if (depth == 0) { p++; break; } }
+            else if (*p == '"') { p++; while(*p && *p!='"'){ if(*p=='\\'&&p[1]) p++; p++; } }
+            if (*p) p++;
+        }
+        std::string valObj(objStart, p - objStart);
+        char* e=NULL; long id = strtol(key.c_str(), &e, 10);
+        if (e && *e == 0) {
+            std::string mesh;
+            if (parse_string_field(valObj, "mesh", mesh) && !mesh.empty()) {
+                out[(int)id] = mesh;
+            }
+        }
+        /* p already advanced */
+    }
+}
+
+static bool parse_manifest(const std::string& ldir, Manifest& m) {
+    std::string text;
+    if (!read_text_file((ldir + "\\manifest.json").c_str(), text)) return false;
+    m.loaded = true;
+    parse_string_field(text, "terrain", m.terrain);
+    parse_sky_mesh(text, m.sky_mesh);
+    /* locate classes block */
+    const char* classes = find_key_pos(text, "classes");
+    if (classes) {
+        const char* p = strchr(classes, ':'); if (p) p++; p = skip_ws(p);
+        if (p && *p == '{') {
+            /* extract sub-objects for tie/shrub/moby */
+            const char* kinds[3] = {"tie","shrub","moby"};
+            std::map<int,std::string>* maps[3] = {&m.tie_mesh, &m.shrub_mesh, &m.moby_mesh};
+            for (int k=0;k<3;k++) {
+                const char* kp = find_key_pos(std::string(p), kinds[k]);
+                if (!kp) continue;
+                kp = strchr(kp, ':'); if (!kp) continue; kp++; kp = skip_ws(kp);
+                if (!kp || *kp != '{') continue;
+                int depth=0; const char* os=kp;
+                while(*kp){ if(*kp=='{')depth++; else if(*kp=='}'){depth--; if(depth==0){kp++; break;}} else if(*kp=='"'){kp++; while(*kp && *kp!='"'){ if(*kp=='\\'&&kp[1]) kp++; kp++; }} if(*kp) kp++; }
+                std::string obj(os, kp-os);
+                parse_class_map(obj, *maps[k]);
+            }
+        }
+    }
+    char msg[256]; sprintf(msg, "xdklevel: manifest terrain=%s sky=%s ties=%u shrubs=%u mobys=%u",
+        m.terrain.c_str(), m.sky_mesh.c_str(), (unsigned)m.tie_mesh.size(), (unsigned)m.shrub_mesh.size(), (unsigned)m.moby_mesh.size());
+    xdklog::write(msg);
+    return true;
+}
+
+static std::string resolve_mesh_path(const std::string& ldir, const char* subdir, int cls, const std::map<int,std::string>* class_map) {
+    if (class_map) {
+        std::map<int,std::string>::const_iterator it = class_map->find(cls);
+        if (it != class_map->end() && !it->second.empty()) return ldir + "\\" + it->second;
+    }
+    char clsname[64]; sprintf(clsname, "%d.glb", cls);
+    return ldir + "\\" + subdir + "\\" + clsname;
+}
+
 static void load_instanced_dir(const std::string& ldir, const char* subdir,
-                               const std::vector<Placement>& placements, size_t limit,
+                               const std::vector<Placement>& placements, size_t /*limit*/,
+                               const std::map<int,std::string>* class_map,
                                float tcx,float tcy,float tcz,float tsc,
                                const LoadLimits& limits, Scene& out) {
-    (void)limit;
-    std::vector<std::string> mfiles = xdkfs::list_files((ldir + "\\" + subdir).c_str(), ".glb");
+    std::vector<std::string> mfiles;
+    if (!class_map || class_map->empty())
+        mfiles = xdkfs::list_files((ldir + "\\" + subdir).c_str(), ".glb");
     if (!placements.empty()) {
         for(size_t pidx=0;pidx<placements.size() && out.items.size() < limits.max_total_items; pidx++) {
-            char clsname[64]; sprintf(clsname, "%d.glb", placements[pidx].cls);
-            std::string mpath = ldir + "\\" + subdir + "\\" + clsname;
+            std::string mpath = resolve_mesh_path(ldir, subdir, placements[pidx].cls, class_map);
             gltf360::Mesh m; char merr[128]; merr[0]=0;
             if (!gltf360::load_first_mesh(mpath.c_str(), m, merr, sizeof(merr))) {
-                if (mfiles.empty()) continue;
-                mpath = mfiles[pidx % mfiles.size()];
-                if (!gltf360::load_first_mesh(mpath.c_str(), m, merr, sizeof(merr))) continue;
+                /* fallback: try <cls>.glb */
+                char clsname[64]; sprintf(clsname, "%d.glb", placements[pidx].cls);
+                mpath = ldir + "\\" + subdir + "\\" + clsname;
+                if (!gltf360::load_first_mesh(mpath.c_str(), m, merr, sizeof(merr))) {
+                    if (mfiles.empty()) continue;
+                    mpath = mfiles[pidx % mfiles.size()];
+                    if (!gltf360::load_first_mesh(mpath.c_str(), m, merr, sizeof(merr))) continue;
+                }
             }
             DrawItem it; build_item(m, tcx,tcy,tcz,tsc, false, it);
             mat_mul(out.frame, placements[pidx].matrix, it.model);
             if(!it.verts.empty() && !it.indices.empty()) out.items.push_back(it);
         }
     } else {
-        for(size_t i=0;i<mfiles.size() && out.items.size() < limits.max_total_items;i++) {
-            gltf360::Mesh m; char merr[128]; merr[0]=0;
-            if(!gltf360::load_first_mesh(mfiles[i].c_str(), m, merr, sizeof(merr))) continue;
-            DrawItem it; build_item(m, tcx,tcy,tcz,tsc, false, it);
-            memcpy(it.model, out.frame, sizeof(it.model));
-            if(!it.verts.empty() && !it.indices.empty()) out.items.push_back(it);
+        /* no placements: load from manifest class map or directory */
+        if (class_map && !class_map->empty()) {
+            for (std::map<int,std::string>::const_iterator itc = class_map->begin(); itc != class_map->end() && out.items.size() < limits.max_total_items; ++itc) {
+                std::string mpath = ldir + "\\" + itc->second;
+                gltf360::Mesh m; char merr[128]; merr[0]=0;
+                if(!gltf360::load_first_mesh(mpath.c_str(), m, merr, sizeof(merr))) continue;
+                DrawItem it; build_item(m, tcx,tcy,tcz,tsc, false, it);
+                memcpy(it.model, out.frame, sizeof(it.model));
+                if(!it.verts.empty() && !it.indices.empty()) out.items.push_back(it);
+            }
+        } else {
+            for(size_t i=0;i<mfiles.size() && out.items.size() < limits.max_total_items;i++) {
+                gltf360::Mesh m; char merr[128]; merr[0]=0;
+                if(!gltf360::load_first_mesh(mfiles[i].c_str(), m, merr, sizeof(merr))) continue;
+                DrawItem it; build_item(m, tcx,tcy,tcz,tsc, false, it);
+                memcpy(it.model, out.frame, sizeof(it.model));
+                if(!it.verts.empty() && !it.indices.empty()) out.items.push_back(it);
+            }
         }
     }
 }
@@ -134,8 +288,11 @@ bool load_level_ex(const char* region_dir, int level_index, Scene& out, const Lo
     if (!base.empty()) { char c=base[base.size()-1]; if(c!='\\' && c!='/') base += "\\"; }
     std::string ldir = base + levelName;
 
+    Manifest manifest;
+    parse_manifest(ldir, manifest);
+
     gltf360::Mesh terrain; char terrErr[256]; terrErr[0]=0;
-    std::string terrainPath = ldir + "\\terrain.glb";
+    std::string terrainPath = ldir + "\\" + (manifest.terrain.empty() ? std::string("terrain.glb") : manifest.terrain);
     if (!gltf360::load_first_mesh(terrainPath.c_str(), terrain, terrErr, sizeof(terrErr))) {
         set_err(err,errsz,terrErr[0]?terrErr:"terrain load failed");
         return false;
@@ -151,7 +308,8 @@ bool load_level_ex(const char* region_dir, int level_index, Scene& out, const Lo
     build_frame_matrix(tcx,tcy,tcz,tsc, out.frame);
 
     load_one(terrainPath, tcx,tcy,tcz,tsc, true, out);
-    load_one(ldir + "\\sky.glb", tcx,tcy,tcz,tsc, true, out);
+    std::string skyPath = ldir + "\\" + (manifest.sky_mesh.empty() ? std::string("sky.glb") : manifest.sky_mesh);
+    load_one(skyPath, tcx,tcy,tcz,tsc, true, out);
 
     std::vector<std::string> files;
     append_dir_glbs(ldir + "\\tfrags", limits.max_tfrags, files);
@@ -163,9 +321,9 @@ bool load_level_ex(const char* region_dir, int level_index, Scene& out, const Lo
         LevelPlacements pl2;
         if (load_placements((ldir + "\\instances.json").c_str(), pl2)) pl = pl2;
     }
-    load_instanced_dir(ldir, "ties", pl.ties, limits.max_ties, tcx,tcy,tcz,tsc, limits, out);
-    load_instanced_dir(ldir, "shrubs", pl.shrubs, limits.max_shrubs, tcx,tcy,tcz,tsc, limits, out);
-    load_instanced_dir(ldir, "mobys", pl.mobys, limits.max_mobys, tcx,tcy,tcz,tsc, limits, out);
+    load_instanced_dir(ldir, "ties", pl.ties, limits.max_ties, manifest.loaded ? &manifest.tie_mesh : NULL, tcx,tcy,tcz,tsc, limits, out);
+    load_instanced_dir(ldir, "shrubs", pl.shrubs, limits.max_shrubs, manifest.loaded ? &manifest.shrub_mesh : NULL, tcx,tcy,tcz,tsc, limits, out);
+    load_instanced_dir(ldir, "mobys", pl.mobys, limits.max_mobys, manifest.loaded ? &manifest.moby_mesh : NULL, tcx,tcy,tcz,tsc, limits, out);
 
     char msg[256]; sprintf(msg, "xdklevel: loaded %s items=%u (limits t=%u ti=%u s=%u m=%u max=%u)", levelName, (unsigned)out.items.size(),
         (unsigned)limits.max_tfrags,(unsigned)limits.max_ties,(unsigned)limits.max_shrubs,(unsigned)limits.max_mobys,(unsigned)limits.max_total_items);

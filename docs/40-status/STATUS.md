@@ -7,8 +7,8 @@ Atualizado em: **2026-12-19**
 - **Direção (2026-12-29):** migração completa para **D3D9/XDK** (lane XDK+Wine, C++03). xsdk/libxenon passa a legado a ser descontinuado. Sem smokes como meta; sem envio para console/teste; desenvolvimento contínuo por tarefas.
 - **Roadmap ativo (técnico):** `docs/30-roadmap/ROADMAP-D3D9.md`.
 - **Roadmap de produto (até XEX jogável):** `docs/30-roadmap/ROADMAP-JOGAVEL-XEX.md`.
-- **Última tarefa concluída:** J2 parcial — title sem auto-load por timeout (espera input A/START). J1 parcial mantém intro PAL real + script de movies. Layout `game:\` documentado (`docs/10-arquitetura/LAYOUT-GAME-XDK.md`).
-- **Próxima tarefa (J4):** completar pipeline ISO->pasta `game:\` para XDK: ligar export real de níveis GLB/placements (port/export) ao `tools/prepare_xdk_game.py` e validar montagem de `level_00` PAL (sem commitar assets). Depois J3 (spawn/movimento do herói).
+- **Última tarefa concluída:** J4a/J3-prep — `xdk_level_scene` lê `manifest.json` do export OpenRAC (terrain/sky.mesh/classes->mesh por class id; fallback legado). Build XDK OK (`openrac_d3d9/default_d3d9.xex`). Pasta local `out/game/` montada com `level_00` PAL exportado existente + filmes OMV2 PAL (não versionada).
+- **Próxima tarefa (J3):** validar boot/menu/load do `level_00` no console (quando solicitado) e ajustar spawn/câmera/escala/movimento para gameplay mínimo; depois ampliar pipeline J4 para outros níveis/export automatizado.
 - **Próxima tarefa exata (D5.1b continuação — decoder PSS no XDK):**
   1. Terminar adaptação C++03/VS2010 de `movie360/*` (vlc/mpeg2/movie restantes: optional/span/unique_ptr/shared_ptr/auto/range-for/array).
   2. Integrar decoder ao `xdk_movie` (abrir PSS real) e compilar no XDK.
