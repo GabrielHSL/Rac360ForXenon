@@ -16,6 +16,14 @@ static bool g_inited = false;
 static void* g_guest_ram = NULL;
 static uint32_t g_guest_ram_size = 32 * 1024 * 1024;
 
+static void add_module(const char* name, unsigned int addr, unsigned int size, bool loaded) {
+    if (g_status.module_count >= 8) return;
+    ModuleInfo& m = g_status.modules[g_status.module_count++];
+    memset(&m, 0, sizeof(m));
+    strncpy(m.name, name ? name : "?", sizeof(m.name)-1);
+    m.guest_addr = addr; m.size = size; m.loaded = loaded;
+}
+
 static void set_state(int s) { g_status.boot_state = s; }
 
 static bool file_exists(const char* path) {
@@ -175,6 +183,7 @@ static bool load_elf32_to_guest(const char* path) {
     free(buf);
     sprintf(msg, "xdkgame: ELF loaded segments=%d", loaded);
     xdklog::write(msg);
+    if (loaded > 0) add_module(path, entry, (unsigned int)sz, true);
     return loaded > 0;
 }
 
@@ -200,6 +209,7 @@ bool load_blob_to_guest(const char* path, unsigned int guest_addr, unsigned int*
     if (out_size) *out_size = (unsigned int)sz;
     char msg[256]; sprintf(msg, "xdkgame: loaded blob %s -> 0x%08X (%ld bytes)", path, guest_addr, sz);
     xdklog::write(msg);
+    add_module(path, guest_addr, (unsigned int)sz, true);
     return true;
 }
 

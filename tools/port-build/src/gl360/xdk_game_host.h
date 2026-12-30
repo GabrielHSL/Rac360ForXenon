@@ -21,12 +21,21 @@ enum BootState {
     BOOT_ERROR
 };
 
+struct ModuleInfo {
+    char name[64];
+    unsigned int guest_addr;
+    unsigned int size;
+    bool loaded;
+};
+
 struct Status {
     bool game_logic_running;
     bool title_ready;
     int current_level;
     int boot_state; /* BootState */
-    Status() : game_logic_running(false), title_ready(false), current_level(-1), boot_state(BOOT_INIT) {}
+    unsigned int module_count;
+    ModuleInfo modules[8];
+    Status() : game_logic_running(false), title_ready(false), current_level(-1), boot_state(BOOT_INIT), module_count(0) {}
 };
 
 bool init(const Config& cfg);
