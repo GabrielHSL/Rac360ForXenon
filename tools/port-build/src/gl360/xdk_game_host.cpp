@@ -32,7 +32,8 @@ bool init(const Config& cfg) {
      *   0 = intro/title overlay (draws intro overlay, pad press -> enter_main_menu())
      *   3 = menu system (update_menu_system)
      *   4 = freeze (update_mode_freeze)
-     * - Next: map enter_main_menu()/menu init and required overlays/assets/data.
+     * - enter_main_menu() (game/ui/pause.c): sets game_mode=3, menu_system.state=0x2D.
+     * - Next: map menu state 0x2D handlers/assets/overlays and required init chain.
      * - load decomp/game modules for R&C1 PAL boot/title
      * - init guest memory windows and disc/data IO
      * - enter game boot state (start_level / title flow)
