@@ -7,8 +7,8 @@ Atualizado em: **2026-12-19**
 - **Direção (2026-12-29):** migração completa para **D3D9/XDK** (lane XDK+Wine, C++03). xsdk/libxenon passa a legado a ser descontinuado. Sem smokes como meta; sem envio para console/teste; desenvolvimento contínuo por tarefas.
 - **Roadmap ativo (técnico):** `docs/30-roadmap/ROADMAP-D3D9.md`.
 - **Roadmap de produto (até XEX jogável):** `docs/30-roadmap/ROADMAP-JOGAVEL-XEX.md`.
-- **Última tarefa concluída:** D5.1b/J1 parcial — sequência intro PAL real (`start_movies_alt_0..3`) no app; OMV2 real (ISO) com vídeo+áudio; skip de intro inteiro; fallback PSS áudio-only. Roadmap "XEX jogável" criado (`docs/30-roadmap/ROADMAP-JOGAVEL-XEX.md`). Script `tools/prepare_xdk_movies.py` prepara `game:\movies\start_movies_alt_*.omv` a partir da ISO PAL.
-- **Próxima tarefa (J2):** title/menu sem auto-load por padrão (modo normal), "New Game"/Level Select claro, manter auto-load só por config/debug; depois J4 (pipeline ISO -> pasta `game:\` completa).
+- **Última tarefa concluída:** J2 parcial — title sem auto-load por timeout (espera input A/START). J1 parcial mantém intro PAL real + script de movies. Layout `game:\` documentado (`docs/10-arquitetura/LAYOUT-GAME-XDK.md`).
+- **Próxima tarefa (J4):** pipeline reproduzível ISO->pasta `game:\` (níveis/texturas/movies) para o runtime XDK, reaproveitando tools existentes (`ingest_iso.py`/extract/export do port) e validando um nível real (level_00).
 - **Próxima tarefa exata (D5.1b continuação — decoder PSS no XDK):**
   1. Terminar adaptação C++03/VS2010 de `movie360/*` (vlc/mpeg2/movie restantes: optional/span/unique_ptr/shared_ptr/auto/range-for/array).
   2. Integrar decoder ao `xdk_movie` (abrir PSS real) e compilar no XDK.
