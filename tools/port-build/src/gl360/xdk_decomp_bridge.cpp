@@ -7,6 +7,7 @@
 /* Minimal global state (guest-mirrored subset). */
 int32_t g_game_mode = 0;
 struct MenuSystemState menu_system;
+struct MenuPageMin g_pause_menu_start_page = { 2 };
 
 /* Adapted from R&C1 PAL decomp: game/ui/pause.c enter_main_menu()
  * Original:
@@ -55,22 +56,47 @@ void decomp_boot_tick_intro(int pad_pressed) {
  * We mirror the state transition; rendering/assets are handled by XDK adapters. */
 void decomp_initialize_menu_preview_scene(void) {
     menu_system.state = 2;
+    menu_system.current = &g_pause_menu_start_page;
+    menu_system.next = &g_pause_menu_start_page;
     menu_system.close_request = 0;
     menu_system.unk10 = 0;
+    menu_system.timer = 0;
     hw_stub_vsync();
     xdklog::write("decomp: initialize_menu_preview_scene() => state=2 (stubbed assets)");
 }
 
 /* Adapted subset from pause.c update_menu_system().
- * Real function handles many states; here we keep the title-entry path:
- * - increments update_count
- * - for state 0/0x2D triggers menu preview init
- */
+ * Handles title-entry and basic page-switch states (stubbed assets/handlers). */
 void decomp_update_menu_system(int /*pad_pressed*/) {
     menu_system.update_count++;
     if (menu_system.update_count > 0x7D00) menu_system.update_count = 0x7D00;
 
     if (menu_system.state == 0 || menu_system.state == 0x2D) {
         decomp_initialize_menu_preview_scene();
+        return;
+    }
+
+    if (menu_system.state == 1) {
+        /* page switch timer */
+        if (menu_system.timer > 0) menu_system.timer--;
+        if (menu_system.timer == 0 && menu_system.next) {
+            menu_system.current = menu_system.next;
+            menu_system.next = 0;
+            menu_system.state = menu_system.current->state;
+            /* real decomp would call enter handlers for screens */
+        }
+        return;
+    }
+
+    if (menu_system.next != 0 && menu_system.current != 0) {
+        /* real decomp would play sound + call leave handlers + animate */
+        if (menu_system.current == menu_system.next) {
+            menu_system.next = 0;
+        } else {
+            /* begin page leave; simplified: switch immediately */
+            menu_system.current = menu_system.next;
+            menu_system.next = 0;
+            menu_system.state = menu_system.current->state;
+        }
     }
 }

@@ -11,6 +11,9 @@ extern "C" {
 
 /* Mapped globals (subset, from decomp pause.c/bmain.c). */
 extern int32_t g_game_mode;
+struct MenuPageMin { int32_t state; };
+struct MenuScreenMin { void (*enter)(void*); void (*leave)(void*); void (*update)(void*); };
+
 struct MenuSystemState {
     int32_t state;
     int32_t close_request;
@@ -18,8 +21,12 @@ struct MenuSystemState {
     int32_t update_count;
     int32_t unk13C;
     int32_t unk140;
+    int32_t timer;
+    struct MenuPageMin* current;
+    struct MenuPageMin* next;
 };
 extern struct MenuSystemState menu_system;
+extern struct MenuPageMin g_pause_menu_start_page;
 
 /* Adapted decomp entry points. */
 void decomp_enter_main_menu(void); /* game/ui/pause.c:enter_main_menu */
