@@ -204,6 +204,7 @@ void native_enter_main_menu() {
 
 void native_new_game(int level) {
     if (!g_inited) return;
+    decomp_start_level(level);
     g_status.current_level = level;
     g_status.boot_state = BOOT_INGAME;
     char msg[128]; sprintf(msg, "xdkgame: native_new_game level=%d", level);

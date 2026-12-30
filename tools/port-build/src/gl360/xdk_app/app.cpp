@@ -481,10 +481,11 @@ void App::frame(float /*dt*/) {
     glDisable(GL_DEPTH_TEST);
     glEnable(GL_BLEND);
     glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
-    char hud[128];
+    char hud[160];
     unsigned itemCount = g_use_xscene ? (unsigned)g_xscene.items.size() : (unsigned)g_world.items.size();
-    sprintf(hud, "LEVEL %02d  ITEMS %u", g_selected_level, itemCount);
-    xdkfont::draw_text(20, 20, 2.0f, 1.0f, 1.0f, 0.6f, 1.0f, hud, cfg_.width, cfg_.height);
+    const xdkgame::Status& gs = xdkgame::status();
+    sprintf(hud, "LEVEL %02d ITEMS %u  GM=%d MS=%d", g_selected_level, itemCount, (int)gs.boot_state, (int)gs.module_count);
+    xdkfont::draw_text(20, 20, 1.8f, 1.0f, 1.0f, 0.6f, 1.0f, hud, cfg_.width, cfg_.height);
     xdkfont::draw_text(20, 42, 1.5f, 0.8f, 0.8f, 0.8f, 1.0f, "LS:MOVE RS:LOOK  DPAD:LEVEL  START:TITLE  B:RESET CAM", cfg_.width, cfg_.height);
     glDisable(GL_BLEND);
 
