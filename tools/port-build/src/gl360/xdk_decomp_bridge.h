@@ -16,6 +16,8 @@ extern struct MenuSystemMin menu_system_min;
 
 /* Adapted decomp entry points. */
 void decomp_enter_main_menu(void); /* game/ui/pause.c:enter_main_menu */
+void decomp_start_level(int level); /* game/system/bmain.c:start_level (state subset) */
+void decomp_boot_tick_intro(int pad_pressed); /* transition.c intro path subset */
 
 #ifdef __cplusplus
 }
