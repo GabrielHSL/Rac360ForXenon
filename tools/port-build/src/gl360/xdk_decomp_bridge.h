@@ -26,6 +26,7 @@ void decomp_enter_main_menu(void); /* game/ui/pause.c:enter_main_menu */
 void decomp_start_level(int level); /* game/system/bmain.c:start_level (state subset) */
 void decomp_boot_tick_intro(int pad_pressed); /* transition.c intro path subset */
 void decomp_update_menu_system(int pad_pressed); /* pause.c subset for state 0/0x2D */
+void decomp_initialize_menu_preview_scene(void); /* pause.c subset (state transition) */
 
 #ifdef __cplusplus
 }

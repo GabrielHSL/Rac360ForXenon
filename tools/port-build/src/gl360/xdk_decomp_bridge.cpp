@@ -1,4 +1,5 @@
 #include "xdk_decomp_bridge.h"
+#include "xdk_decomp_hw.h"
 #include "xdk_log.h"
 #include <string.h>
 #include <stdio.h>
@@ -49,20 +50,27 @@ void decomp_boot_tick_intro(int pad_pressed) {
     }
 }
 
+/* Adapted subset from pause.c initialize_menu_preview_scene() (PAL).
+ * Original sets state=2, current/next page, allocates buffers, creates preview mobys.
+ * We mirror the state transition; rendering/assets are handled by XDK adapters. */
+void decomp_initialize_menu_preview_scene(void) {
+    menu_system.state = 2;
+    menu_system.close_request = 0;
+    menu_system.unk10 = 0;
+    hw_stub_vsync();
+    xdklog::write("decomp: initialize_menu_preview_scene() => state=2 (stubbed assets)");
+}
+
 /* Adapted subset from pause.c update_menu_system().
  * Real function handles many states; here we keep the title-entry path:
  * - increments update_count
- * - for state 0/0x2D triggers menu preview init (stubbed)
+ * - for state 0/0x2D triggers menu preview init
  */
 void decomp_update_menu_system(int /*pad_pressed*/) {
     menu_system.update_count++;
     if (menu_system.update_count > 0x7D00) menu_system.update_count = 0x7D00;
 
     if (menu_system.state == 0 || menu_system.state == 0x2D) {
-        /* Original: initialize_menu_preview_scene_r();
-         * Stub: mark initialized/title-ready. */
-        if (menu_system.state == 0x2D) {
-            /* stay in title/menu state; real UI draw handled by game draw path later */
-        }
+        decomp_initialize_menu_preview_scene();
     }
 }
