@@ -569,10 +569,10 @@ static void draw_title_screen(const Config& cfg, int frame_no) {
     xdkfont::draw_text(80, 170, 2.0f, 0.9f, 0.9f, 0.9f, 1.0f, "Ratchet & Clank - D3D9/XDK Runtime", cfg.width, cfg.height);
 
     char line[128];
-    sprintf(line, "Level: %02d", g_selected_level);
-    xdkfont::draw_text(80, 260, 2.5f, 0.7f, 0.9f, 1.0f, 1.0f, line, cfg.width, cfg.height);
-    xdkfont::draw_text(80, 300, 1.8f, 0.7f, 0.7f, 0.7f, 1.0f, "DPAD LEFT/RIGHT: select level", cfg.width, cfg.height);
-    xdkfont::draw_text(80, 330, 1.8f, 0.7f, 0.7f, 0.7f, 1.0f, "A / START: load level", cfg.width, cfg.height);
+    sprintf(line, "Selected level: %02d", g_selected_level);
+    xdkfont::draw_text(80, 250, 2.5f, 0.7f, 0.9f, 1.0f, 1.0f, line, cfg.width, cfg.height);
+    xdkfont::draw_text(80, 295, 1.8f, 0.8f, 0.8f, 0.8f, 1.0f, "New Game: Level 00   |   Level Select: DPAD LEFT/RIGHT", cfg.width, cfg.height);
+    xdkfont::draw_text(80, 330, 1.9f, 0.9f, 0.9f, 0.6f, 1.0f, "Press A / START to play", cfg.width, cfg.height);
     xdkfont::draw_text(80, 360, 1.8f, 0.7f, 0.7f, 0.7f, 1.0f, "B (in game): reset camera to hero", cfg.width, cfg.height);
     xdkfont::draw_text(80, 390, 1.8f, 0.7f, 0.7f, 0.7f, 1.0f, "START (in game): back to title", cfg.width, cfg.height);
 
