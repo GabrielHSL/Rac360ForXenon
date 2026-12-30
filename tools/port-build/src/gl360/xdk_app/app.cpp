@@ -627,11 +627,7 @@ void App::run() {
         } else if (g_state == STATE_TITLE) {
             draw_title_screen(cfg_, frame_no);
             g_state_frames++;
-            /* Auto-load after 8s as safety fallback (no input / console test). */
-            if (g_state_frames > 480) {
-                g_state = STATE_LOADING;
-                g_state_frames = 0;
-            }
+            /* No auto-load in normal mode; wait for user input (A/START). */
         } else if (g_state == STATE_LOADING) {
             present_loading_frame(cfg_, 0.05f, 0.08f, 0.15f);
             char msg[64]; sprintf(msg, "xdkapp: loading level %d", g_selected_level); logmsg(msg);
