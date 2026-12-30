@@ -1,0 +1,30 @@
+#pragma once
+// J6: minimal XDK game-host bridge (C++03).
+// Goal: run original R&C1 boot/title flow (game logic) on XDK+D3D9 lane.
+// This is a skeleton; real game tick/draw wiring is incremental.
+#include <stdint.h>
+
+namespace xdkgame {
+
+struct Config {
+    const char* game_root;   // e.g. "game:\\rac1\\pal"
+    const char* region;      // "pal"/"ntsc"
+    int boot_level;
+    Config() : game_root("game:\\rac1\\pal"), region("pal"), boot_level(0) {}
+};
+
+struct Status {
+    bool game_logic_running;
+    bool title_ready;
+    int current_level;
+    Status() : game_logic_running(false), title_ready(false), current_level(-1) {}
+};
+
+bool init(const Config& cfg);
+void shutdown();
+void tick(float dt_sec);
+/* Draw current game frame via D3D9 bridge. Returns false if nothing drawn. */
+bool draw(int fb_w, int fb_h);
+const Status& status();
+
+} // namespace xdkgame

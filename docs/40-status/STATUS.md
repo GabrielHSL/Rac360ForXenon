@@ -4,20 +4,39 @@ Atualizado em: **2026-12-19**
 
 ## Handoff (retomar daqui)
 
-- **Direção (2026-12-29):** migração completa para **D3D9/XDK** (lane XDK+Wine, C++03). xsdk/libxenon passa a legado a ser descontinuado. Sem smokes como meta; sem envio para console/teste; desenvolvimento contínuo por tarefas.
-- **Roadmap ativo (técnico):** `docs/30-roadmap/ROADMAP-D3D9.md`.
-- **Roadmap de produto (até XEX jogável):** `docs/30-roadmap/ROADMAP-JOGAVEL-XEX.md`.
-- **Última tarefa concluída:** J4a/J3-prep — loader manifesto OpenRAC no XDK + `xdk_app` usa esse caminho (default `game:\rac1\pal`, level_00). Build XDK OK.
-- **XEX completo para 1º teste no console (pacote local montado):** `out/game/default.xex` + `out/game/movies/start_movies_alt_0..3.omv` + `out/game/rac1/pal/level_00/` (não versionado). Fluxo esperado: splash→intro PAL (skip A/START/B)→title (A/START carrega)→level_00.
-- **Ressalvas conhecidas:** gameplay/herói completo não implementado (câmera livre); validação real depende do console; outros níveis não empacotados.
-- **Próxima tarefa exata (D5.1b continuação — decoder PSS no XDK):**
-  1. Terminar adaptação C++03/VS2010 de `movie360/*` (vlc/mpeg2/movie restantes: optional/span/unique_ptr/shared_ptr/auto/range-for/array).
-  2. Integrar decoder ao `xdk_movie` (abrir PSS real) e compilar no XDK.
-  3. Ajustar intro para tocar PSS/filmes oficiais em ordem com XAudio2+skip.
-  4. Compilar alvo XDK.
-  5. Ao concluir: marcar D5.1, atualizar STATUS e seguir para **D5.2 (menu/input/save)**.
-- **Regra de continuidade:** ao terminar cada tarefa, atualizar roadmap + STATUS com a próxima tarefa exata e seguir sem aguardar aprovação.
-- **Estado técnico:** `d3d9_gl`/loaders/runtime modules XDK compilam; port completo ainda não compila no VS2010 (C++20). `xdk_app` é harness legado (não produto).
+- **Direção (2026-12-29):** migração completa para **D3D9/XDK** (lane XDK+Wine, C++03). xsdk/libxenon legado. Sem smokes como meta; sem envio para console/teste até atingir critério real de boot.
+- **Roadmap técnico:** `docs/30-roadmap/ROADMAP-D3D9.md`.
+- **Roadmap de produto (XEX jogável):** `docs/30-roadmap/ROADMAP-JOGAVEL-XEX.md`.
+- **Última tarefa concluída:** boot XDK/D3D9 entra direto nos filmes reais de abertura PAL (`start_movies_alt_0..3.omv`); playback de filme mais seguro (áudio em chunks, sem recriar VBO por frame); menu limpo sem branding de debug. XEX buildado; deploy FTP tentado (console offline no momento).
+- **Pacote console (Hdd1):** `/Hdd1/Jogos/OpenRAC - Ratchet & Clank (PAL)/` com `default.xex`, `movies/start_movies_alt_0..3.omv`, `rac1/pal/level_00/`.
+- **Bloqueio principal (pedido do usuário):** título/menu ORIGINAL do R&C1 vem da lógica/runtime do jogo (não do shell/host frontend). `port/` é C++20; XDK é C++03/VS2010. Estratégia aprovada: portar/integrar fatia mínima do runtime do jogo (C do decomp + adapters C++03) para XDK+D3D9.
+- **Próxima tarefa exata (J6b/J6c):** mapear fluxo de boot/title no decomp R&C1 PAL (`start_level`/bmain + loop/title state), definir símbolos/overlays necessários e criar esqueleto `xdk_game_host` (C++03) ligado a `xdk_guest_mem`/`xdk_disc_io`/`xdk_draw_bridge`/`d3d9_gl`.
+
+## Progresso por marco (%)
+
+| Marco | % | Estado |
+|---|---:|---|
+| M0 Estrutura/referências/ambiente | 100% | Concluído |
+| M1 Fontes do jogo consolidadas | 100% | Concluído |
+| M2 Arquitetura aprovada | 100% | Concluído |
+| M3 Ingestão de ISO | 100% | Concluído |
+| M4 Matching ISO↔decomp↔assets | 100% | Concluído |
+| M5 Extração de assets/overlays | 60% | TOC bruto extraído; falta tipagem completa |
+| M6 Build de validação da decomp | 100% | Concluído |
+| M7 Contrato de plataforma/runtime 360 | 100% | Concluído |
+| M8 Endianness/conversores | 70% | M8.1/M8.2 feitos; falta validação nível no console |
+| M9 Float PS2 | 40% | camada `ps2float` + testes; uso no port pendente |
+| M10 Spike de renderização | 100% | Concluído (XDK+D3D9 é caminho ativo) |
+| M11 Renderer do mundo | 45% | scene/loader XDK parcial; falta integração completa/runtime real |
+| M12-M20 | 0% | Não iniciados |
+| J0 Bootstrap XDK | 100% | Concluído |
+| J1 Intro/vídeos reais | 60% | OMV2 PAL real toca no XDK; PSS-direct/MPEG2 XDK pendente |
+| J2 Menu/input | 35% | Menu placeholder funcional; menu original do jogo pendente |
+| J3 Mundo/level_00 | 35% | Loader manifest+render existe; falta fluxo real/spawn/gameplay |
+| J4 Pipeline de dados | 45% | `prepare_xdk_*` + layout; falta automação completa/mais níveis |
+| J5 Gameplay mínimo | 5% | Somente câmera livre |
+| J6 Runtime original do jogo (boot/title/menu) | 10% | Plano aprovado, mapeamento inicial do decomp iniciado |
+| J7 Conteúdo completo | 0% | Não iniciado |
 
 ## Resumo
 
