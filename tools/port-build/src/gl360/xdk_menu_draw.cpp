@@ -1,6 +1,7 @@
 #include "xdk_menu_draw.h"
 #include "xdk_decomp_bridge.h"
 #include "xdk_font.h"
+#include "xdk_texture.h"
 #include "renderer/gl/gl.h"
 #include <stdio.h>
 #include <math.h>
@@ -8,10 +9,51 @@
 namespace xdkmenu {
 using namespace openrac::gl;
 
+static GLuint g_planet_tex = 0;
+static bool g_planet_tried = false;
+
+static void draw_tex_quad(GLuint tex, float x0,float y0,float x1,float y1, float a, int fb_w,int fb_h) {
+    if (!tex) return;
+    /* normalized to clip space */
+    float nx0 = (x0/(float)fb_w)*2.0f - 1.0f;
+    float nx1 = (x1/(float)fb_w)*2.0f - 1.0f;
+    float ny0 = 1.0f - (y0/(float)fb_h)*2.0f;
+    float ny1 = 1.0f - (y1/(float)fb_h)*2.0f;
+    float v[] = {
+        nx0,ny0,0, 0,0,0, 1,1,1,a,
+        nx1,ny0,0, 1,0,0, 1,1,1,a,
+        nx1,ny1,0, 1,1,0, 1,1,1,a,
+        nx0,ny1,0, 0,1,0, 1,1,1,a,
+    };
+    unsigned short idx[] = {0,1,2,0,2,3};
+    GLuint vb=0,eb=0; glGenBuffers(1,&vb); glGenBuffers(1,&eb);
+    glBindBuffer(GL_ARRAY_BUFFER,vb); glBufferData(GL_ARRAY_BUFFER,(GLsizeiptr)sizeof(v),v,GL_DYNAMIC_DRAW);
+    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER,eb); glBufferData(GL_ELEMENT_ARRAY_BUFFER,(GLsizeiptr)sizeof(idx),idx,GL_DYNAMIC_DRAW);
+    const GLsizei stride = 10*sizeof(float);
+    glEnableVertexAttribArray(0); glVertexAttribPointer(0,3,GL_FLOAT,GL_FALSE,stride,(const void*)0);
+    glEnableVertexAttribArray(1); glVertexAttribPointer(1,3,GL_FLOAT,GL_FALSE,stride,(const void*)(3*sizeof(float)));
+    glEnableVertexAttribArray(2); glVertexAttribPointer(2,4,GL_FLOAT,GL_FALSE,stride,(const void*)(6*sizeof(float)));
+    glBindTexture(GL_TEXTURE_2D, tex);
+    glUniform1f(glGetUniformLocation(0,"textured"),1.0f);
+    glUniform1f(glGetUniformLocation(0,"tcc"),1.0f);
+    glUniform1f(glGetUniformLocation(0,"tfx"),0.0f);
+    glUniform1f(glGetUniformLocation(0,"tex_alpha_scale"),1.0f);
+    glDrawElements(GL_TRIANGLES,6,GL_UNSIGNED_SHORT,(const void*)0);
+    glDeleteBuffers(1,&vb); glDeleteBuffers(1,&eb);
+}
+
 void draw_from_decomp_state(int fb_w, int fb_h) {
     glDisable(GL_DEPTH_TEST);
     glEnable(GL_BLEND);
     glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+
+    if (!g_planet_tried) {
+        g_planet_tried = true;
+        g_planet_tex = xdktex::load_png_rgba("game:\\rac1\\pal\\ui\\planet_00.png", 0, 0);
+    }
+    if (g_planet_tex) {
+        draw_tex_quad(g_planet_tex, (float)fb_w - 360.0f, 120.0f, (float)fb_w - 60.0f, 420.0f, 0.85f, fb_w, fb_h);
+    }
 
     if (g_game_mode == 0) {
         /* Intro/title overlay state (decomp mode 0): prompt */
