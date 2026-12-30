@@ -35,7 +35,7 @@ Atualizado em: **2026-12-19**
 | J3 Mundo/level_00 | 35% | Loader manifest+render existe; falta fluxo real/spawn/gameplay |
 | J4 Pipeline de dados | 45% | `prepare_xdk_*` + layout; falta automação completa/mais níveis |
 | J5 Gameplay mínimo | 5% | Somente câmera livre |
-| J6 Runtime original do jogo (boot/title/menu) | 58% | Fluxo boot/title mapeado; bridge decomp XDK (Fase A) com `enter_main_menu/start_level/boot_tick_intro` adaptados; host wired+guest RAM+ELF32 loader+tabela módulos+tick stub; app com título sobre fundo 3D real. Execução/handlers completos do jogo ainda pendentes. |
+| J6 Runtime original do jogo (boot/title/menu) | 60% | Fase A/B em progresso: bridge decomp XDK com `MenuSystem`+`enter_main_menu`+`start_level`+`boot_tick_intro`+`update_menu_system` (subsets adaptados) ligado ao host; guest RAM/ELF32/módulos; título com fundo 3D real. Handlers/desenho original completo ainda pendente. |
 | J7 Conteúdo completo | 0% | Não iniciado |
 
 ## Resumo
