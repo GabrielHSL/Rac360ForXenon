@@ -11,6 +11,8 @@ using namespace openrac::gl;
 
 static GLuint g_planet_tex = 0;
 static bool g_planet_tried = false;
+static GLuint g_panel_tex = 0;
+static bool g_panel_tried = false;
 
 static void draw_tex_quad(GLuint tex, float x0,float y0,float x1,float y1, float a, int fb_w,int fb_h) {
     if (!tex) return;
@@ -51,8 +53,15 @@ void draw_from_decomp_state(int fb_w, int fb_h) {
         g_planet_tried = true;
         g_planet_tex = xdktex::load_png_rgba("game:\\rac1\\pal\\ui\\planet_00.png", 0, 0);
     }
+    if (!g_panel_tried) {
+        g_panel_tried = true;
+        g_panel_tex = xdktex::load_png_rgba("game:\\rac1\\pal\\ui\\mission_00.png", 0, 0);
+    }
     if (g_planet_tex) {
         draw_tex_quad(g_planet_tex, (float)fb_w - 360.0f, 120.0f, (float)fb_w - 60.0f, 420.0f, 0.85f, fb_w, fb_h);
+    }
+    if (g_panel_tex) {
+        draw_tex_quad(g_panel_tex, 760.0f, 450.0f, 1180.0f, 660.0f, 0.75f, fb_w, fb_h);
     }
 
     if (g_game_mode == 0) {
