@@ -10,7 +10,7 @@ Atualizado em: **2026-12-19**
 - **Última tarefa concluída:** boot XDK/D3D9 entra direto nos filmes reais de abertura PAL (`start_movies_alt_0..3.omv`); playback de filme mais seguro (áudio em chunks, sem recriar VBO por frame); menu limpo sem branding de debug. XEX buildado; deploy FTP tentado (console offline no momento).
 - **Pacote console (Hdd1):** `/Hdd1/Jogos/OpenRAC - Ratchet & Clank (PAL)/` com `default.xex`, `movies/start_movies_alt_0..3.omv`, `rac1/pal/level_00/`.
 - **Bloqueio principal (pedido do usuário):** título/menu ORIGINAL do R&C1 vem da lógica/runtime do jogo (não do shell/host frontend). `port/` é C++20; XDK é C++03/VS2010. Estratégia aprovada: portar/integrar fatia mínima do runtime do jogo (C do decomp + adapters C++03) para XDK+D3D9.
-- **Próxima tarefa exata (J6h):** carregar overlays/IRX reais por tabela (PAL), adicionar stub de dispatch/tick guest (sem execução MIPS real) e conectar boot/title ao host para substituir shell; depois definir estratégia de execução do jogo (recomp/interpreter/híbrido) para título original.
+- **Próxima tarefa exata (J6h):** carregar overlays/IRX reais por tabela (PAL) e mapear pontos de entrada; definir/implementar estratégia de execução guest (recomp estático/híbrido/interpreter mínimo) para rodar caminho boot/title real no XDK+D3D9.
 
 ## Progresso por marco (%)
 
@@ -35,7 +35,7 @@ Atualizado em: **2026-12-19**
 | J3 Mundo/level_00 | 35% | Loader manifest+render existe; falta fluxo real/spawn/gameplay |
 | J4 Pipeline de dados | 45% | `prepare_xdk_*` + layout; falta automação completa/mais níveis |
 | J5 Gameplay mínimo | 5% | Somente câmera livre |
-| J6 Runtime original do jogo (boot/title/menu) | 50% | Fluxo boot/title mapeado no decomp (start_level/transition/game_mode 0/3/4/enter_main_menu/state 0x2D); host XDK wired+boot-state+probe+guest RAM 32MB+loader de blobs+loader ELF32 (SCES_509.16)+tabela de módulos; app com fundo 3D real do level_00 no título. Execução real da lógica MIPS do jogo ainda pendente. |
+| J6 Runtime original do jogo (boot/title/menu) | 53% | Fluxo boot/title mapeado no decomp; host XDK wired+boot-state+probe+guest RAM 32MB+loader ELF32 (entry/PC rastreados)+tabela de módulos+parse SYSTEM.CNF+stub de tick guest; título com fundo 3D real do `level_00`. Execução real da lógica MIPS do jogo ainda pendente. |
 | J7 Conteúdo completo | 0% | Não iniciado |
 
 ## Resumo

@@ -48,6 +48,22 @@ static bool has_level_data(const Config& cfg, int level) {
     return file_exists(p);
 }
 
+static bool read_system_cnf_boot(const char* cnf_path, char* out, int outsz) {
+    if (!out || outsz <= 0) return false; out[0]=0;
+    FILE* f = fopen(cnf_path, "rb"); if (!f) return false;
+    char buf[512]; size_t n = fread(buf,1,sizeof(buf)-1,f); fclose(f); buf[n]=0;
+    /* look for BOOT2 = cdrom0:\SCES_509.16;1 */
+    char* p = strstr(buf, "BOOT2"); if (!p) p = strstr(buf, "BOOT"); if (!p) return false;
+    char* colon = strchr(p, '\\'); if (!colon) colon = strchr(p, ':');
+    if (!colon) return false;
+    /* find file name after last backslash/colon */
+    char* name = colon;
+    for (char* q=colon; *q && *q!=';' && *q!='\r' && *q!='\n'; q++) { if (*q=='\\' || *q==':') name = q+1; }
+    int i=0; while (name[i] && name[i]!=';' && name[i]!='\r' && name[i]!='\n' && i < outsz-1) { out[i]=name[i]; i++; }
+    out[i]=0;
+    return i>0;
+}
+
 static void probe_game_data(const Config& cfg) {
     /* Report presence of key data needed for original boot/title runtime. */
     const char* root = cfg.game_root ? cfg.game_root : "game:\\rac1\\pal";
@@ -61,6 +77,11 @@ static void probe_game_data(const Config& cfg) {
     sprintf(p, "game:\\movies\\start_movies_alt_0.omv");
     sprintf(msg, "xdkgame: intro movie0: %s", file_exists(p) ? "yes" : "no");
     xdklog::write(msg);
+    {
+        char bootname[64]; bootname[0]=0;
+        const char* cnfs[] = {"game:\\rac1\\pal\\SYSTEM.CNF","game:\\rac1\\pal\\boot\\SYSTEM.CNF","game:\\iso_data\\rac1\\SYSTEM.CNF",NULL};
+        for(int i=0; cnfs[i]; i++) { if (read_system_cnf_boot(cnfs[i], bootname, sizeof(bootname))) { sprintf(msg, "xdkgame: SYSTEM.CNF boot=%s", bootname); xdklog::write(msg); break; } }
+    }
     /* Original game runtime inputs (future): boot elf/overlays/wad extracted data */
     sprintf(p, "game:\\rac1\\pal\\boot.bin");
     sprintf(msg, "xdkgame: boot.bin: %s", file_exists(p) ? "yes" : "no");
@@ -121,10 +142,20 @@ void shutdown() {
     g_status.game_logic_running = false;
 }
 
+static unsigned int g_guest_ticks = 0;
+
+static void step_guest_stub() {
+    /* J6h: real MIPS/EE execution not wired yet.
+     * When wired, this will dispatch guest PC (recomp/interpreter/hybrid). */
+    g_guest_ticks++;
+}
+
 void tick(float /*dt_sec*/) {
     if (!g_inited) return;
-    /* J6 TODO: step original game loop tick.
-     * For now, boot state is advanced by xdk_app when movies/title/level transitions happen. */
+    if (g_status.game_logic_running && g_status.guest_pc != 0) {
+        step_guest_stub();
+    }
+    /* Boot state is currently advanced by xdk_app notifications; original game loop will own this later. */
 }
 
 bool draw(int /*fb_w*/, int /*fb_h*/) {
@@ -183,7 +214,11 @@ static bool load_elf32_to_guest(const char* path) {
     free(buf);
     sprintf(msg, "xdkgame: ELF loaded segments=%d", loaded);
     xdklog::write(msg);
-    if (loaded > 0) add_module(path, entry, (unsigned int)sz, true);
+    if (loaded > 0) {
+        add_module(path, entry, (unsigned int)sz, true);
+        g_status.guest_entry = entry;
+        g_status.guest_pc = entry;
+    }
     return loaded > 0;
 }
 

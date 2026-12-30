@@ -35,7 +35,9 @@ struct Status {
     int boot_state; /* BootState */
     unsigned int module_count;
     ModuleInfo modules[8];
-    Status() : game_logic_running(false), title_ready(false), current_level(-1), boot_state(BOOT_INIT), module_count(0) {}
+    unsigned int guest_entry;
+    unsigned int guest_pc;
+    Status() : game_logic_running(false), title_ready(false), current_level(-1), boot_state(BOOT_INIT), module_count(0), guest_entry(0), guest_pc(0) {}
 };
 
 bool init(const Config& cfg);
