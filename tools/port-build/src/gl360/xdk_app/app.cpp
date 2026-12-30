@@ -633,16 +633,17 @@ static void draw_title_screen(const Config& cfg, int frame_no) {
 
 void App::run() {
     logmsg("xdkapp: run");
-    g_state = STATE_SPLASH;
+    /* Go straight to real intro movies (opening). */
+    g_state = STATE_INTRO;
     g_state_frames = 0;
     g_selected_level = cfg_.start_level;
     int frame_no = 0;
     while (running_) {
         handle_input();
         if (g_state == STATE_BOOT || g_state == STATE_SPLASH) {
+            /* Fallback only (normally unused). */
             draw_boot_screen(cfg_, g_state_frames);
             g_state_frames++;
-            /* Short boot screen, then go to real intro movies. */
             xdkinput::PadState pad; xdkinput::poll(0, pad);
             bool skip = pad.connected && (pad.buttons & (xdkinput::PAD_A | xdkinput::PAD_START | xdkinput::PAD_B));
             if (g_state_frames > 120 || skip) {
