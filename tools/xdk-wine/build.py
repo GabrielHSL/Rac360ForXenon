@@ -387,6 +387,7 @@ def build_openrac_d3d9(builder, sample_dir, out_dir):
         gl360 / "xdk_platform.cpp",
         gl360 / "xdk_guest_mem.cpp",
         gl360 / "xdk_disc_io.cpp",
+        gl360 / "xdk_game_host.cpp",
         gl360 / "xdk_level_scene.cpp",
         gl360 / "xdk_movie.cpp",
         gl360 / "movie360" / "pss_demux.cpp",

@@ -23,7 +23,12 @@ bool init(const Config& cfg) {
             g_cfg.region ? g_cfg.region : "(null)",
             g_cfg.boot_level);
     xdklog::write(msg);
-    /* J6 TODO:
+    /* J6 TODO (mapped from decomp):
+     * - start_level(): out/work/rac1-decomp/src/game/system/bmain.c
+     *   PAL uses disc_table_g.alt[level] (a,b), stops audio, play_mpeg_movie, resets display.
+     * - transition/intro loop calls start_level(): out/work/rac1-decomp/src/game/ui/transition.c
+     *   (cycles levels when game_mode==0 after timeout).
+     * - Next: identify title/menu game_mode/state and required overlays/assets.
      * - load decomp/game modules for R&C1 PAL boot/title
      * - init guest memory windows and disc/data IO
      * - enter game boot state (start_level / title flow)
