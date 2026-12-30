@@ -10,7 +10,7 @@ Atualizado em: **2026-12-19**
 - **Última tarefa concluída:** boot XDK/D3D9 entra direto nos filmes reais de abertura PAL (`start_movies_alt_0..3.omv`); playback de filme mais seguro (áudio em chunks, sem recriar VBO por frame); menu limpo sem branding de debug. XEX buildado; deploy FTP tentado (console offline no momento).
 - **Pacote console (Hdd1):** `/Hdd1/Jogos/OpenRAC - Ratchet & Clank (PAL)/` com `default.xex`, `movies/start_movies_alt_0..3.omv`, `rac1/pal/level_00/`.
 - **Bloqueio principal (pedido do usuário):** título/menu ORIGINAL do R&C1 vem da lógica/runtime do jogo (não do shell/host frontend). `port/` é C++20; XDK é C++03/VS2010. Estratégia aprovada: portar/integrar fatia mínima do runtime do jogo (C do decomp + adapters C++03) para XDK+D3D9.
-- **Próxima tarefa exata (Fase A/B):** expandir `xdk_decomp_bridge` (globals/struct menu_system real, update_menu_system subset, stubs hw) e ligar boot_tick_intro/start_level ao fluxo do host; depois carregar overlays/IRX PAL por tabela.
+- **Próxima tarefa exata (Fase B/C):** implementar stubs hw com side effects úteis (pad->boot_tick_intro, fade/sound), mapear/implementar subset de menu page handlers/draw para state 2/0x2D, e carregar overlay/asset table PAL no host.
 
 ## Progresso por marco (%)
 
@@ -35,7 +35,7 @@ Atualizado em: **2026-12-19**
 | J3 Mundo/level_00 | 35% | Loader manifest+render existe; falta fluxo real/spawn/gameplay |
 | J4 Pipeline de dados | 45% | `prepare_xdk_*` + layout; falta automação completa/mais níveis |
 | J5 Gameplay mínimo | 5% | Somente câmera livre |
-| J6 Runtime original do jogo (boot/title/menu) | 60% | Fase A/B em progresso: bridge decomp XDK com `MenuSystem`+`enter_main_menu`+`start_level`+`boot_tick_intro`+`update_menu_system` (subsets adaptados) ligado ao host; guest RAM/ELF32/módulos; título com fundo 3D real. Handlers/desenho original completo ainda pendente. |
+| J6 Runtime original do jogo (boot/title/menu) | 62% | Fase A/B: bridge decomp XDK (enter_main_menu/start_level/boot_tick_intro/update_menu_system/init_menu_preview_scene subsets) + stubs hw XDK + host tick ligado; guest RAM/ELF32/módulos; título com fundo 3D real. Draw/handlers/menu pages reais ainda pendentes. |
 | J7 Conteúdo completo | 0% | Não iniciado |
 
 ## Resumo
