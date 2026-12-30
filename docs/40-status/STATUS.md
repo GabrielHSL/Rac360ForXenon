@@ -5,8 +5,10 @@ Atualizado em: **2026-12-19**
 ## Handoff (retomar daqui)
 
 - **Direção (2026-12-29):** migração completa para **D3D9/XDK** (lane XDK+Wine, C++03). xsdk/libxenon passa a legado a ser descontinuado. Sem smokes como meta; sem envio para console/teste; desenvolvimento contínuo por tarefas.
-- **Roadmap ativo:** `docs/30-roadmap/ROADMAP-D3D9.md`.
-- **Última tarefa concluída:** D5.1b (parcial, refs confirmadas) — PAL `start_movies_alt` confirmado (`bmain.c:start_level`). `xdk_app` prioriza `start_movies_alt_0..3` (.omv antes de .pss). `xdk_movie`: OMV2 OK; PSS demux C++03 + decode ADPCM áudio funciona (fallback áudio-only, vídeo preto até MPEG2). Build XDK OK.
+- **Roadmap ativo (técnico):** `docs/30-roadmap/ROADMAP-D3D9.md`.
+- **Roadmap de produto (até XEX jogável):** `docs/30-roadmap/ROADMAP-JOGAVEL-XEX.md`.
+- **Última tarefa concluída:** D5.1b/J1 parcial — sequência intro PAL real (`start_movies_alt_0..3`) no app; OMV2 real (ISO) com vídeo+áudio; skip de intro inteiro; fallback PSS áudio-only. Roadmap "XEX jogável" criado (`docs/30-roadmap/ROADMAP-JOGAVEL-XEX.md`). Script `tools/prepare_xdk_movies.py` prepara `game:\movies\start_movies_alt_*.omv` a partir da ISO PAL.
+- **Próxima tarefa (J2):** title/menu sem auto-load por padrão (modo normal), "New Game"/Level Select claro, manter auto-load só por config/debug; depois J4 (pipeline ISO -> pasta `game:\` completa).
 - **Próxima tarefa exata (D5.1b continuação — decoder PSS no XDK):**
   1. Terminar adaptação C++03/VS2010 de `movie360/*` (vlc/mpeg2/movie restantes: optional/span/unique_ptr/shared_ptr/auto/range-for/array).
   2. Integrar decoder ao `xdk_movie` (abrir PSS real) e compilar no XDK.
