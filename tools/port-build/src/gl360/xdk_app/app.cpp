@@ -409,6 +409,7 @@ void App::handle_input() {
 
     if (g_state == STATE_BOOT || g_state == STATE_SPLASH || g_state == STATE_INTRO) {
         if (a || start) {
+            xdkgame::native_enter_main_menu();
             g_state = STATE_TITLE;
             g_state_frames = 0;
         }
@@ -416,6 +417,7 @@ void App::handle_input() {
         if (right) g_selected_level++;
         if (left) { if (g_selected_level>0) g_selected_level--; }
         if (a || start) {
+            xdkgame::native_new_game(g_selected_level);
             g_state = STATE_LOADING;
             g_state_frames = 0;
         }
@@ -683,6 +685,7 @@ void App::run() {
                 if (!played_any) logmsg("xdkapp: no intro movies found (skipping)");
             }
             xdkgame::notify_movies_done();
+            xdkgame::native_enter_main_menu();
             g_state = STATE_TITLE;
             g_state_frames = 0;
             logmsg("xdkapp: state -> TITLE");

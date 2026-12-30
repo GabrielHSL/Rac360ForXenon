@@ -150,12 +150,24 @@ static void step_guest_stub() {
     g_guest_ticks++;
 }
 
+/* Native mirror of mapped decomp flow (hybrid path):
+ * game_mode 0 intro/title overlay -> enter_main_menu() => game_mode 3 state 0x2D.
+ */
+static void step_native_boot() {
+    if (g_status.boot_state == BOOT_INIT) {
+        g_status.boot_state = has_movies(g_cfg) ? BOOT_MOVIES : BOOT_TITLE;
+    }
+    /* MOVIES->TITLE is notified by app when playback ends. */
+    /* TITLE->INGAME is notified by app on New Game; later owned by menu_system state 0x2D. */
+}
+
 void tick(float /*dt_sec*/) {
     if (!g_inited) return;
     if (g_status.game_logic_running && g_status.guest_pc != 0) {
         step_guest_stub();
+    } else {
+        step_native_boot();
     }
-    /* Boot state is currently advanced by xdk_app notifications; original game loop will own this later. */
 }
 
 bool draw(int /*fb_w*/, int /*fb_h*/) {
@@ -169,6 +181,22 @@ const Status& status() { return g_status; }
 void notify_movies_done() { if (g_inited) set_state(BOOT_TITLE); }
 void notify_level_loaded(int level) { if (!g_inited) return; g_status.current_level = level; set_state(BOOT_INGAME); }
 void notify_title() { if (g_inited) set_state(BOOT_TITLE); }
+
+void native_enter_main_menu() {
+    if (!g_inited) return;
+    /* Mirrors decomp enter_main_menu(): g_game_mode=3, menu_system.state=0x2D */
+    g_status.boot_state = BOOT_TITLE;
+    g_status.title_ready = true;
+    xdklog::write("xdkgame: native_enter_main_menu (mode=3 state=0x2D)");
+}
+
+void native_new_game(int level) {
+    if (!g_inited) return;
+    g_status.current_level = level;
+    g_status.boot_state = BOOT_INGAME;
+    char msg[128]; sprintf(msg, "xdkgame: native_new_game level=%d", level);
+    xdklog::write(msg);
+}
 
 static uint16_t rd16le(const unsigned char* p){ return (uint16_t)p[0] | ((uint16_t)p[1]<<8); }
 static uint32_t rd32le(const unsigned char* p){ return (uint32_t)p[0] | ((uint32_t)p[1]<<8) | ((uint32_t)p[2]<<16) | ((uint32_t)p[3]<<24); }

@@ -35,7 +35,7 @@ Atualizado em: **2026-12-19**
 | J3 Mundo/level_00 | 35% | Loader manifest+render existe; falta fluxo real/spawn/gameplay |
 | J4 Pipeline de dados | 45% | `prepare_xdk_*` + layout; falta automação completa/mais níveis |
 | J5 Gameplay mínimo | 5% | Somente câmera livre |
-| J6 Runtime original do jogo (boot/title/menu) | 53% | Fluxo boot/title mapeado no decomp; host XDK wired+boot-state+probe+guest RAM 32MB+loader ELF32 (entry/PC rastreados)+tabela de módulos+parse SYSTEM.CNF+stub de tick guest; título com fundo 3D real do `level_00`. Execução real da lógica MIPS do jogo ainda pendente. |
+| J6 Runtime original do jogo (boot/title/menu) | 55% | Fluxo boot/title mapeado no decomp; host XDK wired+boot-state+probe+guest RAM 32MB+loader ELF32 (entry/PC)+tabela de módulos+SYSTEM.CNF+stub tick+espelho nativo `enter_main_menu/new_game`; app ligado ao host; título com fundo 3D real do `level_00`. Execução real da lógica MIPS do jogo ainda pendente. |
 | J7 Conteúdo completo | 0% | Não iniciado |
 
 ## Resumo

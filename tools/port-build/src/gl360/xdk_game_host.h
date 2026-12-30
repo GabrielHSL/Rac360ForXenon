@@ -56,4 +56,8 @@ void notify_title();
 bool boot_runtime();
 bool load_blob_to_guest(const char* path, unsigned int guest_addr, unsigned int* out_size);
 
+/* Native mirror of decomp menu entry (enter_main_menu: game_mode=3,state=0x2D). */
+void native_enter_main_menu();
+void native_new_game(int level);
+
 } // namespace xdkgame
