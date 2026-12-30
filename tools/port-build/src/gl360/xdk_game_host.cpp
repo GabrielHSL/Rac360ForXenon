@@ -131,6 +131,53 @@ void notify_movies_done() { if (g_inited) set_state(BOOT_TITLE); }
 void notify_level_loaded(int level) { if (!g_inited) return; g_status.current_level = level; set_state(BOOT_INGAME); }
 void notify_title() { if (g_inited) set_state(BOOT_TITLE); }
 
+static uint16_t rd16le(const unsigned char* p){ return (uint16_t)p[0] | ((uint16_t)p[1]<<8); }
+static uint32_t rd32le(const unsigned char* p){ return (uint32_t)p[0] | ((uint32_t)p[1]<<8) | ((uint32_t)p[2]<<16) | ((uint32_t)p[3]<<24); }
+
+static bool load_elf32_to_guest(const char* path) {
+    FILE* f = fopen(path, "rb");
+    if (!f) return false;
+    fseek(f,0,SEEK_END); long sz = ftell(f); fseek(f,0,SEEK_SET);
+    if (sz < 52) { fclose(f); return false; }
+    unsigned char* buf = (unsigned char*)malloc((size_t)sz);
+    if (!buf) { fclose(f); return false; }
+    if (fread(buf,1,(size_t)sz,f)!=(size_t)sz){ free(buf); fclose(f); return false; }
+    fclose(f);
+    if (!(buf[0]==0x7F && buf[1]=='E' && buf[2]=='L' && buf[3]=='F')) { free(buf); return false; }
+    /* ELF32 LE (PS2 MIPS) */
+    uint16_t ehsize = rd16le(buf+0x28);
+    uint16_t phentsize = rd16le(buf+0x2A);
+    uint16_t phnum = rd16le(buf+0x2C);
+    uint32_t entry = rd32le(buf+0x18);
+    char msg[256]; sprintf(msg, "xdkgame: ELF %s entry=0x%08X phnum=%u", path, entry, (unsigned)phnum);
+    xdklog::write(msg);
+    int loaded = 0;
+    for (unsigned i=0;i<phnum;i++) {
+        size_t off = (size_t)ehsize + (size_t)i*(size_t)phentsize;
+        if (off + 32 > (size_t)sz) break;
+        uint32_t type = rd32le(buf+off+0);
+        uint32_t p_offset = rd32le(buf+off+4);
+        uint32_t p_vaddr = rd32le(buf+off+8);
+        uint32_t p_filesz = rd32le(buf+off+16);
+        uint32_t p_memsz = rd32le(buf+off+20);
+        if (type != 1 /*PT_LOAD*/) continue;
+        if (p_offset + p_filesz > (uint32_t)sz) continue;
+        for (uint32_t j=0;j<p_filesz;j++) {
+            xdk_guest_store_u8((xdk_gaddr)(p_vaddr + j), buf[p_offset + j]);
+        }
+        for (uint32_t j=p_filesz;j<p_memsz && j < p_filesz + 0x200000u; j++) {
+            xdk_guest_store_u8((xdk_gaddr)(p_vaddr + j), 0);
+        }
+        loaded++;
+        sprintf(msg, "xdkgame: PT_LOAD vaddr=0x%08X filesz=0x%X memsz=0x%X", p_vaddr, p_filesz, p_memsz);
+        xdklog::write(msg);
+    }
+    free(buf);
+    sprintf(msg, "xdkgame: ELF loaded segments=%d", loaded);
+    xdklog::write(msg);
+    return loaded > 0;
+}
+
 bool load_blob_to_guest(const char* path, unsigned int guest_addr, unsigned int* out_size) {
     if (out_size) *out_size = 0;
     if (!path || !path[0]) return false;
@@ -168,15 +215,27 @@ bool boot_runtime() {
         xdk_guest_map(0x00000000u, g_guest_ram_size, g_guest_ram);
         xdklog::write("xdkgame: guest RAM mapped (32MB)");
     }
-    /* J6h: try loading PAL boot/module blobs if present in package.
-     * These names are placeholders until full ISO/module extraction is wired. */
+    /* J6h: try loading PAL boot/module blobs if present in package. */
     unsigned int sz = 0;
     char p[256];
     const char* root = g_cfg.game_root ? g_cfg.game_root : "game:\\rac1\\pal";
-    sprintf(p, "%s\\boot\\SCES_509.16", root);
-    if (file_exists(p)) load_blob_to_guest(p, 0x00100000u, &sz);
+    const char* elf_paths[] = {
+        "game:\\rac1\\pal\\boot\\SCES_509.16",
+        "game:\\rac1\\pal\\SCES_509.16",
+        "game:\\iso_data\\rac1\\SCES_509.16",
+        "game:\\SCES_509.16",
+        NULL
+    };
+    bool elf_loaded = false;
+    for (int i=0; elf_paths[i] && !elf_loaded; i++) {
+        if (file_exists(elf_paths[i])) {
+            elf_loaded = load_elf32_to_guest(elf_paths[i]);
+            if (!elf_loaded) elf_loaded = load_blob_to_guest(elf_paths[i], 0x00100000u, &sz);
+        }
+    }
     sprintf(p, "%s\\boot.bin", root);
-    if (file_exists(p)) load_blob_to_guest(p, 0x00100000u, &sz);
+    if (!elf_loaded && file_exists(p)) load_blob_to_guest(p, 0x00100000u, &sz);
+    (void)elf_loaded;
 
     g_status.game_logic_running = false; /* real execution not wired yet */
     if (g_status.boot_state == BOOT_INIT) set_state(BOOT_MOVIES);
