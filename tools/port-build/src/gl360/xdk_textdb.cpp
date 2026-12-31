@@ -33,25 +33,40 @@ static const char* known_label(unsigned short text_id) {
     }
 }
 
-static const char* find_in_pairs(unsigned short text_id) {
+static bool is_string_start(const std::vector<unsigned char>& db, unsigned int off) {
+    if (off == 0 || off >= db.size()) return false;
+    unsigned char prev = db[off - 1];
+    /* Accept start-of-string: previous is NUL or control/padding. */
+    return (prev == 0x00 || prev == 0x0A || prev == 0x0D);
+}
+
+static const char* find_in_pairs(unsigned short text_id, unsigned int prefer_section) {
     if (!g_loaded) return NULL;
-    /* PAL all_text: (u32 string_offset, u32 text_id) pairs observed; multi-language sections exist. */
+    /* PAL all_text: (u32 string_offset, u32 text_id) pairs. Same ID repeats per language section. */
     const size_t n = g_db.size();
+    const char* first = NULL;
+    unsigned int match = 0;
     for (size_t i = 0; i + 8 <= n; i += 4) {
         unsigned int off = (unsigned int)g_db[i] | ((unsigned int)g_db[i+1]<<8) | ((unsigned int)g_db[i+2]<<16) | ((unsigned int)g_db[i+3]<<24);
         unsigned int id  = (unsigned int)g_db[i+4] | ((unsigned int)g_db[i+5]<<8) | ((unsigned int)g_db[i+6]<<16) | ((unsigned int)g_db[i+7]<<24);
-        if ((id & 0xFFFFu) == (unsigned int)text_id && off > 0 && off < n) {
-            const char* s = (const char*)&g_db[off];
-            if (s[0] >= 32 && s[0] < 127) return s;
-        }
+        if ((id & 0xFFFFu) != (unsigned int)text_id) continue;
+        if (off <= 0 || off >= n) continue;
+        if (!is_string_start(g_db, off)) continue;
+        const char* s = (const char*)&g_db[off];
+        if (s[0] < 32 || s[0] >= 127) continue;
+        if (match == prefer_section) return s;
+        if (!first) first = s;
+        match++;
     }
-    return NULL;
+    return first;
 }
 
 const char* lookup(unsigned short text_id, const char* fallback) {
+    /* Known start-menu IDs: keep stable labels until section/language mapping is fully verified. */
     const char* k = known_label(text_id);
     if (k) return k;
-    const char* s = find_in_pairs(text_id);
-    return s ? s : fallback;
+    const char* s = find_in_pairs(text_id, 0);
+    if (s) return s;
+    return fallback;
 }
 }
