@@ -44,9 +44,9 @@ static const MenuItemAction g_start_items[] = {
     {"Options",   ACT_OPEN_OPTIONS,0x4EE7, 3}, /* decomp action 3: menu_system.next = page */
 };
 const MenuItemMin g_main_menu_items[] = {
-    {"New Game", 0},
-    {"Load Game", 1},
-    {"Options", 2},
+    {"New Game", 0, 0x4F2A},
+    {"Load Game", 1, 0x4F28},
+    {"Options", 2, 0x4EE7},
 };
 int g_main_menu_item_count = 3;
 int g_main_menu_selected = 0;

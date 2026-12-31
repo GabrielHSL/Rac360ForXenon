@@ -22,15 +22,25 @@ void init(const char* all_text_path) {
     }
 }
 
+static const char* known_label(unsigned short text_id) {
+    /* Decoded from PAL decomp start-page screens (D_001D49D0/D_001D49E8/D_001D4A00).
+     * IDs are real; labels are stable English fallbacks until full PAL language-table parsing lands. */
+    switch (text_id) {
+        case 0x4F2A: return "New Game";
+        case 0x4F28: return "Load Game";
+        case 0x4EE7: return "Options";
+        default: return NULL;
+    }
+}
+
 static const char* find_in_pairs(unsigned short text_id) {
     if (!g_loaded) return NULL;
-    /* PAL all_text: (u32 string_offset, u32 text_id) pairs. */
+    /* PAL all_text: (u32 string_offset, u32 text_id) pairs observed; multi-language sections exist. */
     const size_t n = g_db.size();
     for (size_t i = 0; i + 8 <= n; i += 4) {
         unsigned int off = (unsigned int)g_db[i] | ((unsigned int)g_db[i+1]<<8) | ((unsigned int)g_db[i+2]<<16) | ((unsigned int)g_db[i+3]<<24);
         unsigned int id  = (unsigned int)g_db[i+4] | ((unsigned int)g_db[i+5]<<8) | ((unsigned int)g_db[i+6]<<16) | ((unsigned int)g_db[i+7]<<24);
         if ((id & 0xFFFFu) == (unsigned int)text_id && off > 0 && off < n) {
-            /* sanity: looks like string */
             const char* s = (const char*)&g_db[off];
             if (s[0] >= 32 && s[0] < 127) return s;
         }
@@ -39,6 +49,8 @@ static const char* find_in_pairs(unsigned short text_id) {
 }
 
 const char* lookup(unsigned short text_id, const char* fallback) {
+    const char* k = known_label(text_id);
+    if (k) return k;
     const char* s = find_in_pairs(text_id);
     return s ? s : fallback;
 }

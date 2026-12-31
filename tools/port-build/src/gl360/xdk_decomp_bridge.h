@@ -34,7 +34,7 @@ struct MenuSystemState {
 extern struct MenuSystemState menu_system;
 extern struct MenuPageMin g_pause_menu_start_page;
 
-struct MenuItemMin { const char* label; int id; };
+struct MenuItemMin { const char* label; int id; unsigned short text_id; };
 extern const MenuItemMin g_main_menu_items[];
 extern int g_main_menu_item_count;
 extern int g_main_menu_selected;

@@ -2,6 +2,7 @@
 #include "xdk_decomp_bridge.h"
 #include "xdk_font.h"
 #include "xdk_texture.h"
+#include "xdk_textdb.h"
 #include "renderer/gl/gl.h"
 #include <stdio.h>
 #include <math.h>
@@ -85,7 +86,8 @@ void draw_from_decomp_state(int fb_w, int fb_h) {
                 float y = 300.0f + i*45.0f;
                 char line[96];
                 const bool sel = (i == g_main_menu_selected);
-                sprintf(line, "%s %s", sel ? ">" : " ", g_main_menu_items[i].label);
+                const char* label = xdktextdb::lookup(g_main_menu_items[i].text_id, g_main_menu_items[i].label);
+                sprintf(line, "%s %s", sel ? ">" : " ", label);
                 if (sel) xdkfont::draw_text(180, y, 2.4f, 1.0f, 0.95f, 0.55f, pulse, line, fb_w, fb_h);
                 else     xdkfont::draw_text(180, y, 2.0f, 0.75f, 0.75f, 0.75f, 1.0f, line, fb_w, fb_h);
             }
