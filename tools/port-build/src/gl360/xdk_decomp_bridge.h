@@ -12,7 +12,13 @@ extern "C" {
 /* Mapped globals (subset, from decomp pause.c/bmain.c). */
 extern int32_t g_game_mode;
 struct MenuPageMin { int32_t state; };
-struct MenuScreenMin { void (*enter)(void*); void (*leave)(void*); void (*update)(void*); };
+struct MenuScreenMin {
+    int (*update)(void*);  /* returns action/id */
+    int (*draw)(void*);
+    void (*enter)(void*, int);
+    void (*leave)(void*, int);
+    const char* name;
+};
 
 struct MenuSystemState {
     int32_t state;
