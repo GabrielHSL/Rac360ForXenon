@@ -236,6 +236,8 @@ bool App::init_world(int level) {
     /* Preferred path: manifest-aware loader (OpenRAC export). */
     {
         xdklevel::LoadLimits lim;
+        /* Safe limits (console stability): keep small for now. */
+        lim.max_tfrags = 12; lim.max_ties = 8; lim.max_shrubs = 8; lim.max_mobys = 0; lim.max_total_items = 40;
         char err[256]; err[0]=0;
         if (xdklevel::load_level_ex(cfg_.level_root, level, g_xscene, lim, err, sizeof(err))) {
             g_use_xscene = true;
@@ -723,7 +725,7 @@ void App::run() {
                 init_world(g_selected_level);
                 logmsg("xdkapp: title world init done");
             }
-            bool title3d = false; /* disabled: suspected console hang */
+            bool title3d = true; /* re-enabled with limits */
             if (title3d && g_use_xscene && !g_xscene.items.empty()) {
                 if (g_state_frames == 0) logmsg("xdkapp: title render start");
                 float t = (float)g_state_frames * 0.003f;
