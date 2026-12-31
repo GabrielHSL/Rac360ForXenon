@@ -110,6 +110,11 @@ void draw_from_decomp_state(int fb_w, int fb_h) {
             xdkfont::draw_text(180, 375, 1.7f, 0.85f, 0.85f, 0.85f, 1.0f, l2, fb_w, fb_h);
             xdkfont::draw_text(180, 410, 1.7f, 0.80f, 0.80f, 0.80f, 1.0f, "Region: PAL", fb_w, fb_h);
             xdkfont::draw_text(180, 460, 1.5f, 0.65f, 0.65f, 0.65f, 1.0f, "B / START - Back", fb_w, fb_h);
+        } else if (g_menu_page == MENU_PAGE_NEWGAME) {
+            xdkfont::draw_text(180, 280, 2.2f, 1.0f, 0.95f, 0.55f, 1.0f, "New Game", fb_w, fb_h);
+            xdkfont::draw_text(180, 340, 1.8f, 0.85f, 0.85f, 0.85f, 1.0f, "Start a new adventure?", fb_w, fb_h);
+            xdkfont::draw_text(180, 390, 1.6f, 0.75f, 0.95f, 0.75f, 1.0f, "A / START - Confirm", fb_w, fb_h);
+            xdkfont::draw_text(180, 425, 1.5f, 0.65f, 0.65f, 0.65f, 1.0f, "B - Back", fb_w, fb_h);
         }
         char line[96];
         sprintf(line, "menu state=%ld  (decomp mode 3)", (long)menu_system.state);

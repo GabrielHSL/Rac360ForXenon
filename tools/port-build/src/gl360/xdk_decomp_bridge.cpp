@@ -134,14 +134,17 @@ static int decomp_update_menu_entry_actions_adapted(const MenuInput& in) {
             int act = ACT_NONE;
             if (g_main_menu_selected >= 0 && g_main_menu_selected < 3) act = g_start_items[g_main_menu_selected].action;
             if (act == ACT_NEW_GAME) {
-                g_menu_action_new_game = 1; /* action 6/7 equivalent: close menu + start */
+                /* decomp action 4: mode_freeze_init_r2(3, D_001D5008, 0) -> new game subflow */
+                g_menu_page = MENU_PAGE_NEWGAME;
                 return 0;
             } else if (act == ACT_OPEN_LOAD) {
-                g_menu_page = MENU_PAGE_LOAD; /* action 3: menu_system.next = page */
+                /* decomp action 5: mode_freeze_init_r2(3, D_001D4F80, 0) -> load subflow */
+                g_menu_page = MENU_PAGE_LOAD;
                 decomp_detect_save();
                 return 0;
             } else if (act == ACT_OPEN_OPTIONS) {
-                g_menu_page = MENU_PAGE_OPTIONS; /* action 3 */
+                /* decomp action 3: menu_system.next = D_001D4B08 */
+                g_menu_page = MENU_PAGE_OPTIONS;
                 return 0;
             }
         }
@@ -157,6 +160,12 @@ static int decomp_update_menu_entry_actions_adapted(const MenuInput& in) {
 
     if (g_menu_page == MENU_PAGE_LOAD) {
         if (in.b || in.start) { g_menu_page = MENU_PAGE_MAIN; return -1; } /* back */
+        return 0;
+    }
+
+    if (g_menu_page == MENU_PAGE_NEWGAME) {
+        if (in.a || in.start) { g_menu_action_new_game = 1; return 0; }
+        if (in.b) { g_menu_page = MENU_PAGE_MAIN; return -1; }
         return 0;
     }
     return 0;

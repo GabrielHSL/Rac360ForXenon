@@ -39,7 +39,7 @@ extern const MenuItemMin g_main_menu_items[];
 extern int g_main_menu_item_count;
 extern int g_main_menu_selected;
 
-enum MenuPageId { MENU_PAGE_MAIN=0, MENU_PAGE_LOAD=1, MENU_PAGE_OPTIONS=2 };
+enum MenuPageId { MENU_PAGE_MAIN=0, MENU_PAGE_LOAD=1, MENU_PAGE_OPTIONS=2, MENU_PAGE_NEWGAME=3 };
 extern int g_menu_page;
 extern int g_opt_music;
 extern int g_opt_sfx;
