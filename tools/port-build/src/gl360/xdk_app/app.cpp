@@ -467,7 +467,8 @@ void App::handle_input() {
 
 void App::frame(float /*dt*/) {
     float aspect = (float)cfg_.width / (float)(cfg_.height > 0 ? cfg_.height : 1);
-    if (g_use_xscene) {
+    bool ingame3d = false; /* disabled: console crash in 3D render path */
+    if (ingame3d && g_use_xscene) {
         xdklevel::Camera cam;
         cam.pos[0] = g_cam_x; cam.pos[1] = g_cam_y; cam.pos[2] = g_cam_z;
         cam.target[0] = g_cam_x + sinf(g_cam_yaw) * cosf(g_cam_pitch);
@@ -476,6 +477,13 @@ void App::frame(float /*dt*/) {
         cam.up[0]=0; cam.up[1]=1; cam.up[2]=0;
         cam.fov_y_deg = 60.0f; cam.aspect = aspect; cam.znear = 0.01f; cam.zfar = 20.0f;
         xdklevel::render_scene(g_xscene, cam, cfg_.width, cfg_.height);
+    } else if (g_use_xscene) {
+        /* Safe fallback: no 3D draw (render path crashes on console). */
+        glViewport(0,0,cfg_.width,cfg_.height);
+        glDisable(GL_DEPTH_TEST); glDisable(GL_SCISSOR_TEST);
+        glColorMask(GL_TRUE,GL_TRUE,GL_TRUE,GL_TRUE);
+        glClearColor(0.05f,0.08f,0.12f,1.0f); glClearDepth(1.0);
+        glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
     } else {
         glViewport(0,0,cfg_.width,cfg_.height);
         glEnable(GL_DEPTH_TEST); glDepthFunc(GL_LEQUAL); glDepthMask(GL_TRUE);
@@ -509,6 +517,7 @@ void App::frame(float /*dt*/) {
         sprintf(hud, "LEVEL %02d ITEMS %u  GM=%d MS=%d", g_selected_level, itemCount, (int)gs.boot_state, (int)gs.module_count);
         xdkfont::draw_text(20, 20, 1.8f, 1.0f, 1.0f, 0.6f, 1.0f, hud, cfg_.width, cfg_.height);
         xdkfont::draw_text(20, 42, 1.5f, 0.8f, 0.8f, 0.8f, 1.0f, "LS:MOVE RS:LOOK  DPAD:LEVEL  START:TITLE  B:RESET CAM", cfg_.width, cfg_.height);
+        xdkfont::draw_text(20, 64, 1.2f, 0.95f, 0.55f, 0.25f, 1.0f, "3D world render disabled (console crash) - input/flow active", cfg_.width, cfg_.height);
         glDisable(GL_BLEND);
     }
 
