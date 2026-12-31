@@ -8,6 +8,27 @@
 /* Minimal global state (guest-mirrored subset). */
 int32_t g_game_mode = 0;
 struct MenuSystemState menu_system;
+/* pause_menu_start_page (D_001D4948) screens (from build-sn/data_inc):
+ * [0]=D_001D4A18 update=func_0021BB90(update_menu_entry_actions) draw=func_0021C1B0(render_localized_ui_entry_list)
+ * [1]=D_001CE678 static
+ * [2]=D_001CE678 static
+ * [3]=D_001D4A18 same handlers
+ * [4]=D_001D4A68 update=func_0021BB90 draw=func_0021C1B0
+ * [5]=D_001D4AB8 update=func_0021BB90 draw=func_0021C1B0
+ * Real handlers exist in decomp (pause.c / pause_fixed.s); adapted stubs here keep flow on XDK. */
+static int decomp_update_menu_entry_actions_stub(void*) { return 0; }
+static int decomp_render_localized_ui_entry_list_stub(void*) { return 0; }
+static void decomp_menu_screen_nop(void*, int) {}
+
+static MenuScreenMin g_start_screens[6] = {
+    { decomp_update_menu_entry_actions_stub, decomp_render_localized_ui_entry_list_stub, decomp_menu_screen_nop, decomp_menu_screen_nop, "D_001D4A18/update_menu_entry_actions" },
+    { 0, 0, 0, 0, "D_001CE678/static" },
+    { 0, 0, 0, 0, "D_001CE678/static" },
+    { decomp_update_menu_entry_actions_stub, decomp_render_localized_ui_entry_list_stub, decomp_menu_screen_nop, decomp_menu_screen_nop, "D_001D4A18/update_menu_entry_actions" },
+    { decomp_update_menu_entry_actions_stub, decomp_render_localized_ui_entry_list_stub, decomp_menu_screen_nop, decomp_menu_screen_nop, "D_001D4A68/update_menu_entry_actions" },
+    { decomp_update_menu_entry_actions_stub, decomp_render_localized_ui_entry_list_stub, decomp_menu_screen_nop, decomp_menu_screen_nop, "D_001D4AB8/update_menu_entry_actions" },
+};
+
 struct MenuPageMin g_pause_menu_start_page = { 2 };
 const MenuItemMin g_main_menu_items[] = {
     {"New Game", 0},
