@@ -45,6 +45,8 @@ extern int g_opt_music;
 extern int g_opt_sfx;
 extern int g_save_detected;
 extern int g_menu_action_new_game; /* latched */
+extern int g_freeze_timer;
+extern int g_freeze_kind; /* 0 none, 3=case3 */
 
 void decomp_options_load(void);
 void decomp_options_save(void);

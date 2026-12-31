@@ -55,6 +55,9 @@ int g_opt_music = 1;
 int g_opt_sfx = 1;
 int g_save_detected = 0;
 int g_menu_action_new_game = 0;
+int g_freeze_timer = 0;
+int g_freeze_kind = 0;
+static int g_freeze_action = 0; /* ACT_NEW_GAME / ACT_OPEN_LOAD */
 
 /* Adapted from R&C1 PAL decomp: game/ui/pause.c enter_main_menu()
  * Original:
@@ -134,11 +137,19 @@ static int decomp_update_menu_entry_actions_adapted(const MenuInput& in) {
             int act = ACT_NONE;
             if (g_main_menu_selected >= 0 && g_main_menu_selected < 3) act = g_start_items[g_main_menu_selected].action;
             if (act == ACT_NEW_GAME) {
-                /* decomp action 4: mode_freeze_init_r2(3, D_001D5008, 0) -> new game subflow */
+                /* decomp action 4: mode_freeze_init_r2(3, D_001D5008, 0) */
+                g_freeze_kind = 3;
+                g_freeze_action = ACT_NEW_GAME;
+                g_freeze_timer = 30;
+                g_game_mode = 4; /* freeze */
                 g_menu_page = MENU_PAGE_NEWGAME;
                 return 0;
             } else if (act == ACT_OPEN_LOAD) {
-                /* decomp action 5: mode_freeze_init_r2(3, D_001D4F80, 0) -> load subflow */
+                /* decomp action 5: mode_freeze_init_r2(3, D_001D4F80, 0) */
+                g_freeze_kind = 3;
+                g_freeze_action = ACT_OPEN_LOAD;
+                g_freeze_timer = 30;
+                g_game_mode = 4; /* freeze */
                 g_menu_page = MENU_PAGE_LOAD;
                 decomp_detect_save();
                 return 0;
@@ -159,20 +170,39 @@ static int decomp_update_menu_entry_actions_adapted(const MenuInput& in) {
     }
 
     if (g_menu_page == MENU_PAGE_LOAD) {
-        if (in.b || in.start) { g_menu_page = MENU_PAGE_MAIN; return -1; } /* back */
+        if (g_freeze_timer > 0) g_freeze_timer--;
+        if (in.b || in.start) {
+            g_menu_page = MENU_PAGE_MAIN;
+            g_game_mode = 3;
+            g_freeze_kind = 0;
+            g_freeze_timer = 0;
+            return -1;
+        }
         return 0;
     }
 
     if (g_menu_page == MENU_PAGE_NEWGAME) {
-        if (in.a || in.start) { g_menu_action_new_game = 1; return 0; }
-        if (in.b) { g_menu_page = MENU_PAGE_MAIN; return -1; }
+        if (g_freeze_timer > 0) g_freeze_timer--;
+        if ((in.a || in.start) && g_freeze_timer == 0) {
+            g_menu_action_new_game = 1; /* confirm -> start */
+            g_game_mode = 3;
+            g_freeze_kind = 0;
+            return 0;
+        }
+        if (in.b) {
+            g_menu_page = MENU_PAGE_MAIN;
+            g_game_mode = 3;
+            g_freeze_kind = 0;
+            g_freeze_timer = 0;
+            return -1;
+        }
         return 0;
     }
     return 0;
 }
 
 void decomp_menu_handle_input(const MenuInput& in) {
-    if (g_game_mode != 3) return;
+    if (g_game_mode != 3 && g_game_mode != 4) return;
     decomp_update_menu_entry_actions_adapted(in);
 }
 
