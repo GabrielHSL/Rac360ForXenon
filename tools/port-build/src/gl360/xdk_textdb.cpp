@@ -42,10 +42,13 @@ static bool is_string_start(const std::vector<unsigned char>& db, unsigned int o
 
 static const char* find_in_pairs(unsigned short text_id, unsigned int prefer_section) {
     if (!g_loaded) return NULL;
-    /* PAL all_text: (u32 string_offset, u32 text_id) pairs. Same ID repeats per language section. */
+    /* PAL all_text: (u32 string_offset, u32 text_id) pairs. Same ID repeats per language section.
+     * Sections are large contiguous blocks (~128KB apart in observed PAL file). */
     const size_t n = g_db.size();
     const char* first = NULL;
+    const char* best = NULL;
     unsigned int match = 0;
+    size_t last_i = 0;
     for (size_t i = 0; i + 8 <= n; i += 4) {
         unsigned int off = (unsigned int)g_db[i] | ((unsigned int)g_db[i+1]<<8) | ((unsigned int)g_db[i+2]<<16) | ((unsigned int)g_db[i+3]<<24);
         unsigned int id  = (unsigned int)g_db[i+4] | ((unsigned int)g_db[i+5]<<8) | ((unsigned int)g_db[i+6]<<16) | ((unsigned int)g_db[i+7]<<24);
@@ -54,11 +57,14 @@ static const char* find_in_pairs(unsigned short text_id, unsigned int prefer_sec
         if (!is_string_start(g_db, off)) continue;
         const char* s = (const char*)&g_db[off];
         if (s[0] < 32 || s[0] >= 127) continue;
-        if (match == prefer_section) return s;
+        /* detect new section by large gap in pair table position */
+        if (first && (i - last_i) > 4096) match++;
         if (!first) first = s;
-        match++;
+        if (match == prefer_section) { best = s; break; }
+        last_i = i;
+        if (!best) best = s;
     }
-    return first;
+    return best ? best : first;
 }
 
 const char* lookup(unsigned short text_id, const char* fallback) {
