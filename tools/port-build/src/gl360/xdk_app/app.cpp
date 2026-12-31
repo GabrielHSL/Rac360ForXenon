@@ -771,7 +771,22 @@ void App::run() {
                 glFinish();
                 openrac::d3d9_gl::present();
             } else {
-                draw_title_screen(cfg_, frame_no);
+                /* Safe 2D title: keeps decomp menu flow but avoids 3D render hang. */
+                glDisable(GL_SCISSOR_TEST);
+                glColorMask(GL_TRUE,GL_TRUE,GL_TRUE,GL_TRUE);
+                glDisable(GL_DEPTH_TEST);
+                glClearColor(0.04f, 0.06f, 0.12f, 1.0f);
+                glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+                glEnable(GL_BLEND);
+                glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+                xdkfont::draw_text(140, 110, 4.8f, 1.0f, 0.86f, 0.18f, 1.0f, "RATCHET & CLANK", cfg_.width, cfg_.height);
+                xdkfont::draw_text(260, 175, 1.6f, 0.85f, 0.85f, 0.90f, 1.0f, "PAL  -  Xbox 360", cfg_.width, cfg_.height);
+                xdkmenu::draw_from_decomp_state(cfg_.width, cfg_.height);
+                char line[128]; sprintf(line, "Level Select: %02d (DPAD)", g_selected_level);
+                xdkfont::draw_text(180, 500, 1.4f, 0.65f, 0.65f, 0.65f, 1.0f, line, cfg_.width, cfg_.height);
+                glDisable(GL_BLEND);
+                glFinish();
+                openrac::d3d9_gl::present();
             }
             g_state_frames++;
             /* No auto-load in normal mode; wait for user input (A/START). */
