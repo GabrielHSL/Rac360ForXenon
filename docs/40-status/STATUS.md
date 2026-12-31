@@ -10,7 +10,7 @@ Atualizado em: **2026-12-19**
 - **Última tarefa concluída:** boot XDK/D3D9 entra direto nos filmes reais de abertura PAL (`start_movies_alt_0..3.omv`); playback de filme mais seguro (áudio em chunks, sem recriar VBO por frame); menu limpo sem branding de debug. XEX buildado; deploy FTP tentado (console offline no momento).
 - **Pacote console (Hdd1):** `/Hdd1/Jogos/OpenRAC - Ratchet & Clank (PAL)/` com `default.xex`, `movies/start_movies_alt_0..3.omv`, `rac1/pal/level_00/`.
 - **Bloqueio principal (pedido do usuário):** título/menu ORIGINAL do R&C1 vem da lógica/runtime do jogo (não do shell/host frontend). `port/` é C++20; XDK é C++03/VS2010. Estratégia aprovada: portar/integrar fatia mínima do runtime do jogo (C do decomp + adapters C++03) para XDK+D3D9.
-- **Próxima tarefa exata (Fase D/E):** carregar mais assets UI reais do PAL (slots save/options/help) e mapear handlers de página do decomp (`MenuScreen` enter/leave/update) para ações reais (Load Game save detection, Options persistência). Depois Fase E só se ASM crítico bloquear o fluxo.
+- **Próxima tarefa exata (Fase D/E):** mapear handlers reais `MenuScreen` (enter/leave/update) do `pause_menu_start_page` para navegação/ações (Load real, Options completas) e desenhar páginas com assets UI originais por página; substituir fallbacks por dados do decomp onde seguro. Fase E só se ASM crítico bloquear.
 
 ## Progresso por marco (%)
 
@@ -35,7 +35,7 @@ Atualizado em: **2026-12-19**
 | J3 Mundo/level_00 | 35% | Loader manifest+render existe; falta fluxo real/spawn/gameplay |
 | J4 Pipeline de dados | 45% | `prepare_xdk_*` + layout; falta automação completa/mais níveis |
 | J5 Gameplay mínimo | 5% | Somente câmera livre |
-| J6 Runtime original do jogo (boot/title/menu) | 86% | Fase A-D: bridge decomp + stubs hw + tick caminho decomp + menu draw guiado por estado decomp (layout main menu R&C: New/Load/Options) + textura UI real extraída + fundo 3D real. Pendente: páginas/assets/menu UI original completa e execução real de handlers/draw do jogo. |
+| J6 Runtime original do jogo (boot/title/menu) | 88% | Fase A-D: bridge decomp + stubs hw + tick caminho decomp + menu draw guiado por estado decomp (layout main menu R&C: New/Load/Options) + textura UI real extraída + fundo 3D real. Pendente: páginas/assets/menu UI original completa e execução real de handlers/draw do jogo. |
 | J7 Conteúdo completo | 0% | Não iniciado |
 
 ## Resumo
