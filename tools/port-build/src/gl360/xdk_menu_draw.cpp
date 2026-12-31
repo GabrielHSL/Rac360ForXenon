@@ -3,6 +3,7 @@
 #include "xdk_font.h"
 #include "xdk_texture.h"
 #include "xdk_textdb.h"
+#include "xdk_log.h"
 #include "renderer/gl/gl.h"
 #include <stdio.h>
 #include <math.h>

@@ -666,10 +666,13 @@ static void draw_title_screen(const Config& cfg, int frame_no) {
 
 void App::run() {
     logmsg("xdkapp: run");
-    /* Go straight to real intro movies (opening). */
-    g_state = STATE_INTRO;
+    /* TEMP SAFE MODE: skip intro movie playback (movie path caused hard console shutdown). */
+    g_state = STATE_TITLE;
     g_state_frames = 0;
     g_selected_level = cfg_.start_level;
+    xdkgame::notify_movies_done();
+    xdkgame::native_enter_main_menu();
+    logmsg("xdkapp: SAFE MODE -> TITLE (intro skipped)");
     int frame_no = 0;
     while (running_) {
         handle_input();
@@ -686,6 +689,7 @@ void App::run() {
             }
         } else if (g_state == STATE_INTRO) {
             /* Step 2: play pre-rendered intro videos (OMV1) with sound. */
+            logmsg("xdkapp: INTRO begin");
             {
                 /* R&C1 PAL boot movies: start_level() uses DiscTable.alt when pal_mode!=0
                  * (decomp bmain.c). alt/start_movies_alt: 88127,106464,116289,128890 */
@@ -699,7 +703,9 @@ void App::run() {
                 bool skipped = false;
                 for (int si=0; si<4 && !skipped; si++) {
                     for (int ci=0; ci<2 && slots[si][ci]; ci++) {
+                        char m[256]; sprintf(m, "xdkapp: try movie %s", slots[si][ci]); logmsg(m);
                         int r = play_movie_file(cfg_, slots[si][ci]);
+                        sprintf(m, "xdkapp: movie result %d", r); logmsg(m);
                         if (r == 2) { skipped = true; played_any = true; break; }
                         if (r == 1) { played_any = true; break; }
                     }
@@ -715,8 +721,11 @@ void App::run() {
             /* J6e: load real level scene as title background (game visuals). */
             if (!g_world.loaded || g_world.level != g_selected_level) {
                 init_world(g_selected_level);
+                logmsg("xdkapp: title world init done");
             }
-            if (g_use_xscene && !g_xscene.items.empty()) {
+            bool title3d = false; /* disabled: suspected console hang */
+            if (title3d && g_use_xscene && !g_xscene.items.empty()) {
+                if (g_state_frames == 0) logmsg("xdkapp: title render start");
                 float t = (float)g_state_frames * 0.003f;
                 xdklevel::Camera cam;
                 cam.pos[0] = sinf(t) * 0.8f; cam.pos[1] = 0.15f; cam.pos[2] = -0.8f + cosf(t) * 0.3f;
@@ -725,6 +734,7 @@ void App::run() {
                 cam.fov_y_deg = 60.0f; cam.aspect = (float)cfg_.width/(float)(cfg_.height>0?cfg_.height:1);
                 cam.znear = 0.01f; cam.zfar = 20.0f;
                 xdklevel::render_scene(g_xscene, cam, cfg_.width, cfg_.height);
+                if (g_state_frames == 0) logmsg("xdkapp: title render_scene ok");
                 /* dim + menu overlay */
                 glDisable(GL_DEPTH_TEST);
                 glEnable(GL_BLEND);
