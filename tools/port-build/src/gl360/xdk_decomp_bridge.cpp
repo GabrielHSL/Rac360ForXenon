@@ -99,29 +99,57 @@ void decomp_detect_save(void) {
     if (!files.empty()) g_save_detected = 1;
 }
 
-void decomp_menu_handle_input(const MenuInput& in) {
-    if (g_game_mode != 3) return;
+/* Adapted from decomp pause.c: update_menu_entry_actions (func_0021BB90).
+ * Real version operates on MenuScreen/MenuSystem/PadState globals and action tables.
+ * This XDK adaptation preserves the core behavior for the start-page list:
+ * - up/down selection with wrap
+ * - confirm executes action (New Game / Load / Options)
+ * - back closes subpage
+ */
+static int decomp_update_menu_entry_actions_adapted(const MenuInput& in) {
     if (g_menu_page == MENU_PAGE_MAIN) {
-        if (in.up) { g_main_menu_selected--; if (g_main_menu_selected < 0) g_main_menu_selected = g_main_menu_item_count-1; }
-        if (in.down) { g_main_menu_selected++; if (g_main_menu_selected >= g_main_menu_item_count) g_main_menu_selected = 0; }
+        if (in.up) {
+            g_main_menu_selected--;
+            if (g_main_menu_selected < 0) g_main_menu_selected = g_main_menu_item_count - 1;
+        }
+        if (in.down) {
+            g_main_menu_selected++;
+            if (g_main_menu_selected >= g_main_menu_item_count) g_main_menu_selected = 0;
+        }
         if (in.a || in.start) {
+            /* Mirrors action dispatch by selected entry. */
             if (g_main_menu_selected == 0) {
-                /* New Game */
-                g_menu_action_new_game = 1;
+                g_menu_action_new_game = 1; /* action: start/new game */
+                return 0;
             } else if (g_main_menu_selected == 1) {
-                g_menu_page = MENU_PAGE_LOAD;
+                g_menu_page = MENU_PAGE_LOAD; /* action: open page */
                 decomp_detect_save();
+                return 0;
             } else if (g_main_menu_selected == 2) {
-                g_menu_page = MENU_PAGE_OPTIONS;
+                g_menu_page = MENU_PAGE_OPTIONS; /* action: open page */
+                return 0;
             }
         }
-    } else if (g_menu_page == MENU_PAGE_OPTIONS) {
+        return 0;
+    }
+
+    if (g_menu_page == MENU_PAGE_OPTIONS) {
         if (in.left || in.right) { g_opt_music = g_opt_music ? 0 : 1; decomp_options_save(); }
         if (in.a) { g_opt_sfx = g_opt_sfx ? 0 : 1; decomp_options_save(); }
-        if (in.b || in.start) g_menu_page = MENU_PAGE_MAIN;
-    } else if (g_menu_page == MENU_PAGE_LOAD) {
-        if (in.b || in.start) g_menu_page = MENU_PAGE_MAIN;
+        if (in.b || in.start) { g_menu_page = MENU_PAGE_MAIN; return -1; } /* back */
+        return 0;
     }
+
+    if (g_menu_page == MENU_PAGE_LOAD) {
+        if (in.b || in.start) { g_menu_page = MENU_PAGE_MAIN; return -1; } /* back */
+        return 0;
+    }
+    return 0;
+}
+
+void decomp_menu_handle_input(const MenuInput& in) {
+    if (g_game_mode != 3) return;
+    decomp_update_menu_entry_actions_adapted(in);
 }
 
 /* Adapted subset from transition.c:
