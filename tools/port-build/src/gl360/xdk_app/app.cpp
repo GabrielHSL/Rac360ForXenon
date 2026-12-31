@@ -418,31 +418,27 @@ void App::handle_input() {
             g_state_frames = 0;
         }
     } else if (g_state == STATE_TITLE) {
-        bool up = xdkinput::pressed(pad, g_pad_prev, xdkinput::PAD_DPAD_UP);
-        bool down = xdkinput::pressed(pad, g_pad_prev, xdkinput::PAD_DPAD_DOWN);
-        bool b = xdkinput::pressed(pad, g_pad_prev, xdkinput::PAD_B);
+        MenuInput mi;
+        mi.up = xdkinput::pressed(pad, g_pad_prev, xdkinput::PAD_DPAD_UP) ? 1 : 0;
+        mi.down = xdkinput::pressed(pad, g_pad_prev, xdkinput::PAD_DPAD_DOWN) ? 1 : 0;
+        mi.left = xdkinput::pressed(pad, g_pad_prev, xdkinput::PAD_DPAD_LEFT) ? 1 : 0;
+        mi.right = xdkinput::pressed(pad, g_pad_prev, xdkinput::PAD_DPAD_RIGHT) ? 1 : 0;
+        mi.a = a ? 1 : 0;
+        mi.b = xdkinput::pressed(pad, g_pad_prev, xdkinput::PAD_B) ? 1 : 0;
+        mi.start = start ? 1 : 0;
+        int music_before = g_opt_music;
+        /* Level select remains app-owned for now (debug/dev convenience). */
         if (g_menu_page == MENU_PAGE_MAIN) {
-            if (up) { g_main_menu_selected--; if (g_main_menu_selected < 0) g_main_menu_selected = g_main_menu_item_count-1; }
-            if (down) { g_main_menu_selected++; if (g_main_menu_selected >= g_main_menu_item_count) g_main_menu_selected = 0; }
-            if (right) g_selected_level++;
-            if (left) { if (g_selected_level>0) g_selected_level--; }
-            if (a || start) {
-                if (g_main_menu_selected == 0) {
-                    xdkgame::native_new_game(g_selected_level);
-                    g_state = STATE_LOADING;
-                    g_state_frames = 0;
-                } else if (g_main_menu_selected == 1) {
-                    g_menu_page = MENU_PAGE_LOAD;
-                } else if (g_main_menu_selected == 2) {
-                    g_menu_page = MENU_PAGE_OPTIONS;
-                }
-            }
-        } else {
-            if (g_menu_page == MENU_PAGE_OPTIONS) {
-                if (left || right) { g_opt_music = g_opt_music ? 0 : 1; xdkaudio::set_master_volume(g_opt_music ? 1.0f : 0.0f); decomp_options_save(); }
-                if (a) { g_opt_sfx = g_opt_sfx ? 0 : 1; decomp_options_save(); }
-            }
-            if (b || start) g_menu_page = MENU_PAGE_MAIN;
+            if (mi.right) g_selected_level++;
+            if (mi.left) { if (g_selected_level>0) g_selected_level--; }
+        }
+        decomp_menu_handle_input(mi);
+        if (g_opt_music != music_before) xdkaudio::set_master_volume(g_opt_music ? 1.0f : 0.0f);
+        if (g_menu_action_new_game) {
+            g_menu_action_new_game = 0;
+            xdkgame::native_new_game(g_selected_level);
+            g_state = STATE_LOADING;
+            g_state_frames = 0;
         }
     } else if (g_state == STATE_INGAME) {
         /* right stick: look */

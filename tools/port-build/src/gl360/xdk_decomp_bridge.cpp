@@ -20,6 +20,7 @@ int g_menu_page = MENU_PAGE_MAIN;
 int g_opt_music = 1;
 int g_opt_sfx = 1;
 int g_save_detected = 0;
+int g_menu_action_new_game = 0;
 
 /* Adapted from R&C1 PAL decomp: game/ui/pause.c enter_main_menu()
  * Original:
@@ -75,6 +76,31 @@ void decomp_detect_save(void) {
     if (xdkfs::exists("game:\\rac1\\pal\\save\\save.bin")) { g_save_detected = 1; return; }
     std::vector<std::string> files = xdkfs::list_files("game:\\rac1\\pal\\save", ".sav");
     if (!files.empty()) g_save_detected = 1;
+}
+
+void decomp_menu_handle_input(const MenuInput& in) {
+    if (g_game_mode != 3) return;
+    if (g_menu_page == MENU_PAGE_MAIN) {
+        if (in.up) { g_main_menu_selected--; if (g_main_menu_selected < 0) g_main_menu_selected = g_main_menu_item_count-1; }
+        if (in.down) { g_main_menu_selected++; if (g_main_menu_selected >= g_main_menu_item_count) g_main_menu_selected = 0; }
+        if (in.a || in.start) {
+            if (g_main_menu_selected == 0) {
+                /* New Game */
+                g_menu_action_new_game = 1;
+            } else if (g_main_menu_selected == 1) {
+                g_menu_page = MENU_PAGE_LOAD;
+                decomp_detect_save();
+            } else if (g_main_menu_selected == 2) {
+                g_menu_page = MENU_PAGE_OPTIONS;
+            }
+        }
+    } else if (g_menu_page == MENU_PAGE_OPTIONS) {
+        if (in.left || in.right) { g_opt_music = g_opt_music ? 0 : 1; decomp_options_save(); }
+        if (in.a) { g_opt_sfx = g_opt_sfx ? 0 : 1; decomp_options_save(); }
+        if (in.b || in.start) g_menu_page = MENU_PAGE_MAIN;
+    } else if (g_menu_page == MENU_PAGE_LOAD) {
+        if (in.b || in.start) g_menu_page = MENU_PAGE_MAIN;
+    }
 }
 
 /* Adapted subset from transition.c:

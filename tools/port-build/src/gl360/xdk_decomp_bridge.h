@@ -38,10 +38,15 @@ extern int g_menu_page;
 extern int g_opt_music;
 extern int g_opt_sfx;
 extern int g_save_detected;
+extern int g_menu_action_new_game; /* latched */
 
 void decomp_options_load(void);
 void decomp_options_save(void);
 void decomp_detect_save(void);
+
+/* Input-driven menu handler (adapted from update_menu_entry_actions/page flow). */
+struct MenuInput { unsigned up,down,left,right,a,b,start; };
+void decomp_menu_handle_input(const MenuInput& in);
 
 /* Adapted decomp entry points. */
 void decomp_enter_main_menu(void); /* game/ui/pause.c:enter_main_menu */
