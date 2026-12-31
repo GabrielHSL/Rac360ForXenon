@@ -102,14 +102,26 @@ void draw_from_decomp_state(int fb_w, int fb_h) {
             }
             xdkfont::draw_text(180, 500, 1.4f, 0.65f, 0.65f, 0.65f, 1.0f, "B / START - Back", fb_w, fb_h);
         } else if (g_menu_page == MENU_PAGE_OPTIONS) {
+            xdkfont::draw_text(180, 260, 2.2f, 1.0f, 0.95f, 0.55f, 1.0f, "Options", fb_w, fb_h);
+            const char* items[3] = {"Sound", "Screen (TBD)", "Back"};
+            for (int i=0;i<3;i++) {
+                float y = 330.0f + i*40.0f;
+                char line[96]; const bool sel = (g_main_menu_selected==i);
+                sprintf(line, "%s %s", sel?">":" ", items[i]);
+                if (sel) xdkfont::draw_text(180, y, 2.0f, 1.0f, 0.95f, 0.55f, pulse, line, fb_w, fb_h);
+                else xdkfont::draw_text(180, y, 1.8f, 0.75f,0.75f,0.75f,1.0f, line, fb_w, fb_h);
+            }
+            xdkfont::draw_text(180, 500, 1.4f, 0.65f, 0.65f, 0.65f, 1.0f, "A - Select   B - Back", fb_w, fb_h);
+        } else if (g_menu_page == MENU_PAGE_SOUND) {
+            xdkfont::draw_text(180, 260, 2.2f, 1.0f, 0.95f, 0.55f, 1.0f, "Sound Options", fb_w, fb_h);
             char l1[64], l2[64];
-            sprintf(l1, "Music: %s  (LEFT/RIGHT)", g_opt_music ? "On" : "Off");
-            sprintf(l2, "SFX: %s  (A toggle)", g_opt_sfx ? "On" : "Off");
-            xdkfont::draw_text(180, 280, 2.2f, 1.0f, 0.95f, 0.55f, 1.0f, "Options", fb_w, fb_h);
-            xdkfont::draw_text(180, 340, 1.7f, 0.85f, 0.85f, 0.85f, 1.0f, l1, fb_w, fb_h);
-            xdkfont::draw_text(180, 375, 1.7f, 0.85f, 0.85f, 0.85f, 1.0f, l2, fb_w, fb_h);
-            xdkfont::draw_text(180, 410, 1.7f, 0.80f, 0.80f, 0.80f, 1.0f, "Region: PAL", fb_w, fb_h);
-            xdkfont::draw_text(180, 460, 1.5f, 0.65f, 0.65f, 0.65f, 1.0f, "B / START - Back", fb_w, fb_h);
+            sprintf(l1, "%s Music: %s", g_main_menu_selected==0?">":" ", g_opt_music ? "On" : "Off");
+            sprintf(l2, "%s SFX: %s",   g_main_menu_selected==1?">":" ", g_opt_sfx ? "On" : "Off");
+            if (g_main_menu_selected==0) xdkfont::draw_text(180,340,1.9f,1.0f,0.95f,0.55f,pulse,l1,fb_w,fb_h);
+            else xdkfont::draw_text(180,340,1.7f,0.85f,0.85f,0.85f,1.0f,l1,fb_w,fb_h);
+            if (g_main_menu_selected==1) xdkfont::draw_text(180,380,1.9f,1.0f,0.95f,0.55f,pulse,l2,fb_w,fb_h);
+            else xdkfont::draw_text(180,380,1.7f,0.85f,0.85f,0.85f,1.0f,l2,fb_w,fb_h);
+            xdkfont::draw_text(180, 500, 1.4f, 0.65f, 0.65f, 0.65f, 1.0f, "A/LEFT/RIGHT - Toggle   B - Back", fb_w, fb_h);
         } else if (g_menu_page == MENU_PAGE_NEWGAME) {
             xdkfont::draw_text(180, 280, 2.2f, 1.0f, 0.95f, 0.55f, 1.0f, "New Game", fb_w, fb_h);
             xdkfont::draw_text(180, 340, 1.8f, 0.85f, 0.85f, 0.85f, 1.0f, "Start a new adventure?", fb_w, fb_h);

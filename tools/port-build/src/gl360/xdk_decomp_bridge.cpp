@@ -156,6 +156,7 @@ static int decomp_update_menu_entry_actions_adapted(const MenuInput& in) {
             } else if (act == ACT_OPEN_OPTIONS) {
                 /* decomp action 3: menu_system.next = D_001D4B08 */
                 g_menu_page = MENU_PAGE_OPTIONS;
+                g_main_menu_selected = 0;
                 return 0;
             }
         }
@@ -163,9 +164,24 @@ static int decomp_update_menu_entry_actions_adapted(const MenuInput& in) {
     }
 
     if (g_menu_page == MENU_PAGE_OPTIONS) {
-        if (in.left || in.right) { g_opt_music = g_opt_music ? 0 : 1; decomp_options_save(); }
-        if (in.a) { g_opt_sfx = g_opt_sfx ? 0 : 1; decomp_options_save(); }
-        if (in.b || in.start) { g_menu_page = MENU_PAGE_MAIN; return -1; } /* back */
+        /* options list: 0 Sound, 1 Screen, 2 Back (adapted) */
+        if (in.up) { g_main_menu_selected--; if (g_main_menu_selected < 0) g_main_menu_selected = 2; }
+        if (in.down) { g_main_menu_selected++; if (g_main_menu_selected > 2) g_main_menu_selected = 0; }
+        if (in.a || in.start) {
+            if (g_main_menu_selected == 0) { g_menu_page = MENU_PAGE_SOUND; g_main_menu_selected = 0; return 0; }
+            if (g_main_menu_selected == 2) { g_menu_page = MENU_PAGE_MAIN; g_main_menu_selected = 2; return -1; }
+        }
+        if (in.b) { g_menu_page = MENU_PAGE_MAIN; g_main_menu_selected = 2; return -1; }
+        return 0;
+    }
+
+    if (g_menu_page == MENU_PAGE_SOUND) {
+        if (in.up || in.down) { g_main_menu_selected = (g_main_menu_selected == 0) ? 1 : 0; }
+        if (in.left || in.right || in.a) {
+            if (g_main_menu_selected == 0) { g_opt_music = g_opt_music ? 0 : 1; decomp_options_save(); }
+            else { g_opt_sfx = g_opt_sfx ? 0 : 1; decomp_options_save(); }
+        }
+        if (in.b || in.start) { g_menu_page = MENU_PAGE_OPTIONS; g_main_menu_selected = 0; return -1; }
         return 0;
     }
 
