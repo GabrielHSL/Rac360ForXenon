@@ -6,6 +6,7 @@
 #include "xdk_fs.h"
 #include "xdk_decomp_bridge.h"
 #include "xdk_decomp_hw.h"
+#include "xdk_textdb.h"
 #include <string.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -137,6 +138,10 @@ bool init(const Config& cfg) {
     boot_runtime();
     decomp_options_load();
     decomp_detect_save();
+    {
+        char tp[256]; sprintf(tp, "%s\\global\\all_text\\000.bin", g_cfg.game_root ? g_cfg.game_root : "game:\\rac1\\pal");
+        xdktextdb::init(tp);
+    }
     return true;
 }
 
