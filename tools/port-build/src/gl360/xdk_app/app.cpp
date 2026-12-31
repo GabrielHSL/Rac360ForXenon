@@ -725,7 +725,7 @@ void App::run() {
                 init_world(g_selected_level);
                 logmsg("xdkapp: title world init done");
             }
-            bool title3d = true; /* re-enabled with limits */
+            bool title3d = false; /* disabled: console freeze/black screen */
             if (title3d && g_use_xscene && !g_xscene.items.empty()) {
                 if (g_state_frames == 0) logmsg("xdkapp: title render start");
                 float t = (float)g_state_frames * 0.003f;
