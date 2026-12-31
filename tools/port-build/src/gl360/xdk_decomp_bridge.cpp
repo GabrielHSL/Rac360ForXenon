@@ -30,6 +30,19 @@ static MenuScreenMin g_start_screens[6] = {
 };
 
 struct MenuPageMin g_pause_menu_start_page = { 2 };
+/* Start list items (semantic mirror of D_001D4A18/D_001D49D0/D_001D5008).
+ * Real data is packed MenuTextItem records in data_inc; actions decoded semantically:
+ *  - New Game -> action 6/close+start (mapped to NEW_GAME)
+ *  - Load Game -> action 3/open page (mapped to LOAD page)
+ *  - Options   -> action 3/open page (mapped to OPTIONS page)
+ */
+enum { ACT_NONE=0, ACT_NEW_GAME=1, ACT_OPEN_LOAD=2, ACT_OPEN_OPTIONS=3 };
+struct MenuItemAction { const char* label; int action; };
+static const MenuItemAction g_start_items[] = {
+    {"New Game",  ACT_NEW_GAME},
+    {"Load Game", ACT_OPEN_LOAD},
+    {"Options",   ACT_OPEN_OPTIONS},
+};
 const MenuItemMin g_main_menu_items[] = {
     {"New Game", 0},
     {"Load Game", 1},
@@ -117,16 +130,18 @@ static int decomp_update_menu_entry_actions_adapted(const MenuInput& in) {
             if (g_main_menu_selected >= g_main_menu_item_count) g_main_menu_selected = 0;
         }
         if (in.a || in.start) {
-            /* Mirrors action dispatch by selected entry. */
-            if (g_main_menu_selected == 0) {
-                g_menu_action_new_game = 1; /* action: start/new game */
+            /* Mirrors action dispatch by selected entry (MenuTextItem.action). */
+            int act = ACT_NONE;
+            if (g_main_menu_selected >= 0 && g_main_menu_selected < 3) act = g_start_items[g_main_menu_selected].action;
+            if (act == ACT_NEW_GAME) {
+                g_menu_action_new_game = 1; /* action 6/7 equivalent: close menu + start */
                 return 0;
-            } else if (g_main_menu_selected == 1) {
-                g_menu_page = MENU_PAGE_LOAD; /* action: open page */
+            } else if (act == ACT_OPEN_LOAD) {
+                g_menu_page = MENU_PAGE_LOAD; /* action 3: menu_system.next = page */
                 decomp_detect_save();
                 return 0;
-            } else if (g_main_menu_selected == 2) {
-                g_menu_page = MENU_PAGE_OPTIONS; /* action: open page */
+            } else if (act == ACT_OPEN_OPTIONS) {
+                g_menu_page = MENU_PAGE_OPTIONS; /* action 3 */
                 return 0;
             }
         }
