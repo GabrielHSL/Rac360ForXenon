@@ -210,6 +210,7 @@ bool App::init(const Config& cfg) {
         gc.region = "pal";
         gc.boot_level = cfg_.start_level;
         xdkgame::init(gc);
+        xdkaudio::set_master_volume(g_opt_music ? 1.0f : 0.0f);
     }
     running_ = true;
     g_selected_level = cfg_.start_level;
@@ -438,8 +439,8 @@ void App::handle_input() {
             }
         } else {
             if (g_menu_page == MENU_PAGE_OPTIONS) {
-                if (left || right) { g_opt_music = g_opt_music ? 0 : 1; xdkaudio::set_master_volume(g_opt_music ? 1.0f : 0.0f); }
-                if (a) { g_opt_sfx = g_opt_sfx ? 0 : 1; }
+                if (left || right) { g_opt_music = g_opt_music ? 0 : 1; xdkaudio::set_master_volume(g_opt_music ? 1.0f : 0.0f); decomp_options_save(); }
+                if (a) { g_opt_sfx = g_opt_sfx ? 0 : 1; decomp_options_save(); }
             }
             if (b || start) g_menu_page = MENU_PAGE_MAIN;
         }

@@ -37,6 +37,11 @@ enum MenuPageId { MENU_PAGE_MAIN=0, MENU_PAGE_LOAD=1, MENU_PAGE_OPTIONS=2 };
 extern int g_menu_page;
 extern int g_opt_music;
 extern int g_opt_sfx;
+extern int g_save_detected;
+
+void decomp_options_load(void);
+void decomp_options_save(void);
+void decomp_detect_save(void);
 
 /* Adapted decomp entry points. */
 void decomp_enter_main_menu(void); /* game/ui/pause.c:enter_main_menu */

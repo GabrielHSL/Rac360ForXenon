@@ -1,6 +1,7 @@
 #include "xdk_decomp_bridge.h"
 #include "xdk_decomp_hw.h"
 #include "xdk_log.h"
+#include "xdk_fs.h"
 #include <string.h>
 #include <stdio.h>
 
@@ -18,6 +19,7 @@ int g_main_menu_selected = 0;
 int g_menu_page = MENU_PAGE_MAIN;
 int g_opt_music = 1;
 int g_opt_sfx = 1;
+int g_save_detected = 0;
 
 /* Adapted from R&C1 PAL decomp: game/ui/pause.c enter_main_menu()
  * Original:
@@ -50,6 +52,29 @@ void decomp_start_level(int level) {
     g_game_mode = 1; /* loading */
     /* TODO: disc_table.alt[level] lookup + movie/audio/display via adapters */
     g_game_mode = 0; /* back to gameplay/intro state after load */
+}
+
+void decomp_options_load(void) {
+    std::vector<unsigned char> b;
+    if (!xdkfs::read_all("game:\\rac1\\pal\\ui\\options.cfg", b)) return;
+    for (size_t i = 0; i + 1 < b.size(); ++i) {
+        if (b[i] == 'M' && b[i+1] == '=') g_opt_music = (i+2 < b.size() && b[i+2]=='0') ? 0 : 1;
+        if (b[i] == 'S' && b[i+1] == '=') g_opt_sfx = (i+2 < b.size() && b[i+2]=='0') ? 0 : 1;
+    }
+    xdklog::write("decomp: options loaded");
+}
+
+void decomp_options_save(void) {
+    char buf[64];
+    sprintf(buf, "M=%d\nS=%d\n", g_opt_music ? 1 : 0, g_opt_sfx ? 1 : 0);
+    xdkfs::write_all("game:\\rac1\\pal\\ui\\options.cfg", buf, strlen(buf));
+}
+
+void decomp_detect_save(void) {
+    g_save_detected = 0;
+    if (xdkfs::exists("game:\\rac1\\pal\\save\\save.bin")) { g_save_detected = 1; return; }
+    std::vector<std::string> files = xdkfs::list_files("game:\\rac1\\pal\\save", ".sav");
+    if (!files.empty()) g_save_detected = 1;
 }
 
 /* Adapted subset from transition.c:

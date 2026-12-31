@@ -13,6 +13,8 @@ static GLuint g_planet_tex = 0;
 static bool g_planet_tried = false;
 static GLuint g_panel_tex = 0;
 static bool g_panel_tried = false;
+static GLuint g_options_tex = 0;
+static bool g_options_tried = false;
 
 static void draw_tex_quad(GLuint tex, float x0,float y0,float x1,float y1, float a, int fb_w,int fb_h) {
     if (!tex) return;
@@ -57,11 +59,18 @@ void draw_from_decomp_state(int fb_w, int fb_h) {
         g_panel_tried = true;
         g_panel_tex = xdktex::load_png_rgba("game:\\rac1\\pal\\ui\\mission_00.png", 0, 0);
     }
+    if (!g_options_tried) {
+        g_options_tried = true;
+        g_options_tex = xdktex::load_png_rgba("game:\\rac1\\pal\\ui\\options_00.png", 0, 0);
+    }
     if (g_planet_tex) {
         draw_tex_quad(g_planet_tex, (float)fb_w - 360.0f, 120.0f, (float)fb_w - 60.0f, 420.0f, 0.85f, fb_w, fb_h);
     }
-    if (g_panel_tex) {
+    if (g_panel_tex && g_menu_page == MENU_PAGE_MAIN) {
         draw_tex_quad(g_panel_tex, 760.0f, 450.0f, 1180.0f, 660.0f, 0.75f, fb_w, fb_h);
+    }
+    if (g_options_tex && g_menu_page == MENU_PAGE_OPTIONS) {
+        draw_tex_quad(g_options_tex, 760.0f, 240.0f, 1180.0f, 560.0f, 0.80f, fb_w, fb_h);
     }
 
     if (g_game_mode == 0) {
@@ -80,7 +89,10 @@ void draw_from_decomp_state(int fb_w, int fb_h) {
             }
         } else if (g_menu_page == MENU_PAGE_LOAD) {
             xdkfont::draw_text(180, 280, 2.2f, 1.0f, 0.95f, 0.55f, 1.0f, "Load Game", fb_w, fb_h);
-            xdkfont::draw_text(180, 340, 1.8f, 0.80f, 0.80f, 0.80f, 1.0f, "No save data found.", fb_w, fb_h);
+            if (g_save_detected)
+                xdkfont::draw_text(180, 340, 1.8f, 0.75f, 0.95f, 0.75f, 1.0f, "Save data detected (load TBD).", fb_w, fb_h);
+            else
+                xdkfont::draw_text(180, 340, 1.8f, 0.80f, 0.80f, 0.80f, 1.0f, "No save data found.", fb_w, fb_h);
             xdkfont::draw_text(180, 390, 1.5f, 0.65f, 0.65f, 0.65f, 1.0f, "B - Back", fb_w, fb_h);
         } else if (g_menu_page == MENU_PAGE_OPTIONS) {
             char l1[64], l2[64];

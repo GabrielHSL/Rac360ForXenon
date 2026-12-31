@@ -135,6 +135,8 @@ bool init(const Config& cfg) {
     g_status.title_ready = has_level_data(g_cfg, g_cfg.boot_level);
     /* Prepare guest memory/runtime container (no game execution yet). */
     boot_runtime();
+    decomp_options_load();
+    decomp_detect_save();
     return true;
 }
 

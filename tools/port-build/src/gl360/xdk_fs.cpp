@@ -63,6 +63,26 @@ bool read_all(const char* path, std::vector<unsigned char>& out) {
 #endif
 }
 
+bool write_all(const char* path, const void* data, size_t size) {
+    if (!path || !*path) return false;
+    std::string p = normalize(path);
+#ifdef _XBOX
+    HANDLE f = CreateFileA(p.c_str(), GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (f == INVALID_HANDLE_VALUE) return false;
+    DWORD wr = 0;
+    BOOL ok = WriteFile(f, data, (DWORD)size, &wr, NULL);
+    CloseHandle(f);
+    return ok && wr == (DWORD)size;
+#else
+    FILE* f = fopen(p.c_str(), "wb");
+    if (!f) f = fopen(path, "wb");
+    if (!f) return false;
+    size_t wr = fwrite(data, 1, size, f);
+    fclose(f);
+    return wr == size;
+#endif
+}
+
 bool exists(const char* path) {
     if (!path || !*path) return false;
     std::string p = normalize(path);
