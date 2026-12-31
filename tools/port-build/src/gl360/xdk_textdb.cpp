@@ -22,9 +22,24 @@ void init(const char* all_text_path) {
     }
 }
 
-/* Best-effort lookup. Format is PAL multi-language; full parser TBD.
- * For now return fallback to keep menu stable. */
-const char* lookup(unsigned short /*text_id*/, const char* fallback) {
-    return fallback;
+static const char* find_in_pairs(unsigned short text_id) {
+    if (!g_loaded) return NULL;
+    /* PAL all_text: (u32 string_offset, u32 text_id) pairs. */
+    const size_t n = g_db.size();
+    for (size_t i = 0; i + 8 <= n; i += 4) {
+        unsigned int off = (unsigned int)g_db[i] | ((unsigned int)g_db[i+1]<<8) | ((unsigned int)g_db[i+2]<<16) | ((unsigned int)g_db[i+3]<<24);
+        unsigned int id  = (unsigned int)g_db[i+4] | ((unsigned int)g_db[i+5]<<8) | ((unsigned int)g_db[i+6]<<16) | ((unsigned int)g_db[i+7]<<24);
+        if ((id & 0xFFFFu) == (unsigned int)text_id && off > 0 && off < n) {
+            /* sanity: looks like string */
+            const char* s = (const char*)&g_db[off];
+            if (s[0] >= 32 && s[0] < 127) return s;
+        }
+    }
+    return NULL;
+}
+
+const char* lookup(unsigned short text_id, const char* fallback) {
+    const char* s = find_in_pairs(text_id);
+    return s ? s : fallback;
 }
 }
