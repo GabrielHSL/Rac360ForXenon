@@ -10,7 +10,7 @@ Atualizado em: **2026-12-19**
 - **Última tarefa concluída:** boot XDK/D3D9 entra direto nos filmes reais de abertura PAL (`start_movies_alt_0..3.omv`); playback de filme mais seguro (áudio em chunks, sem recriar VBO por frame); menu limpo sem branding de debug. XEX buildado; deploy FTP tentado (console offline no momento).
 - **Pacote console (Hdd1):** `/Hdd1/Jogos/OpenRAC - Ratchet & Clank (PAL)/` com `default.xex`, `movies/start_movies_alt_0..3.omv`, `rac1/pal/level_00/`.
 - **Bloqueio principal (pedido do usuário):** título/menu ORIGINAL do R&C1 vem da lógica/runtime do jogo (não do shell/host frontend). `port/` é C++20; XDK é C++03/VS2010. Estratégia aprovada: portar/integrar fatia mínima do runtime do jogo (C do decomp + adapters C++03) para XDK+D3D9.
-- **Próxima tarefa exata (Fase D/E):** mapear handlers reais `MenuScreen` (enter/leave/update) do `pause_menu_start_page` para navegação/ações (Load real, Options completas) e desenhar páginas com assets UI originais por página; substituir fallbacks por dados do decomp onde seguro. Fase E só se ASM crítico bloquear.
+- **Próxima tarefa exata (Fase D/E):** tornar `xdk_textdb` sensível a língua/seção PAL (IDs repetidos por língua; lookup atual por par simples não é seguro para labels do menu) e então ligar `text_id`s nos labels; mapear params/páginas alvo (`D_001D5008/D_001D4F80/D_001D4B08`) e adaptar action 4/5 (freeze/mode) no XDK. Fase E só se ASM crítico bloquear.
 
 ## Progresso por marco (%)
 
