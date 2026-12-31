@@ -30,18 +30,18 @@ static MenuScreenMin g_start_screens[6] = {
 };
 
 struct MenuPageMin g_pause_menu_start_page = { 2 };
-/* Start list items (semantic mirror of D_001D4A18/D_001D49D0/D_001D5008).
- * Real data is packed MenuTextItem records in data_inc; actions decoded semantically:
- *  - New Game -> action 6/close+start (mapped to NEW_GAME)
- *  - Load Game -> action 3/open page (mapped to LOAD page)
- *  - Options   -> action 3/open page (mapped to OPTIONS page)
+/* Start list items decoded from build-sn/data_inc:
+ * D_001D4A18 -> D_001D49D0: MenuTextItem{text=0x4F2A, action=4, param=D_001D5008} (New Game flow)
+ * D_001D4A68 -> D_001D49E8: MenuTextItem{text=0x4F28, action=5, param=D_001D4F80} (Load/slot flow)
+ * D_001D4AB8 -> D_001D4A00: MenuTextItem{text=0x4EE7, action=3, param=D_001D4B08} (Options page)
+ * Each screen is a 1-item list; up/down links cycle A18<->A68<->AB8.
  */
 enum { ACT_NONE=0, ACT_NEW_GAME=1, ACT_OPEN_LOAD=2, ACT_OPEN_OPTIONS=3 };
-struct MenuItemAction { const char* label; int action; };
+struct MenuItemAction { const char* label; int action; unsigned short text_id; unsigned short decomp_action; };
 static const MenuItemAction g_start_items[] = {
-    {"New Game",  ACT_NEW_GAME},
-    {"Load Game", ACT_OPEN_LOAD},
-    {"Options",   ACT_OPEN_OPTIONS},
+    {"New Game",  ACT_NEW_GAME,    0x4F2A, 4}, /* decomp action 4: mode_freeze_init_r2 */
+    {"Load Game", ACT_OPEN_LOAD,   0x4F28, 5}, /* decomp action 5: mode_freeze_init_r2 */
+    {"Options",   ACT_OPEN_OPTIONS,0x4EE7, 3}, /* decomp action 3: menu_system.next = page */
 };
 const MenuItemMin g_main_menu_items[] = {
     {"New Game", 0},
