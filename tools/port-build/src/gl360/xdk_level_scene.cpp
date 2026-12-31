@@ -373,11 +373,12 @@ void render_scene(const Scene& scene, const Camera& cam, int fb_w, int fb_h) {
     mat_perspective(cam.fov_y_deg, cam.aspect, cam.znear, cam.zfar, proj);
     mat_lookat(cam.pos, cam.target, cam.up, view);
     mat_mul(proj, view, vp);
+    GLint wm = glGetUniformLocation(0,"world_matrix");
     for(size_t i=0;i<scene.items.size();i++) {
         const DrawItem& it = scene.items[i];
         if (it.texture) glBindTexture(GL_TEXTURE_2D, it.texture);
         mat_mul(vp, it.model, mvp);
-        glUniformMatrix4fv(glGetUniformLocation(0,"world_matrix"), 1, GL_FALSE, mvp);
+        glUniformMatrix4fv(wm, 1, GL_FALSE, mvp);
         xdkdrawbridge::apply_state(it.state);
         xdkdrawbridge::draw_indexed_triangles(&it.verts[0], (int)it.verts.size(), &it.indices[0], (int)it.indices.size());
     }
@@ -388,10 +389,11 @@ void render_scene(const Scene& scene, int fb_w, int fb_h) {
     glClearColor(0.10f,0.12f,0.20f,1.0f); glClearDepth(1.0);
     glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
     glEnable(GL_DEPTH_TEST); glDepthFunc(GL_LEQUAL);
+    GLint wm = glGetUniformLocation(0,"world_matrix");
     for(size_t i=0;i<scene.items.size();i++) {
         const DrawItem& it = scene.items[i];
         if (it.texture) glBindTexture(GL_TEXTURE_2D, it.texture);
-        glUniformMatrix4fv(glGetUniformLocation(0,"world_matrix"), 1, GL_FALSE, it.model);
+        glUniformMatrix4fv(wm, 1, GL_FALSE, it.model);
         xdkdrawbridge::apply_state(it.state);
         xdkdrawbridge::draw_indexed_triangles(&it.verts[0], (int)it.verts.size(), &it.indices[0], (int)it.indices.size());
     }
