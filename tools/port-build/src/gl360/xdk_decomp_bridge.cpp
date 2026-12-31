@@ -16,6 +16,8 @@ const MenuItemMin g_main_menu_items[] = {
 int g_main_menu_item_count = 3;
 int g_main_menu_selected = 0;
 int g_menu_page = MENU_PAGE_MAIN;
+int g_opt_music = 1;
+int g_opt_sfx = 1;
 
 /* Adapted from R&C1 PAL decomp: game/ui/pause.c enter_main_menu()
  * Original:

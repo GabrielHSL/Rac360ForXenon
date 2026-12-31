@@ -13,6 +13,7 @@
 #include "../xdk_game_host.h"
 #include "../xdk_menu_draw.h"
 #include "../xdk_decomp_bridge.h"
+#include "../xdk_audio.h"
 #include "renderer/gl/gl.h"
 
 #ifdef _XBOX
@@ -436,6 +437,10 @@ void App::handle_input() {
                 }
             }
         } else {
+            if (g_menu_page == MENU_PAGE_OPTIONS) {
+                if (left || right) { g_opt_music = g_opt_music ? 0 : 1; xdkaudio::set_master_volume(g_opt_music ? 1.0f : 0.0f); }
+                if (a) { g_opt_sfx = g_opt_sfx ? 0 : 1; }
+            }
             if (b || start) g_menu_page = MENU_PAGE_MAIN;
         }
     } else if (g_state == STATE_INGAME) {
