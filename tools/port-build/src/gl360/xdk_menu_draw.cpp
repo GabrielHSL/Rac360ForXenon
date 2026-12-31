@@ -77,6 +77,8 @@ void draw_from_decomp_state(int fb_w, int fb_h) {
         /* Intro/title overlay state (decomp mode 0): prompt */
         xdkfont::draw_text(420, 620, 1.8f, 1.0f, 1.0f, 1.0f, 0.95f, "Press START / A", fb_w, fb_h);
     } else if (g_game_mode == 3) {
+        /* Adapted draw role of render_localized_ui_entry_list (func_0021C1B0):
+         * renders focused list entries with selection highlight. */
         float pulse = 0.85f + 0.15f * (float)sinf((float)menu_system.update_count * 0.05f);
         if (g_menu_page == MENU_PAGE_MAIN) {
             for (int i=0;i<g_main_menu_item_count;i++) {
